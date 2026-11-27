@@ -33,7 +33,7 @@ export function knowledgeIndex(items: Knowledge[], use: string): string | undefi
     ? " A path ending in / is a folder (D212): find what you need in it with Glob and Grep, starting from its SCHEMA.md."
     : ""
   return [
-    `Domain knowledge (D211): reference, not rules. ${use} Read a file with Read only when it bears on your work.${folders}`,
+    `Domain knowledge (D211): reference, not rules. ${use} Read a file with Read only when it bears on your work. Where it disagrees with the code, the code is how things are now.${folders}`,
     ...items.map(k => (k.description ? `- ${k.path}: ${k.description}` : `- ${k.path}`)),
   ].join("\n")
 }

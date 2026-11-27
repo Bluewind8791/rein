@@ -52,6 +52,8 @@ Leave out:
 - domain knowledge the run's agents found at once: the trace's `"ev":"tool"` lines for `Grep`, `Glob` and `Read` show no long search for it, and no user answer or failed review or qa was needed. The next agent finds it in the code as easily. Grep those lines with a bounded pattern such as `"tool":"(Grep|Glob|Read)","input":\{[^}]{0,300}`
 - what the domain rules or knowledge already say
 - guesses: every candidate cites what the run shows
+- a value that changes often: a count as it stands now, who is in charge of something, how far a piece of work has got. It is stale by the next run
+- a copy of what the code says: a function's lines, its arguments, the line a call is on. Write where it is (the path) and what the code does not say (why it is so, what to watch for)
 
 Episodes with one cause are one item, however many there are and however far apart: its `근거:` lists each of them. There is no limit on the number of items.
 
