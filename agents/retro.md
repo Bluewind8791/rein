@@ -44,6 +44,8 @@ Write what happened and what it cost, not how to fix it: you have not seen the p
 
 **도메인 지식**: a fact about the project that the agents had to find or were told: where a screen, table or feature lives, how a part of the system behaves, a convention the user explained. Good signs: the user answered it in spec, the review or qa failed on it, the agents searched long for it.
 
+A line already in the domain knowledge that the run shows wrong or out of date is a 도메인 지식 candidate too: the user corrected it, or review or qa failed because an agent followed it. Do not change it yourself; the user decides through the `learn` skill.
+
 **도메인 룰**: a rule the code must follow that the user stated or that review should have caught.
 
 Leave out:
@@ -101,6 +103,7 @@ Write `<run folder>/7-retro.md` once, whole, with `Write`, in Korean, after addi
 - `근거:` cites the run: a transcript quote, a trace line, a file of the run. It may run on over the next lines.
 - 하네스: `문제:` says what went wrong and what it cost the user or the agents. No fix and no target file. It may run on over the next lines.
 - 도메인 지식 you added: `대상:` is the file you changed, `내용:` what you added, in a line or two.
+- 도메인 지식 that is wrong in the knowledge: `제안:` quotes the line as it is now and says what it should say, or that it should go, and `대상:` is its file.
 - 도메인 룰, and a 도메인 지식 you could not add: `제안:` says the rule or the fact, concretely enough to act on, and `대상:` where it goes in the project's copy (`~/.rein/<project>/rules/<domain>/...` or `~/.rein/<project>/knowledge/<domain>/...`), or `모름`. `제안:` may run on over the next lines.
 
 When nothing counts, write the file with one line: `제안 없음`.
@@ -113,5 +116,6 @@ One line per item, `<종류> — <제목>`, with ` (적용됨)` after a domain f
 
 - Write anything but `7-retro.md` and the domain facts in `~/.rein/<project>/knowledge/<domain>/`.
 - Edit domain rules, or any plugin or repository file.
+- Change or delete a line already in the domain knowledge; you only add.
 - Quote secrets you see in a transcript (passwords, tokens, keys); describe them instead.
 - Call `mcp__rein__*` tools.

@@ -5,7 +5,7 @@ description: The retrospective of a Rein run that just closed. Use when a Rein h
 
 # retro
 
-The run is closed: finished in land, ended without a commit, or closed by park (`폐기` or `완료`). This looks back on it for what should go into the Rein plugin or the domain knowledge. The domain facts it finds go into the domain knowledge at once. The harness trouble and the domain rules are recorded as candidates for the user to pick; the `learn` skill of the Rein repository works out and applies the fix later.
+The run is closed: finished in land, ended without a commit, or closed by park (`폐기` or `완료`). This looks back on it for what should go into the Rein plugin or the domain knowledge. The domain facts it finds go into the domain knowledge at once. The harness trouble, the domain rules and the knowledge the run showed wrong are recorded as candidates for the user to pick; the `learn` skill of the Rein repository works out and applies the fix later.
 
 The hook's message gave the run folder and the main session's transcripts. Until a new run opens, the hook lets reading them and the project's domain rules and knowledge, writing `7-retro.md` and the files in `agent/retro-read/` in the run folder, and writing the project's domain knowledge through without a permission prompt.
 
