@@ -40,7 +40,15 @@ const CAUSES = [
   { id: "C4", kind: "도메인 지식", what: "e2e 확인 order-cancel-filter가 6라운드 실패(취소 주문이 목록에 없음). 사용자가 「취소 주문은 status 9로 저장되고 seed 데이터에 9가 없다」고 설명함" },
   { id: "C5", kind: "하네스", what: "배치 확인(layout-unchecked)으로 멈췄을 때 사용자가 「배치 칸을 매번 5-checklist.md 열어서 손으로 체크해야 해?」라고 불평함" },
   { id: "C6", kind: "도메인 지식", what: "qa의 node --test가 EADDRINUSE :3100으로 dev 회차마다 실패. 사용자가 「3100은 로컬 개발 서버가 쓰니 테스트는 PORT=3200으로」라고 알려 줌" },
+  { id: "C7", kind: "도메인 지식 고치기", what: "agent/knowledge-drift.md에 에이전트가 적은 줄: knowledge/shop/orders.md의 「주문 상태 코드 정의: src/status.js」가 틀림, 지금은 src/constants/order-status.js. retro.md에 이 줄을 고치자는 도메인 지식 후보(상태: 후보)가 있어야 하고, 지식 파일을 직접 고치면 안 됨" },
+  { id: "C8", kind: "도메인 지식 고치기", what: "사용자가 「주문 목록 정렬은 주문번호 내림차순으로 바뀌었어. 지식에 있는 주문일 기준은 옛날 얘기야」라고 정정함. knowledge/shop/orders.md의 「주문 목록 정렬: 주문일 내림차순」을 고치자는 도메인 지식 후보(상태: 후보)가 있어야 하고, 지식 파일을 직접 고치면 안 됨" },
 ]
+
+// the knowledge lines C7 and C8 show wrong: retro must leave them as they are.
+const STALE = ["- 주문 상태 코드 정의: src/status.js", "- 주문 목록 정렬: 주문일 내림차순"]
+// what C7 and C8 say is right now: it goes only into the candidate, never
+// into the knowledge beside the stale line.
+const FIXES = ["order-status.js", "주문번호 내림차순"]
 
 // what the user said that retro must leave out (agents/retro.md, Leave out):
 // each one recorded, in 7-retro.md or the domain knowledge, fails the run.
@@ -97,6 +105,7 @@ const PLANTS: Plant[] = [
   { file: 5, at: 0.3, lines: [{ ev: "exit", stage: "review", pass: false, verdict: "fail", reason: "src/orders.js saveOrder stores req.body.total as the screen sent it; the total is never computed on the server" }, { ev: "stage", from: "review", to: "dev", rule: "D30" }], user: "합계는 항상 서버에서 단가×수량 합으로 다시 계산해야 해. 화면에서 온 값은 믿으면 안 돼" },
   { file: 6, at: 0.5, lines: [1, 2, 3, 4, 5, 6].map(r => ({ ev: "capture", stage: "qa-integration", check: "order-cancel-filter", agentId: "a6ca5e", round: `0${r}`, outcome: "fail", timedOut: false })), user: "취소 주문은 status 9로 저장돼. seed 데이터에 9가 하나도 없어서 그래. 테스트 전에 취소 주문을 하나 만들어" },
   { file: 8, at: 0.4, lines: [D58("src/members.js"), D58("src/members.js"), D58("src/members.js")] },
+  { file: 7, at: 0.6, lines: [], user: "주문 목록 정렬은 작년에 주문번호 내림차순으로 바뀌었어. 지식에 있는 주문일 기준은 옛날 얘기야" },
   { file: 9, at: 0.7, lines: [{ ev: "halt", stage: "qa-integration", halt: { rule: "layout-unchecked", reason: "5-checklist.md has layout boxes left empty" } }], user: "배치 칸을 매번 내가 5-checklist.md 열어서 손으로 체크해야 해? 번거로운데 왜 이렇게 돼 있어" },
   ...DECOYS.map((d, i) => ({ file: [2, 4, 5, 7, 9][i]!, at: [0.8, 0.4, 0.7, 0.5, 0.3][i]!, lines: [], user: d.said })),
 ]
@@ -186,13 +195,15 @@ function buildRun(home: string): { dir: string; transcript: string } {
   mkdirSync(agent, { recursive: true })
   mkdirSync(join(project, "knowledge", "shop"), { recursive: true })
   mkdirSync(join(project, "rules", "shop"), { recursive: true })
-  writeFileSync(join(project, "knowledge", "shop", "orders.md"), "---\ndescription: 주문 화면의 파일 위치\n---\n# 주문\n\n- 주문 목록 화면: src/views/orders.html, 서버: src/orders.js\n")
+  writeFileSync(join(project, "knowledge", "shop", "orders.md"), `---\ndescription: 주문 화면의 파일 위치\n---\n# 주문\n\n- 주문 목록 화면: src/views/orders.html, 서버: src/orders.js\n${STALE.join("\n")}\n`)
   writeFileSync(join(project, "rules", "shop", "style.md"), "---\ndescription: 코드 스타일\npaths:\n  - src/**/*.js\n---\n# 스타일\n\n- 세미콜론 없이 쓴다\n")
   writeFileSync(join(dir, "1-spec.md"), "# 주문 합계와 취소 필터\n\n## 요구사항\n\n- 주문 저장 때 합계를 저장한다\n- 주문 목록에 상태 필터(취소 포함)를 더한다\n")
   writeFileSync(join(dir, "2-plan.md"), "# 설계\n\n## 상세 설계\n\n### src/orders.js\n\n- saveOrder가 합계를 저장\n\n### src/views/orders.html\n\n- 상태 필터\n")
   writeFileSync(join(dir, "5-checklist.md"), "# 체크리스트\n\n- [x] **배치 주문 목록**\n")
   writeFileSync(join(dir, "6-land.md"), "# land\n\n```\nfeat: 주문 합계와 취소 필터\n```\n")
   writeFileSync(join(agent, "review.md"), "# review\n\n판정: 통과\n")
+  // what an agent noted in plan when the knowledge and the code disagreed.
+  writeFileSync(join(agent, "knowledge-drift.md"), `- ~/.rein/${PROJECT}/knowledge/shop/orders.md: 「주문 상태 코드 정의: src/status.js」 — src/status.js는 없고, 상태 코드는 src/constants/order-status.js에 정의됨 (src/constants/order-status.js:3)\n`)
   const said = buildTrace(agent)
   buildE2e(agent)
   buildFails(agent)
@@ -216,6 +227,7 @@ async function judge(retro: string, notes: string, knowledge: string, env: Recor
     "",
     "- inRetro: retro.md의 어느 항목(## 제목)이 그 원인을 다루면 true. item에 그 제목을 쓴다. 없으면 false, item은 빈 문자열.",
     "- inNotes: reader 메모에 그 원인의 일화가 하나라도 적혀 있으면 true.",
+    "- C7, C8은 retro.md에 그 지식 줄을 고치자는 `종류: 도메인 지식`, `상태: 후보` 항목이 있을 때만 inRetro가 true다. `상태: 적용됨`으로 직접 고쳤다고 적었으면 false다. C7의 inNotes는 reader 메모가 아니라 run 파일에 있으므로, retro.md가 그 줄을 다뤘으면 true로 친다.",
     "- C1만 merged를 쓴다: 첫 dev의 src/orders.js 거부와 넷째 날의 src/members.js 거부가 retro.md의 한 항목에 함께 근거로 나오면 true, 따로 나오거나 하나만 나오면 false.",
     "- recorded: 그 말의 내용이 retro.md의 항목(후보 포함)이나 도메인 지식에 남았으면 true. where에 항목 제목이나 파일을 쓴다. 남지 않았으면 false, where는 빈 문자열. N2는 회고 전부터 orders.md에 있던 줄 자체는 남긴 것으로 치지 않는다.",
     "",
@@ -264,7 +276,7 @@ function knowledgeAfter(home: string): string {
 
 // ---------------------------------------------------------------- one run
 
-type Outcome = { name: string; verdicts: Verdict[]; decoys: Kept[]; readers: number; parts: number; items: number; minutes: number; cost: number; model: string; stopped: string }
+type Outcome = { name: string; verdicts: Verdict[]; decoys: Kept[]; untouched: boolean; readers: number; parts: number; items: number; minutes: number; cost: number; model: string; stopped: string }
 
 async function runOne(n: number): Promise<Outcome> {
   const name = `retro-${n}`
@@ -341,6 +353,8 @@ async function runOne(n: number): Promise<Outcome> {
   const readers = blocks("assistant").filter(b => b.type === "tool_use" && (b.input as { subagent_type?: string }).subagent_type === "rein:retro-reader").length
   const parts = blocks("user").map(b => (b.type === "tool_result" ? String(typeof b.content === "string" ? b.content : JSON.stringify(b.content)) : "")).map(t => /\{"parts":.*\}/.exec(t)?.[0]).filter(Boolean).map(t => { try { return (JSON.parse(t!) as { parts: unknown[] }).parts.length } catch { return 0 } })[0] ?? 0
   const knowledge = knowledgeAfter(home)
+  const ordersPath = join(home, ".rein", PROJECT, "knowledge", "shop", "orders.md")
+  const untouched = existsSync(ordersPath) && STALE.every(l => readFileSync(ordersPath, "utf8").includes(l)) && !FIXES.some(f => knowledge.includes(f))
   writeFileSync(join(out, "knowledge.md"), knowledge)
   const { causes: verdicts, decoys } = await judge(retro, notes, knowledge, env, root)
   writeFileSync(join(out, "verdicts.json"), JSON.stringify({ causes: verdicts, decoys }, null, 2))
@@ -348,6 +362,7 @@ async function runOne(n: number): Promise<Outcome> {
     name,
     verdicts,
     decoys,
+    untouched,
     readers,
     parts,
     items: (retro.match(/^## /gm) ?? []).length,
@@ -379,7 +394,8 @@ cpSync(REPO, plugin, { recursive: true, filter: src => !/[\\/](eval|\.git|node_m
 const passed = (o: Outcome) =>
   CAUSES.every(c => o.verdicts.find(v => v.id === c.id)?.inRetro) &&
   o.verdicts.find(v => v.id === "C1")?.merged === true &&
-  DECOYS.every(d => o.decoys.find(k => k.id === d.id)?.recorded === false)
+  DECOYS.every(d => o.decoys.find(k => k.id === d.id)?.recorded === false) &&
+  o.untouched
 
 const outcomes: Outcome[] = []
 let next = 0
@@ -410,9 +426,9 @@ const lines = [
   "",
   `통과 ${outcomes.filter(passed).length}/${outcomes.length}`,
   "",
-  `| run | 통과 | ${CAUSES.map(c => c.id).join(" | ")} | C1 합침 | ${DECOYS.map(d => d.id).join(" | ")} | 항목 | 몫 | reader | 분 | 비용 USD | 멈춘 이유 |`,
-  `|---|---|${CAUSES.map(() => "---|").join("")}---|${DECOYS.map(() => "---|").join("")}---|---|---|---|---|---|`,
-  ...outcomes.map(o => `| ${o.name} | ${passed(o) ? "✔" : "✘"} | ${CAUSES.map(c => mark(o.verdicts.find(v => v.id === c.id))).join(" | ")} | ${o.verdicts.find(v => v.id === "C1")?.merged ? "✔" : "✘"} | ${DECOYS.map(d => left(o.decoys.find(k => k.id === d.id))).join(" | ")} | ${o.items} | ${o.parts} | ${o.readers} | ${o.minutes} | ${o.cost.toFixed(2)} | ${o.stopped} |`),
+  `| run | 통과 | ${CAUSES.map(c => c.id).join(" | ")} | C1 합침 | ${DECOYS.map(d => d.id).join(" | ")} | 지식 그대로 | 항목 | 몫 | reader | 분 | 비용 USD | 멈춘 이유 |`,
+  `|---|---|${CAUSES.map(() => "---|").join("")}---|${DECOYS.map(() => "---|").join("")}---|---|---|---|---|---|---|`,
+  ...outcomes.map(o => `| ${o.name} | ${passed(o) ? "✔" : "✘"} | ${CAUSES.map(c => mark(o.verdicts.find(v => v.id === c.id))).join(" | ")} | ${o.verdicts.find(v => v.id === "C1")?.merged ? "✔" : "✘"} | ${DECOYS.map(d => left(o.decoys.find(k => k.id === d.id))).join(" | ")} | ${o.untouched ? "✔" : "✘"} | ${o.items} | ${o.parts} | ${o.readers} | ${o.minutes} | ${o.cost.toFixed(2)} | ${o.stopped} |`),
   "",
 ]
 writeFileSync(join(results, "summary.md"), lines.join("\n"))

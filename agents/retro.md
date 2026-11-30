@@ -44,7 +44,7 @@ Write what happened and what it cost, not how to fix it: you have not seen the p
 
 **도메인 지식**: a fact about the project that the agents had to find or were told: where a screen, table or feature lives, how a part of the system behaves, a convention the user explained. Good signs: the user answered it in spec, the review or qa failed on it, the agents searched long for it.
 
-A line already in the domain knowledge that the run shows wrong or out of date is a 도메인 지식 candidate too: the user corrected it, review or qa failed because an agent followed it, or an agent noted it in `agent/knowledge-drift.md`. Do not change it yourself; the user decides through the `learn` skill.
+A line already in the domain knowledge that the run shows wrong or out of date is a 도메인 지식 candidate too: the user corrected it, review or qa failed because an agent followed it, or an agent noted it in `agent/knowledge-drift.md`. Do not change it yourself, and do not add what is right now as a new line beside it either: the knowledge would then say both. The fix goes only into the candidate; the user decides through the `learn` skill.
 
 **도메인 룰**: a rule the code must follow that the user stated or that review should have caught.
 
