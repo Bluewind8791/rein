@@ -1,5 +1,5 @@
 import { describe, expect } from "claude-code/testing"
-import { knowledgeDescription, knowledgeIndex } from "../hooks/lib/knowledge.ts"
+import { knowledgeDescription, knowledgeDomains, knowledgeIndex } from "../hooks/lib/knowledge.ts"
 import { relay, DIR, grade, REIN, SPEC_TEXT, spawned, world, test } from "./world.ts"
 
 // Domain rules in a folder under rules/ and domain knowledge under
@@ -148,9 +148,16 @@ describe("domain knowledge (D211)", () => {
     expect(await $.tool.check({ tool: "Write", input: { file_path: `${KNOW}/spring/tx.md`, content: "x" } } as never)).toEqual({ decision: "ask" })
   })
 
-  test("knowledge reads ask when no run is open", async ($, on) => {
+  test("knowledge reads without a prompt when no run is open too; writes and other files still ask", async ($, on) => {
     world(on, { ...KNOWLEDGE }, undefined, null)
-    expect(await $.tool.check(read(`${KNOW}/spring/tx.md`))).toEqual({ decision: "ask" })
+    const allow = expect.objectContaining({ decision: "allow" })
+    expect(await $.tool.check(read(`${KNOW}/spring/tx.md`))).toEqual(allow)
+    expect(await $.tool.check({ tool: "Glob", input: { pattern: "**/*.md", path: `${KNOW}/spring` } } as never)).toEqual(allow)
+    expect(await $.tool.check({ tool: "Grep", input: { pattern: "x", path: KNOW } } as never)).toEqual(allow)
+    expect(await $.tool.check({ tool: "Glob", input: { pattern: "../../rules/*.md", path: KNOW } } as never)).toEqual({ decision: "ask" })
+    expect(await $.tool.check(read(`${KNOW}/../rules/api.md`))).toEqual({ decision: "ask" })
+    expect(await $.tool.check(read(`C:/Users/u/.rein/other/knowledge/a/x.md`))).toEqual({ decision: "ask" })
+    expect(await $.tool.check({ tool: "Write", input: { file_path: `${KNOW}/spring/tx.md`, content: "x" } } as never)).toEqual({ decision: "ask" })
   })
 
   test("knowledge is not a slug", async ($, on) => {
@@ -169,5 +176,47 @@ describe("domain knowledge (D211)", () => {
 
   test("the index asks for a line in agent/knowledge-drift.md where the knowledge and the code disagree", () => {
     expect(knowledgeIndex([{ path: "a.md", description: null }], "use")).toContain("add a line to agent/knowledge-drift.md in the run folder")
+  })
+})
+
+describe("domain knowledge in every session", () => {
+  // the engine beneath answers with the blocks it was given.
+  const block = async ($: { prompt: { context: (e: never) => Promise<unknown> } }, on: (event: "prompt.context", f: (_$: unknown, e: { blocks: unknown }) => Promise<unknown>) => void) => {
+    on("prompt.context", async (_$, e) => ({ blocks: e.blocks }))
+    return ((await $.prompt.context({ blocks: [{ name: "currentDate", text: "today" }] } as never)) as { blocks: { name: string; text: string }[] }).blocks
+  }
+
+  test("without a run, the first message carries each domain's folder and how many files and folders it holds", async ($, on) => {
+    world(on, { ...KNOWLEDGE }, undefined, null)
+    const blocks = await block($, on as never)
+    expect(blocks[0]).toEqual({ name: "currentDate", text: "today" })
+    const text = blocks.find(b => b.name === "domainKnowledge")?.text ?? ""
+    expect(text).toContain("look in it before you search the code")
+    expect(text).toContain(`- ${KNOW}/spring/: 4 files and folders`)
+    expect(text).not.toContain("tx.md")
+    expect(text).not.toContain("flat.md")
+    expect(text).not.toContain("knowledge-drift")
+  })
+
+  test("in a run too, pointing at the run's own index", async ($, on) => {
+    world(on, { ...KNOWLEDGE }, undefined, DEV_RUN)
+    const text = (await block($, on as never)).find(b => b.name === "domainKnowledge")?.text ?? ""
+    expect(text).toContain("follow the knowledge index that mcp__rein__status names instead")
+  })
+
+  test("no knowledge folder, no block", async ($, on) => {
+    world(on, {}, undefined, null)
+    expect(await block($, on as never)).toEqual([{ name: "currentDate", text: "today" }])
+  })
+
+  test("one domain per line, by its folder", () => {
+    const text = knowledgeDomains([
+      { path: "C:/r/p/knowledge/a/x.md", description: null },
+      { path: "C:/r/p/knowledge/b/pages/", description: null },
+      { path: "C:/r/p/knowledge/a/y.md", description: "y" },
+    ])
+    expect(text).toContain("- C:/r/p/knowledge/a/: 2 files and folders")
+    expect(text).toContain("- C:/r/p/knowledge/b/: 1 file or folder")
+    expect(knowledgeDomains([])).toBeUndefined()
   })
 })

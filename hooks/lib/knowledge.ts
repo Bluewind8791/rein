@@ -25,6 +25,23 @@ export const KNOWLEDGE_FILE = "agent/knowledge.md"
 // says otherwise; the retrospective reads it for fixes of the knowledge.
 export const DRIFT_FILE = "agent/knowledge-drift.md"
 
+// the block the main session gets with its first message, and again after a
+// compaction or /clear, in a run or not: each domain's folder and how many
+// files and folders it holds, not the index, since it goes into every
+// session; undefined when there is no knowledge.
+export function knowledgeDomains(items: Knowledge[]): string | undefined {
+  const counts = new Map<string, number>()
+  for (const k of items) {
+    const domain = /^(.*\/knowledge\/[^/]+\/)/.exec(k.path)?.[1]
+    if (domain) counts.set(domain, (counts.get(domain) ?? 0) + 1)
+  }
+  if (counts.size === 0) return undefined
+  return [
+    "This project has domain knowledge: what the team knows that the code does not say, such as where a screen or feature lives, why something is so, and how to handle it. When a question or a change touches the project's domain, look in it before you search the code: Glob a domain folder, read the `description:` line at the top of each file (a subfolder's is in its SCHEMA.md), and Read the files that bear on it. It is reference, not rules. Where it disagrees with the code, the code is how things are now. In a Rein run, follow the knowledge index that mcp__rein__status names instead.",
+    ...[...counts].map(([dir, n]) => `- ${dir}: ${n} ${n === 1 ? "file or folder" : "files and folders"}`),
+  ].join("\n")
+}
+
 // status's line for the index it wrote to path.
 export const knowledgePointer = (items: Knowledge[], path: string) =>
   `Domain knowledge (D211): ${items.length} files and folders, each with its description, listed in ${path}. ${STATUS_USE} Read it when your work needs it.`

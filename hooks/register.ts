@@ -16,7 +16,7 @@ import { afterPlan, clearSession, fromPortable, pastPlan, toPortable, type HubIn
 import { quoted } from "./lib/quote.ts"
 import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, TOBE_FILE } from "./lib/mockup.ts"
 import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, sendDrafts, unmarked, type Comment } from "./lib/comments.ts"
-import { ARBITER_USE, KNOWLEDGE_FILE, knowledgeDescription, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
+import { ARBITER_USE, KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, MAIN, type Activity, type End, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, precheckRepos, projectOf, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
@@ -1468,6 +1468,17 @@ async function knowledge($: EngineInterface, projects: string[] = []): Promise<K
     }
   }
   return items
+}
+
+// the path a Read, Glob or Grep reads, resolved against root; undefined
+// when it is not given, or the path, a Glob pattern or a Grep glob could
+// reach past the directory it names.
+function readTarget(tool: string, input: Record<string, unknown>, root: string): string | undefined {
+  const raw = input.file_path ?? input.path
+  if (typeof raw !== "string" || climbs(raw)) return undefined
+  const reach = tool === "Glob" ? input.pattern : tool === "Grep" ? input.glob : undefined
+  if (typeof reach === "string" && (climbs(reach) || isAbsolute(reach))) return undefined
+  return resolve(raw, root)
 }
 
 // an agent's task with the knowledge index after it, the run's
@@ -5885,6 +5896,19 @@ export const register: Register = (on) => {
     return next(text === undefined ? e : { ...e, context: [...(e.context ?? []), text] })
   })
 
+  // the main session learns, outside a run too, that the project has domain
+  // knowledge and where: a block of the first message, which the engine sends
+  // again after a compaction or /clear. A failure leaves the blocks as they are.
+  on("prompt.context", async ($, e, next) => {
+    const out = await next(e)
+    try {
+      const text = knowledgeDomains(await knowledge($))
+      return text === undefined ? out : { ...out, blocks: [...out.blocks, { name: "domainKnowledge", text }] }
+    } catch {
+      return out
+    }
+  })
+
   // Rein's own /rename passes here too: any other name is the person's or
   // another plugin's.
   on("command.run", { command: "rename" }, async ($, e, next) => {
@@ -6009,16 +6033,22 @@ export const register: Register = (on) => {
     const isRead = READ_TOOLS.has(e.tool)
     if (!isRead && !WRITE_TOOLS.has(e.tool)) return result
     const run = await getRun($)
-    if (!run) return closed !== undefined && (await retroAllows($, closed, e.tool, e.input as Record<string, unknown>)) ? { decision: "allow", reason: "Rein retrospective of the run just closed" } : result
-    const c = await ctxOf($, run)
     const input = e.input as Record<string, unknown>
+    if (!run) {
+      if (closed !== undefined && (await retroAllows($, closed, e.tool, input))) return { decision: "allow", reason: "Rein retrospective of the run just closed" }
+      // the project's domain knowledge is read without a run too: the
+      // session's first message points the main session at it.
+      if (!isRead) return result
+      const raw = slash(await $.session.root())
+      const root = resolve(raw, raw)
+      const path = readTarget(e.tool, input, root)
+      const known = resolve(`${await projectDir($)}/knowledge`, root)
+      return path !== undefined && (same(path, known) || under(path, known)) ? { decision: "allow", reason: "Rein domain knowledge" } : result
+    }
+    const c = await ctxOf($, run)
     if (isRead) {
-      const raw = input.file_path ?? input.path
-      if (typeof raw !== "string" || climbs(raw)) return result
-      // A Glob pattern or Grep glob could reach past the directory it names.
-      const reach = e.tool === "Glob" ? input.pattern : e.tool === "Grep" ? input.glob : undefined
-      if (typeof reach === "string" && (climbs(reach) || isAbsolute(reach))) return result
-      const path = resolve(raw, c.root)
+      const path = readTarget(e.tool, input, c.root)
+      if (path === undefined) return result
       const isRule = READS_RULES.has(run.stage) && run.rules.some(r => same(resolve(r.path, c.root), path))
       const isRunFile = same(path, c.dir) || under(path, c.dir)
       // the domain knowledge, read when an agent wants it, in any stage.
