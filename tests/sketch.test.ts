@@ -114,6 +114,7 @@ describe("rein:as-is", () => {
     expect(await $.tool.call(as({ tool: "Write", file_path: SPEC, content: "x" }, AS_IS))).toEqual(refused(`rein:as-is writes ${ASIS} and nothing else.`))
     expect(await $.tool.call(as({ tool: "Write", file_path: HTML, content: "x" }, AS_IS))).toEqual(refused(`rein:as-is writes ${ASIS} and nothing else.`))
     expect(await $.tool.call(as({ tool: "Write", file_path: ASIS, content: AS_IS_HTML }, AS_IS))).toEqual(expect.objectContaining({ result: "ok" }))
+    expect(await $.tool.call(as({ tool: "Write", file_path: `${DIR}/agent/knowledge-drift.md`, content: "x" }, AS_IS))).toEqual(expect.objectContaining({ result: "ok" }))
     expect(files[HTML]).toBeUndefined()
     await $.agent.spawn(spawn("draw"))
     await $.tool.call(as({ tool: "Write", file_path: TOBE, content: TO_BE }))

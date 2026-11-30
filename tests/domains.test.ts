@@ -166,4 +166,8 @@ describe("domain knowledge (D211)", () => {
     expect(knowledgeDescription("description: no front matter\n")).toBeNull()
     expect(knowledgeIndex([], "use")).toBeUndefined()
   })
+
+  test("the index asks for a line in agent/knowledge-drift.md where the knowledge and the code disagree", () => {
+    expect(knowledgeIndex([{ path: "a.md", description: null }], "use")).toContain("add a line to agent/knowledge-drift.md in the run folder")
+  })
 })

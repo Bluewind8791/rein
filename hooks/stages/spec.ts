@@ -1,6 +1,7 @@
 import { parseGrade, parseImpacts, type GradeDim } from "../lib/parse.ts"
 import { SPEC_VERDICT } from "../lib/layout.ts"
 import { ASIS_FILE, TOBE_FILE } from "../lib/mockup.ts"
+import { DRIFT_FILE } from "../lib/knowledge.ts"
 import { same } from "../lib/paths.ts"
 import { quoted } from "../lib/quote.ts"
 import type { Grade, StageSpec } from "../lib/state.ts"
@@ -9,8 +10,8 @@ import { completionLine, sectionText } from "./qaIntegration.ts"
 // the Rein agents' row in spec: grade.md only, by the rein:grader the hook
 // recorded for the current 1-spec.md; agent/tobe.html only, by the
 // rein:sketcher it recorded last, and agent/asis.html only, by the rein:as-is
-// it recorded last (register.ts refuses their every other tool, and joins
-// the two into 1-mockup.html). The main session writes 1-spec.md as it
+// it recorded last, with agent/knowledge-drift.md (register.ts refuses their
+// every other tool, and joins the two into 1-mockup.html). The main session writes 1-spec.md as it
 // likes; the run leaves spec through advance.
 export const spec: StageSpec = {
   write(path, c) {
@@ -18,7 +19,7 @@ export const spec: StageSpec = {
       return path !== undefined && same(path, `${c.dir}/${TOBE_FILE}`) ? { allow: true } : { deny: `the sketcher writes ${c.dir}/${TOBE_FILE} and nothing else; the hook makes 1-mockup.html from it.` }
     }
     if (c.agentId !== undefined && c.agentId === c.run.asIs) {
-      return path !== undefined && same(path, `${c.dir}/${ASIS_FILE}`) ? { allow: true } : { deny: `rein:as-is writes ${c.dir}/${ASIS_FILE} and nothing else.` }
+      return path !== undefined && (same(path, `${c.dir}/${ASIS_FILE}`) || same(path, `${c.dir}/${DRIFT_FILE}`)) ? { allow: true } : { deny: `rein:as-is writes ${c.dir}/${ASIS_FILE} and nothing else.` }
     }
     if (c.agentId !== undefined && c.agentId === c.run.sketchCheck?.agent) {
       return path !== undefined && same(path, `${c.dir}/${SPEC_VERDICT}`) ? { allow: true } : { deny: `the layout verifier writes ${c.dir}/${SPEC_VERDICT} and nothing else.` }

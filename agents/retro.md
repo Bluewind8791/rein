@@ -20,7 +20,7 @@ The project folder is the run folder's grandparent. Its `rules/<domain>/` and `k
 ## What to read
 
 - **The readers' notes**: `agent/retro-read/1.md`, `2.md`, … in the run folder, every one, whole. Readers went through the trace, `agent/e2e.md`, `agent/fails.md` and what the user said in the transcripts (`agent/retro-read/user.md`) to the end, a part each, and wrote down every episode that went other than plainly forward, with its time and `<file>:<line>`. They are your map of the whole run, its first days as much as its last: go through every episode in them. Each either goes into an item or is left out by the rules below.
-- **The run's files**: `1-spec.md`, `5-checklist.md`, `6-land.md`, and the agents' files in its `agent/` (`grade.md`, `dev-items.md`, `deviation.md`, `review.md`, `review-<n>.md`, `qa.md`), whichever exist. `2-plan.md`, `agent/test-plan.md` and `agent/dev-diff.md` can be large: read the part an episode points to.
+- **The run's files**: `1-spec.md`, `5-checklist.md`, `6-land.md`, and the agents' files in its `agent/` (`grade.md`, `dev-items.md`, `deviation.md`, `review.md`, `review-<n>.md`, `qa.md`, `knowledge-drift.md`), whichever exist. `knowledge-drift.md` holds the lines of the domain knowledge that the run's agents found the code says otherwise. `2-plan.md`, `agent/test-plan.md` and `agent/dev-diff.md` can be large: read the part an episode points to.
 - **The records themselves**, for the detail of an episode a note points to: go to its line, never read them whole. When `agent/retro-read/` holds no notes (the readers could not run), Grep them yourself, every trace file and every transcript, without a `head_limit`:
   - **`agent/trace.jsonl`**, then `agent/trace-2.jsonl`, `agent/trace-3.jsonl`, … when it grew past 3 MiB: the hook's decisions, one JSON object per line. Look at `"decision":"deny"` lines (what the hook refused, and the `rule`), `"ev":"exit"` lines with `"result":"fail"` or `"pass":false`, `"ev":"stage"` lines that go back (`to` an earlier stage) and why, `halt`, `deviation`, `park` and the `answer` and `said` fields (the user's words).
   - **The transcripts**: one JSON object per line, and a line can be very long. Never Read a whole transcript. Use Grep with `-o` and a pattern that stops after a bounded piece:
@@ -44,7 +44,7 @@ Write what happened and what it cost, not how to fix it: you have not seen the p
 
 **도메인 지식**: a fact about the project that the agents had to find or were told: where a screen, table or feature lives, how a part of the system behaves, a convention the user explained. Good signs: the user answered it in spec, the review or qa failed on it, the agents searched long for it.
 
-A line already in the domain knowledge that the run shows wrong or out of date is a 도메인 지식 candidate too: the user corrected it, or review or qa failed because an agent followed it. Do not change it yourself; the user decides through the `learn` skill.
+A line already in the domain knowledge that the run shows wrong or out of date is a 도메인 지식 candidate too: the user corrected it, review or qa failed because an agent followed it, or an agent noted it in `agent/knowledge-drift.md`. Do not change it yourself; the user decides through the `learn` skill.
 
 **도메인 룰**: a rule the code must follow that the user stated or that review should have caught.
 

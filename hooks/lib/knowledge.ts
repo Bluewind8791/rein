@@ -21,6 +21,10 @@ export const STATUS_USE = "The main session, rein:as-is, rein:worker, rein:arbit
 // file instead of repeating the index on every call.
 export const KNOWLEDGE_FILE = "agent/knowledge.md"
 
+// where an agent notes, in the run directory, a knowledge line the code
+// says otherwise; the retrospective reads it for fixes of the knowledge.
+export const DRIFT_FILE = "agent/knowledge-drift.md"
+
 // status's line for the index it wrote to path.
 export const knowledgePointer = (items: Knowledge[], path: string) =>
   `Domain knowledge (D211): ${items.length} files and folders, each with its description, listed in ${path}. ${STATUS_USE} Read it when your work needs it.`
@@ -33,7 +37,7 @@ export function knowledgeIndex(items: Knowledge[], use: string): string | undefi
     ? " A path ending in / is a folder (D212): find what you need in it with Glob and Grep, starting from its SCHEMA.md."
     : ""
   return [
-    `Domain knowledge (D211): reference, not rules. ${use} Read a file with Read only when it bears on your work. Where it disagrees with the code, the code is how things are now.${folders}`,
+    `Domain knowledge (D211): reference, not rules. ${use} Read a file with Read only when it bears on your work. Where it disagrees with the code, the code is how things are now: follow the code, and add a line to ${DRIFT_FILE} in the run folder, keeping the lines already there, with the knowledge file and what it says, then what the code does and its path:line. The retrospective takes the knowledge fixes from it.${folders}`,
     ...items.map(k => (k.description ? `- ${k.path}: ${k.description}` : `- ${k.path}`)),
   ].join("\n")
 }

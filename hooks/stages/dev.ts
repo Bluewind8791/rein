@@ -2,6 +2,7 @@ import { checkChain, readOnly, readOnlyGit } from "../lib/bash.ts"
 import { lineDiff } from "../lib/diff.ts"
 import { parseDeviation, type Cause } from "../lib/parse.ts"
 import { isAbsolute, resolve, same, under, unsure } from "../lib/paths.ts"
+import { DRIFT_FILE } from "../lib/knowledge.ts"
 import { projectOf, type Run, type StageSpec } from "../lib/state.ts"
 import { fenced } from "./land.ts"
 
@@ -46,7 +47,8 @@ export function devCommand(words: string[], run: Run, root: string): string[] | 
 // the rein:worker's row: source, and dev-items.md in the run directory.
 // Nothing else under ~/.rein/<project>, no .rein/config.json, no 1-spec.md or
 // 2-plan.md. Files off the design's list are not refused here; the write record catches
-// them at the exit. deviation.md is the arbiter's alone (G3).
+// them at the exit. deviation.md is the arbiter's alone (G3). Both may note a
+// knowledge line the code says otherwise in knowledge-drift.md.
 export const dev: StageSpec = {
   write(path, c) {
     const rein = projectOf(c.dir)
@@ -58,6 +60,7 @@ export const dev: StageSpec = {
         ? { allow: true }
         : { deny: "D22: only the rein:arbiter agent spawned in this dev stage may write deviation.md. Spawn it with the reason the design cannot be followed." }
     }
+    if (same(path, `${c.dir}/${DRIFT_FILE}`)) return { allow: true }
     if (isArbiter) return { deny: `D22: the arbiter writes ${deviation} and nothing else.` }
     if (same(path, `${c.dir}/1-spec.md`)) return { deny: "D43: 1-spec.md was approved and is frozen; no stage after spec may write it." }
     if (same(path, `${c.dir}/2-plan.md`)) {

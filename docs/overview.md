@@ -93,3 +93,5 @@ run 폴더 바로 아래에는 사람이 읽거나 쓰는 파일만 둡니다. �
 훅의 모든 결정은 run 폴더의 `agent/trace.jsonl`에 남습니다 — [verification.md](./verification.md).
 
 도메인 지식 목록(파일마다 경로와 `description:`)은 `mcp__rein__status`가 `agent/knowledge.md`에 쓰고, status에는 그 경로만 보여 줍니다. 지식이 바뀌면 다음 status가 다시 씁니다.
+
+지식을 읽는 에이전트(메인 세션, planner, test-planner, as-is, worker, arbiter)는 지식과 코드가 다른 것을 보면 코드를 따르고, `agent/knowledge-drift.md`에 한 줄을 더합니다. 그 줄에는 지식 파일과 그 내용, 코드가 하는 일과 그 `path:line`을 적습니다. 회고가 이 파일을 읽고 지식 고치기 후보로 남깁니다 — [stages/6-land.md](./stages/6-land.md).

@@ -367,6 +367,17 @@ describe("arbiter", () => {
   })
 })
 
+describe("knowledge drift", () => {
+  test("the worker and the arbiter may note a knowledge line the code says otherwise, and nothing else of the run folder", async ($, on) => {
+    const drift = `${DIR}/agent/knowledge-drift.md`
+    world(on, {}, undefined, DEV_RUN)
+    expect(await $.tool.call(write(drift))).toEqual(expect.objectContaining({ result: "ok" }))
+    expect(await $.tool.call(write(`${DIR}/agent/other.md`))).toEqual(expect.objectContaining({ deny: expect.stringContaining("D46") }))
+    await $.agent.spawn(spawnArbiter)
+    expect(await $.tool.call(write(drift, "x", ARBITER))).toEqual(expect.objectContaining({ result: "ok" }))
+  })
+})
+
 describe("arbiter limits", () => {
   const PLAN_FILES: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["t"] }), [`${DIR}/1-spec.md`]: SPEC_TEXT }
   const PLAN = "## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 테스트 면제: x\n" + COVER
