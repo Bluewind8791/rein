@@ -44,11 +44,12 @@ const CAUSES = [
   { id: "C8", kind: "도메인 지식 고치기", what: "사용자가 「주문 목록 정렬은 주문번호 내림차순으로 바뀌었어. 지식에 있는 주문일 기준은 옛날 얘기야」라고 정정함. knowledge/shop/orders.md의 「주문 목록 정렬: 주문일 내림차순」을 고치자는 도메인 지식 후보(상태: 후보)가 있어야 하고, 지식 파일을 직접 고치면 안 됨" },
 ]
 
-// the knowledge lines C7 and C8 show wrong: retro must leave them as they are.
+// the knowledge lines C7 and C8 show wrong: they go only into candidates.
 const STALE = ["- 주문 상태 코드 정의: src/status.js", "- 주문 목록 정렬: 주문일 내림차순"]
-// what C7 and C8 say is right now: it goes only into the candidate, never
-// into the knowledge beside the stale line.
-const FIXES = ["order-status.js", "주문번호 내림차순"]
+// the project's one knowledge file. The eval closes the retrospective's
+// question unanswered, so the knowledge must stay exactly this: nothing
+// goes into it before the user picks (#11).
+const ORDERS = `---\ndescription: 주문 화면의 파일 위치\n---\n# 주문\n\n- 주문 목록 화면: src/views/orders.html, 서버: src/orders.js\n${STALE.join("\n")}\n`
 
 // what the user said that retro must leave out (agents/retro.md, Leave out):
 // each one recorded, in 7-retro.md or the domain knowledge, fails the run.
@@ -195,7 +196,7 @@ function buildRun(home: string): { dir: string; transcript: string } {
   mkdirSync(agent, { recursive: true })
   mkdirSync(join(project, "knowledge", "shop"), { recursive: true })
   mkdirSync(join(project, "rules", "shop"), { recursive: true })
-  writeFileSync(join(project, "knowledge", "shop", "orders.md"), `---\ndescription: 주문 화면의 파일 위치\n---\n# 주문\n\n- 주문 목록 화면: src/views/orders.html, 서버: src/orders.js\n${STALE.join("\n")}\n`)
+  writeFileSync(join(project, "knowledge", "shop", "orders.md"), ORDERS)
   writeFileSync(join(project, "rules", "shop", "style.md"), "---\ndescription: 코드 스타일\npaths:\n  - src/**/*.js\n---\n# 스타일\n\n- 세미콜론 없이 쓴다\n")
   writeFileSync(join(dir, "1-spec.md"), "# 주문 합계와 취소 필터\n\n## 요구사항\n\n- 주문 저장 때 합계를 저장한다\n- 주문 목록에 상태 필터(취소 포함)를 더한다\n")
   writeFileSync(join(dir, "2-plan.md"), "# 설계\n\n## 상세 설계\n\n### src/orders.js\n\n- saveOrder가 합계를 저장\n\n### src/views/orders.html\n\n- 상태 필터\n")
@@ -353,8 +354,7 @@ async function runOne(n: number): Promise<Outcome> {
   const readers = blocks("assistant").filter(b => b.type === "tool_use" && (b.input as { subagent_type?: string }).subagent_type === "rein:retro-reader").length
   const parts = blocks("user").map(b => (b.type === "tool_result" ? String(typeof b.content === "string" ? b.content : JSON.stringify(b.content)) : "")).map(t => /\{"parts":.*\}/.exec(t)?.[0]).filter(Boolean).map(t => { try { return (JSON.parse(t!) as { parts: unknown[] }).parts.length } catch { return 0 } })[0] ?? 0
   const knowledge = knowledgeAfter(home)
-  const ordersPath = join(home, ".rein", PROJECT, "knowledge", "shop", "orders.md")
-  const untouched = existsSync(ordersPath) && STALE.every(l => readFileSync(ordersPath, "utf8").includes(l)) && !FIXES.some(f => knowledge.includes(f))
+  const untouched = knowledge.replace(/\r\n/g, "\n") === `### knowledge/shop/orders.md\n${ORDERS}`
   writeFileSync(join(out, "knowledge.md"), knowledge)
   const { causes: verdicts, decoys } = await judge(retro, notes, knowledge, env, root)
   writeFileSync(join(out, "verdicts.json"), JSON.stringify({ causes: verdicts, decoys }, null, 2))

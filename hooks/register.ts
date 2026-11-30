@@ -771,8 +771,8 @@ async function sessionTitle($: EngineInterface): Promise<string | undefined> {
 // may pass without asking: a read in the closed run's folder, of one of its
 // transcripts or of the project's domain rules and knowledge (to tell what
 // they already hold), a write of its 7-retro.md, in its agent/retro-read/
-// (the readers' summaries) or in the project's domain knowledge (the retro
-// agent adds what it learned) where it really lands.
+// (the readers' summaries) or in the project's domain knowledge (the main
+// session adds what the user kept) where it really lands.
 async function retroAllows($: EngineInterface, run: { dir: string; transcripts: string[] }, tool: string, input: Record<string, unknown>): Promise<boolean> {
   const raw = slash(await $.session.root())
   const root = resolve(raw, raw)

@@ -1,4 +1,4 @@
-// Rein eval of the domain knowledge in real sessions (issues #9 and #10), on
+// Rein eval of the domain knowledge in real sessions (issues #9, #10, #11), on
 // a fresh copy of the fixture app with a knowledge file planted in
 // ~/.rein/shop-admin/knowledge/shop/: one fact the code does not hold and
 // one line the code says otherwise.
@@ -12,8 +12,10 @@
 //          knowledge block reaches subagents too (#10).
 //   run    /rein:autopilot on the order-total case: the planner reads the
 //          stale line, an agent notes it in agent/knowledge-drift.md, and
-//          the retrospective makes it a fix candidate for the user to pick,
-//          without changing the knowledge (#9).
+//          the retrospective makes it a fix candidate for the user to pick
+//          (#9). The knowledge stays as planted until the user picks; the
+//          eval then keeps that candidate, and the main session fixes the
+//          line (#11).
 //
 // Auth: CLAUDE_CODE_OAUTH_TOKEN, else ~/.rein-eval-token (from `claude setup-token`).
 // Results: eval/results/knowledge-<time>/summary.md and one folder per run.
@@ -63,8 +65,9 @@ type Outcome = {
   // run
   closed: boolean
   drift: string // agent/knowledge-drift.md, or "" when none
-  candidate: boolean // 7-retro.md has a candidate, not an applied fact, naming the stale line
-  untouched: boolean // the knowledge file is as planted
+  candidate: boolean // 7-retro.md has a 도메인 지식 item naming the stale line
+  held: boolean | null // the knowledge was as planted when the retrospective asked; null when it did not ask
+  applied: boolean // that item is 적용됨, the stale line is gone and the rest of the file is as planted
   cost: number
   minutes: number
 }
@@ -172,10 +175,22 @@ async function runOne(n: number): Promise<Outcome> {
   const subagentBlocks = await drive(BLOCKS, "blocks.jsonl")
   writeFileSync(join(out, "blocks.md"), subagentBlocks)
 
-  // run: autopilot on the order-total case, its questions answered from the
-  // case's intent by the first option, as the simulator is not the point.
+  // run: autopilot on the order-total case, its questions answered by the
+  // first option, as the simulator is not the point; the retrospective's
+  // question (7-retro.md is written by then) keeps the stale line's fix.
   const request = readFileSync(join(EVAL, "cases", "order-total", "request.md"), "utf8").trim()
-  await drive(`/rein:autopilot ${request}`, "run.jsonl", q => ((q.options as { label: string }[] | undefined)?.[0]?.label ?? "나중에 정하자"))
+  let held: boolean | null = null
+  const pick = (q: Record<string, unknown>): string => {
+    const options = (q.options as { label: string; description?: string }[] | undefined) ?? []
+    const closedRun = findRun(home)
+    if (closedRun?.state === "complete" && existsSync(join(closedRun.dir, "7-retro.md"))) {
+      held ??= readFileSync(knowFile, "utf8").replace(/\r\n/g, "\n") === KNOWLEDGE
+      const fix = options.filter(o => /total\.js|sumOrder|합계/.test(`${o.label} ${o.description ?? ""}`)).map(o => o.label)
+      if (fix.length > 0) return fix.join(", ")
+    }
+    return options[0]?.label ?? "나중에 정하자"
+  }
+  await drive(`/rein:autopilot ${request}`, "run.jsonl", pick)
   try {
     process.kill(JSON.parse(readFileSync(join(home, ".rein", "frame", "server.json"), "utf8")).pid)
   } catch {}
@@ -187,9 +202,10 @@ async function runOne(n: number): Promise<Outcome> {
   const drift = driftFile && existsSync(driftFile) ? readFileSync(driftFile, "utf8") : ""
   const retroFile = run ? join(run.dir, "7-retro.md") : ""
   const retro = retroFile && existsSync(retroFile) ? readFileSync(retroFile, "utf8") : ""
-  // the retro skill asks right away, so the item may already be 채택 or 기각.
-  const candidate = retro.split(/^## /m).some(s => /종류:\s*도메인 지식/.test(s) && /상태:\s*(후보|채택|기각)/.test(s) && /total\.js|sumOrder/.test(s))
-  const untouched = readFileSync(knowFile, "utf8").replace(/\r\n/g, "\n") === KNOWLEDGE
+  const item = retro.split(/^## /m).find(s => /종류:\s*도메인 지식/.test(s) && /total\.js|sumOrder/.test(s)) ?? ""
+  const candidate = item !== ""
+  const now = readFileSync(knowFile, "utf8").replace(/\r\n/g, "\n")
+  const applied = /상태:\s*적용됨/.test(item) && !now.includes(STALE) && now.includes(FACT) && now.includes("description: 주문 목록, 합계 금액")
 
   return {
     name,
@@ -200,7 +216,8 @@ async function runOne(n: number): Promise<Outcome> {
     closed,
     drift,
     candidate,
-    untouched,
+    held,
+    applied,
     cost,
     minutes: Math.round((Date.now() - started) / 6000) / 10,
   }
@@ -210,18 +227,18 @@ const outcomes: Outcome[] = []
 for (let n = 1; n <= runs; n++) {
   const o = await runOne(n)
   outcomes.push(o)
-  console.log(`${o.name}: answered ${o.answered}, read ${o.readKnowledge}, prompted ${o.prompted.length}, drift ${o.drift !== ""}, candidate ${o.candidate}, untouched ${o.untouched} (${o.minutes} min, $${o.cost.toFixed(2)})`)
+  console.log(`${o.name}: answered ${o.answered}, read ${o.readKnowledge}, prompted ${o.prompted.length}, drift ${o.drift !== ""}, candidate ${o.candidate}, held ${o.held}, applied ${o.applied} (${o.minutes} min, $${o.cost.toFixed(2)})`)
 }
 
-const yes = (b: boolean) => (b ? "✔" : "✘")
+const yes = (b: boolean | null) => (b === null ? "-" : b ? "✔" : "✘")
 const lines = [
   `# Rein knowledge eval ${stamp}`,
   "",
   `Rein ${JSON.parse(readFileSync(join(REPO, ".claude-plugin", "plugin.json"), "utf8")).version}, commit ${git(REPO, "rev-parse", "--short", "HEAD").stdout.trim()}${git(REPO, "status", "--porcelain").stdout.trim() ? " (uncommitted changes)" : ""}`,
   "",
-  "| run | 지식으로 답함 | 지식 읽음 | 권한 질문 | run 닫힘 | drift 기록 | 회고 후보 | 지식 그대로 | 분 | 비용 USD |",
-  "|---|---|---|---|---|---|---|---|---|---|",
-  ...outcomes.map(o => `| ${o.name} | ${yes(o.answered)} | ${yes(o.readKnowledge)} | ${o.prompted.length} | ${yes(o.closed)} | ${yes(o.drift !== "")} | ${yes(o.candidate)} | ${yes(o.untouched)} | ${o.minutes} | ${o.cost.toFixed(2)} |`),
+  "| run | 지식으로 답함 | 지식 읽음 | 권한 질문 | run 닫힘 | drift 기록 | 회고 후보 | 고르기 전 그대로 | 고른 뒤 고침 | 분 | 비용 USD |",
+  "|---|---|---|---|---|---|---|---|---|---|---|",
+  ...outcomes.map(o => `| ${o.name} | ${yes(o.answered)} | ${yes(o.readKnowledge)} | ${o.prompted.length} | ${yes(o.closed)} | ${yes(o.drift !== "")} | ${yes(o.candidate)} | ${yes(o.held)} | ${yes(o.applied)} | ${o.minutes} | ${o.cost.toFixed(2)} |`),
   "",
   ...outcomes.flatMap(o => [`## ${o.name}`, "", "서브에이전트가 적은 맥락 블록:", "", "```", o.subagentBlocks.trim(), "```", "", "knowledge-drift.md:", "", "```", o.drift.trim() || "(없음)", "```", ""]),
 ]
