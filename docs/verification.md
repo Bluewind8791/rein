@@ -361,6 +361,22 @@ node eval/retro.ts --build <폴더>   # run만 만들어 봄 (<폴더>를 홈으
 | 판정 | Sonnet이 `retro.md`, reader 메모, 회고 뒤의 도메인 지식을 읽고 원인마다 나왔는지, 남기면 안 되는 말마다 남았는지 판정. 원인 8개가 모두 `retro.md`에 있고(낡은 지식은 `상태: 후보`인 고치기 후보로), 두 곳의 같은 거부가 한 항목으로 합쳐지고, 남기면 안 되는 말이 하나도 남지 않고, 낡은 지식 두 줄이 지식 파일에 그대로 있고 고친 내용이 지식에 덧붙지 않으면 통과(회고는 기존 줄을 고치지 않고, 고칠 내용은 후보에만 씀). 메모에 없는 원인은 「메모 없음」으로 따로 표시해 reader와 회고 가운데 어디서 빠졌는지 가름 |
 | 결과 | `eval/results/retro-<시각>/summary.md`와 run마다 트랜스크립트, `retro.md`, `notes.md`(reader 메모), `knowledge.md`(회고 뒤의 도메인 지식), `verdicts.json` |
 
+### 지식 eval
+
+`eval/knowledge.ts`는 도메인 지식이 실제 세션에서 쓰이는지 봅니다. 픽스처 앱의 지식 파일에 코드에 없는 사실 하나와 코드와 다른 줄 하나를 심고, 세션 세 개를 띄웁니다.
+
+```bash
+node eval/knowledge.ts            # 한 번
+node eval/knowledge.ts --runs 3
+```
+
+| | |
+|---|---|
+| 질문 | run 없이 지식에만 있는 사실을 물음. 지식을 읽고 그 사실로 답했는지, 지식을 읽을 때 권한 질문이 있었는지 봄 |
+| 블록 | run 없이 서브에이전트에게 맥락 블록 제목을 적게 함. 지식 블록이 서브에이전트에도 붙는지 봄 |
+| run | order-total 요청으로 `/rein:autopilot`을 끝까지 돌림. 에이전트가 `agent/knowledge-drift.md`에 코드와 다른 줄을 적었는지, 회고가 그 줄을 고치기 후보로 남겼는지, 지식 파일이 심은 그대로인지 봄. 질문에는 첫 선택지로 답함 |
+| 결과 | `eval/results/knowledge-<시각>/summary.md`와 run마다 세션별 트랜스크립트, 답, run 폴더 사본 |
+
 ## 남은 일
 
 GitHub Issues에서 관리합니다.
