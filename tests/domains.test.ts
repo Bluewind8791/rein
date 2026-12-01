@@ -180,17 +180,21 @@ describe("domain knowledge (D211)", () => {
 })
 
 describe("domain knowledge in every session", () => {
-  // the engine beneath answers with the blocks it was given.
-  const block = async ($: { prompt: { context: (e: never) => Promise<unknown> } }, on: (event: "prompt.context", f: (_$: unknown, e: { blocks: unknown }) => Promise<unknown>) => void) => {
-    on("prompt.context", async (_$, e) => ({ blocks: e.blocks }))
-    return ((await $.prompt.context({ blocks: [{ name: "currentDate", text: "today" }] } as never)) as { blocks: { name: string; text: string }[] }).blocks
+  // the engine beneath answers with the context it was given.
+  const engine = (on: (event: "prompt.submit", f: (_$: unknown, e: { text: string; context?: string[] }) => Promise<unknown>) => void) =>
+    on("prompt.submit", async (_$, e) => ({ text: e.text, context: e.context }))
+  const prompt = async ($: { prompt: { submit: (e: never) => Promise<unknown> } }, origin?: string) =>
+    ((await $.prompt.submit({ text: "질문", ...(origin ? { origin: { kind: origin } } : {}) } as never)) as { context?: string[] }).context
+  const submit = async ($: { prompt: { submit: (e: never) => Promise<unknown> } }, on: never) => {
+    engine(on)
+    return prompt($)
   }
 
-  test("without a run, the first message carries each domain's folder and how many files and folders it holds", async ($, on) => {
+  test("without a run, the first user prompt carries each domain's folder and how many files and folders it holds", async ($, on) => {
     world(on, { ...KNOWLEDGE }, undefined, null)
-    const blocks = await block($, on as never)
-    expect(blocks[0]).toEqual({ name: "currentDate", text: "today" })
-    const text = blocks.find(b => b.name === "domainKnowledge")?.text ?? ""
+    const ctx = await submit($, on as never)
+    expect(ctx).toHaveLength(1)
+    const text = ctx![0]!
     expect(text).toContain("look in it before you search the code")
     expect(text).toContain(`- ${KNOW}/spring/: 4 files and folders`)
     expect(text).not.toContain("tx.md")
@@ -198,15 +202,29 @@ describe("domain knowledge in every session", () => {
     expect(text).not.toContain("knowledge-drift")
   })
 
+  test("only the first: a later prompt carries nothing", async ($, on) => {
+    world(on, { ...KNOWLEDGE }, undefined, null)
+    engine(on as never)
+    expect(await prompt($)).toHaveLength(1)
+    expect(await prompt($)).toBeUndefined()
+  })
+
+  test("not with a background agent's notice; the user's prompt after it carries it", async ($, on) => {
+    world(on, { ...KNOWLEDGE }, undefined, null)
+    engine(on as never)
+    expect(await prompt($, "task-notification")).toBeUndefined()
+    expect(await prompt($)).toHaveLength(1)
+  })
+
   test("in a run too, pointing at the run's own index", async ($, on) => {
     world(on, { ...KNOWLEDGE }, undefined, DEV_RUN)
-    const text = (await block($, on as never)).find(b => b.name === "domainKnowledge")?.text ?? ""
+    const text = (await submit($, on as never))?.join("\n") ?? ""
     expect(text).toContain("follow the knowledge index that mcp__rein__status names instead")
   })
 
-  test("no knowledge folder, no block", async ($, on) => {
+  test("no knowledge folder, no context", async ($, on) => {
     world(on, {}, undefined, null)
-    expect(await block($, on as never)).toEqual([{ name: "currentDate", text: "today" }])
+    expect(await submit($, on as never)).toBeUndefined()
   })
 
   test("one domain per line, by its folder", () => {

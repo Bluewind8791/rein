@@ -193,6 +193,9 @@ let retrying: Promise<void> | undefined
 // whether someone else renamed the session since Rein loaded.
 let namedFor: string | undefined
 let renamed = false
+// whether this module told the main session of the domain knowledge
+// (prompt.submit), once per load of it.
+let knowledgeTold = false
 // the run this session closed last (complete or drop), for its
 // retrospective: reading its folder and the main session's transcripts and
 // writing its 7-retro.md pass the engine's check. It goes when a run opens.
@@ -5883,30 +5886,35 @@ export const register: Register = (on) => {
   // session with their next prompt, in spec only: the user's own prompt, not
   // a background agent's notice or another session's message. A failure
   // never holds the prompt back; the drafts then go with the next one.
+  // The main session also learns, outside a run too, that the project has
+  // domain knowledge and where, with the first user prompt this module sees.
+  // Not at prompt.context: sec-default, seated on an organization's machines,
+  // sends that event on past the plugins a person installs, and
+  // session.compact with it, so a compaction cannot be told; prompt.submit's
+  // context is what it leaves them. A failure leaves the prompt as it is,
+  // and the next prompt tries again.
   on("prompt.submit", async ($, e, next) => {
     const origin = (e.origin as PromptOrigin | undefined)?.kind
-    let text: string | undefined
+    const own = origin === undefined || USER_ORIGINS.has(origin)
+    const added: string[] = []
     let run: Run | undefined
     try {
-      run = origin === undefined || USER_ORIGINS.has(origin) ? await getRun($) : undefined
-      if (run?.stage === "spec") text = await handOver($, run, "prompt")
+      run = own ? await getRun($) : undefined
+      if (run?.stage === "spec") {
+        const text = await handOver($, run, "prompt")
+        if (text !== undefined) added.push(text)
+      }
     } catch (err) {
       if (run) await trace($, run, { ev: "error", stage: run.stage, what: "comments", error: String(err) })
     }
-    return next(text === undefined ? e : { ...e, context: [...(e.context ?? []), text] })
-  })
-
-  // the main session learns, outside a run too, that the project has domain
-  // knowledge and where: a block of the first message, which the engine sends
-  // again after a compaction or /clear. A failure leaves the blocks as they are.
-  on("prompt.context", async ($, e, next) => {
-    const out = await next(e)
-    try {
-      const text = knowledgeDomains(await knowledge($))
-      return text === undefined ? out : { ...out, blocks: [...out.blocks, { name: "domainKnowledge", text }] }
-    } catch {
-      return out
+    if (own && !knowledgeTold) {
+      try {
+        const text = knowledgeDomains(await knowledge($))
+        knowledgeTold = true
+        if (text !== undefined) added.push(text)
+      } catch {}
     }
+    return next(added.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...added] })
   })
 
   // Rein's own /rename passes here too: any other name is the person's or
