@@ -26,7 +26,7 @@ import { outside, parsePlanVerdict, PLAN_REVIEW, PLAN_REVIEWS, planEntry, planRe
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, asideSection, progressSection, allChecked, carriedPass, carriedTick, asideTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, parseResult, qaIntegration, remember, resultOf, runnerCheck, runnerRow, sameE2e, settleAside, tick, unchecked, UNSHOT, withHistory } from "./stages/qaIntegration.ts"
-import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
+import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
 import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
 
@@ -1755,7 +1755,7 @@ const QA_ENTRY = "The run is now in the qa stage. Invoke the rein:qa skill; the 
 // are now; qa-integration with its entry, run at once (from a halt the
 // checks that passed stay passed); land with the repositories that have a
 // planned file changed and their HEAD. What the stages found or approved
-// goes.
+// goes, except a split review's groups on the same design.
 async function goTo($: EngineInterface, input: Record<string, unknown>): Promise<ToolCallResult> {
   const run = await getRun($)
   if (!run) return { deny: "this session has no run open." }
@@ -1826,7 +1826,9 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
     if (r?.runId !== run.runId || r.stage !== run.stage) return undefined
     if (reenter) return { ...r, retries: 0, ...frozen, ...sealed }
     const back = to === "plan" && PAST_PLAN.has(run.stage) ? { back: r.owner } : {}
-    return { ...(judged ? base : r), ...cleared, ...back, retries: 0, ...frozen, ...landAt, ...sealed, ...spec, stage: to === "qa-integration" ? "qa" : to }
+    const next: Run = { ...(judged ? base : r), ...cleared, ...back, retries: 0, ...frozen, ...landAt, ...sealed, ...spec, stage: to === "qa-integration" ? "qa" : to }
+    // review on the same design keeps its groups, as a dev pass does.
+    return to === "review" && !judged ? { ...next, reviewGroups: keptGroups({ ...next, reviewGroups: r.reviewGroups }, c.dir) } : next
   })
   if (!moved) return unplant("the run changed meanwhile; nothing was moved. Call goto again.")
   await trace($, run, { ev: "stage", from: run.stage, to, tool: GOTO, said: saidOf(input), ...(judged ? { files: judged.files, repos: judged.repos } : {}) })
@@ -3323,14 +3325,8 @@ async function devExit($: EngineInterface, c: Ctx, result: ToolCallResult): Prom
     judged.reason = judgeDev(items, r.planFiles ?? [], r.writes, r.deviation !== undefined)
     if (judged.reason === undefined && unwritten.length > 0) judged.reason = `D163: these handoff files 2-plan.md names are missing or empty: ${unwritten.join(", ")}. Write each.`
     if (judged.reason !== undefined) return undefined
-    // a failed group is reviewed again; a retry that wrote a file no group
-    // holds has the change grouped anew; with no group left to review (no
-    // file changed since every group passed), every group is reviewed again.
-    const groups = r.reviewGroups?.map(g => (g.verdict?.pass ? g : { ...g, verdict: undefined }))
-    const next: Run = { ...r, stage: "review", failFile: undefined, arbiter: undefined, worker: undefined, prechecked: undefined, sealed, planBuilt: r.frozen?.plan, ...(groups ? { reviewGroups: groups } : {}) }
-    if (!next.reviewGroups) return next
-    if (!groupsCover(next, c.dir)) return { ...next, reviewGroups: undefined }
-    return pendingGroups(next).length > 0 ? next : { ...next, reviewGroups: next.reviewGroups.map(g => ({ ...g, verdict: undefined })) }
+    const next: Run = { ...r, stage: "review", failFile: undefined, arbiter: undefined, worker: undefined, prechecked: undefined, sealed, planBuilt: r.frozen?.plan }
+    return { ...next, reviewGroups: keptGroups(next, c.dir) }
   })
   if (judged.reason !== undefined) {
     await trace($, c.run, { ev: "exit", stage: "dev", pass: false, rule: "D49", reason: judged.reason })

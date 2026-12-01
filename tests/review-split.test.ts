@@ -214,6 +214,37 @@ describe("split review", () => {
     expect(context(await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker-2")))).toContain("Groups to review: 1, 2.")
   })
 
+  test("goto review after a file changed past every pass reviews only the groups holding it", async ($, on) => {
+    const src = Object.fromEntries(FILES.map(f => [f, "x"]))
+    const { files } = start(src)
+    world(on, files, undefined, { ...RUN, stage: "dev" })
+    const devItems = FILES.map(f => `- [x] ${f.slice("E:/proj/".length)}`).join("\n") + "\n"
+    await $.agent.spawn(spawn("rein:worker"))
+    await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker"))
+    await $.agent.spawn(spawn("rein:review-splitter"))
+    await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
+    await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
+    await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
+    await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R2))
+    expect(await status($)).toContain("stage: qa")
+
+    // the main session changes one screen file, then has it reviewed again.
+    files[WEB[0]!] = "y"
+    const r = await $.tool.call({ tool: "mcp__rein__goto", stage: "review" } as never)
+    expect(context(r)).toContain("Groups to review: 2.")
+    const s = await status($)
+    expect(s).toContain("review group 1 (서버, 5 files): 통과")
+    expect(await $.agent.spawn(spawn("rein:review-splitter"))).toEqual(refused("already grouped"))
+    expect(await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))).toEqual(refused("one of those still to judge"))
+
+    // with nothing changed since, goto review has every group reviewed again.
+    await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
+    await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), "agent-rein:reviewer-3"))
+    expect(await status($)).toContain("stage: qa")
+    expect(context(await $.tool.call({ tool: "mcp__rein__goto", stage: "review" } as never))).toContain("Groups to review: 1, 2.")
+  })
+
   test("a failed group without a 원인 line is refused; the groups that failed for 구현 only send the run to dev", async ($, on) => {
     const { files, run } = start({})
     world(on, files, undefined, run)

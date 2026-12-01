@@ -55,7 +55,7 @@ export type Run = {
   reviewer?: string // agentId of the rein:reviewer spawned in review
   splitter?: string // agentId of the rein:review-splitter spawned in review, when the change is large enough to split (review.ts SPLIT_AT)
   prechecked?: true // the config's precheck commands passed a hook run in this review visit; gone when dev passes again or goto moves the run
-  reviewGroups?: ReviewGroup[] // the split review's groups from review-groups.md, kept across a dev retry and a plan pass while they hold every changed file; gone by goto
+  reviewGroups?: ReviewGroup[] // the split review's groups from review-groups.md, kept across a dev retry, a plan pass and a goto to review on the same design while they hold every changed file; gone by any other goto
   verifier?: string // agentId of the integration qa reviewer (trace only)
   deviation?: { verdict: "합당" | "부당"; file: string } // G3, the arbiter's last verdict
   keepRetries?: true // G3, plan was re-entered by a 합당: its next pass keeps the retries

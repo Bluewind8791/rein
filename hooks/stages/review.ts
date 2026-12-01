@@ -57,6 +57,17 @@ export function pendingGroups(run: Run): number[] {
   return out
 }
 
+// the groups a new visit to review keeps, measured against the run's seal:
+// a failed verdict goes and a passed one stays; a file no group holds voids
+// them all (the files are grouped anew); with no group left to review (no
+// file changed since every group passed), every group is reviewed again.
+export function keptGroups(run: Run, dir: string): ReviewGroup[] | undefined {
+  if (!run.reviewGroups) return undefined
+  const next = { ...run, reviewGroups: run.reviewGroups.map(g => ({ ...g, reviewer: undefined, verdict: g.verdict?.pass ? g.verdict : undefined })) }
+  if (!groupsCover(next, dir)) return undefined
+  return pendingGroups(next).length > 0 ? next.reviewGroups : next.reviewGroups.map(g => ({ ...g, verdict: undefined }))
+}
+
 const sealOf = (seal: Seal | undefined, file: string) => Object.entries(seal ?? {}).find(([f]) => same(f, file))?.[1]
 
 // review-groups.md: `## 묶음 <n>: <title>` headings numbered from 1, each with
