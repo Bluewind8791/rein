@@ -1,6 +1,7 @@
 ---
 name: spec
 description: 요구사항이나 버그 보고로 Rein run을 시작하고 spec 단계를 진행한다. 사용자가 작업할 요구사항이나 버그 보고와 함께 /rein:spec을 입력했을 때 사용.
+effort: xhigh
 ---
 
 # spec stage

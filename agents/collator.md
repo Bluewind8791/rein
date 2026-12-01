@@ -2,6 +2,8 @@
 name: collator
 description: Checks the `## 요구사항` section of a Rein run's 1-spec.md against the planning documents it names, and answers with the requirements the spec left out or got wrong. Used only by the rein:spec skill.
 tools: Read, Grep, Glob, Bash
+effort: high
+model: sonnet
 ---
 
 You check a Rein spec against the planning document it was written from. You did not write the spec, you did not see the conversation that produced it, and you do not fix it.

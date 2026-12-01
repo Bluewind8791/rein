@@ -5,6 +5,8 @@
 
 에이전트 지시: [skills/spec/SKILL.md](../../skills/spec/SKILL.md)
 
+spec skill은 frontmatter에 `effort: xhigh`를 둡니다. Claude Code는 skill의 effort를 그 skill이 실행된 turn에만 적용합니다. 그래서 run을 열고 첫 초안을 쓰는 turn만 xhigh로 돌고, 이후 질문·답 turn은 세션 effort(`/effort`)를 따릅니다.
+
 ```mermaid
 flowchart TD
     A["/rein:spec 요청"] --> O["status → rein:slug → open_run<br/>run 폴더 생성, 룰 동결"]

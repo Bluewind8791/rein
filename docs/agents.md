@@ -22,11 +22,11 @@
 | `rein:as-is` | spec | `## 화면` 표, 도메인 지식, 코드만 보고 화면마다 현행(as-is) 전체와 서비스 스타일 → `agent/asis.html`. 첫 그림 때 한 번, 더한 화면과 사용자가 다르다고 한 화면만 다시 | sonnet |
 | `rein:sketcher` | spec | `1-spec.md`, 기획서 그림, as-is만 보고(코드 안 봄) to-be(늘 화면 전체) → `agent/tobe.html`, 훅이 as-is와 합쳐 `1-mockup.html`. to-be 요소마다 `data-id`(`## 요구사항` 줄 끝의 요소 키를 그대로)와 질문·미해결·규칙 핀. spec에 없는 것은 지어내지 않고 답에 적음. 답과 사용자 코멘트마다 다시 그리고, 기획서 화면 그림을 보고 배치를 맞춤 | sonnet |
 | `rein:layout-verifier` | spec, qa-integration | spec: 렌더링한 to-be와 기획서 그림을 화면마다 비교 → `layout-verify.md`(맞음/다름). 통합 qa: 배치 체크(`배치-<id>`)의 judge로 구현 화면 스크린샷과 to-be를 비교 → `judge.md` | sonnet |
-| `rein:collator` | spec | 기획서 원본과 `## 요구사항`을 맞춰 빠지거나 다른 요구사항을 답함. 파일을 쓰지 않음 | 상속 |
-| `rein:planner` | plan | 설계 → `2-plan.md` | 상속 |
-| `rein:test-planner` | plan | 테스트·e2e 확인·완료 판정 덮기 → `test-plan.md` | 상속 |
+| `rein:collator` | spec | 기획서 원본과 `## 요구사항`을 맞춰 빠지거나 다른 요구사항을 답함. 파일을 쓰지 않음 | sonnet |
+| `rein:planner` | plan | 설계 → `2-plan.md` | opus |
+| `rein:test-planner` | plan | 테스트·e2e 확인·완료 판정 덮기 → `test-plan.md` | opus |
 | `rein:worker` | dev | 설계 파일 코드 작성 → `dev-items.md` | sonnet |
-| `rein:arbiter` | dev | 설계 이탈 판정 → `deviation.md` | 상속 |
+| `rein:arbiter` | dev | 설계 이탈 판정 → `deviation.md` | sonnet |
 | `rein:review-splitter` | review | 바뀐 파일이 10개 이상일 때 함께 봐야 할 파일끼리 묶음 → `review-groups.md` | sonnet |
 | `rein:reviewer` | plan, review, qa-integration | 설계 리뷰, `review.md`(나눈 review는 묶음마다 `review-<n>.md`), 완료 판정 대조 | opus |
 | `rein:triage` | qa | qa 명령 실패가 코드 탓인지 환경 탓인지 | sonnet |
@@ -37,7 +37,7 @@
 | `rein:retro-reader` | run 종료 후 | trace(통과한 도구 호출 제외), `e2e.md`, `fails.md`, 사용자 발언 가운데 약 300KB 한 몫을 끝까지 읽고, 순탄하지 않았던 일을 시각·위치와 함께 → `agent/retro-read/<n>.md`. 몫마다 하나씩 동시에 | sonnet |
 | `rein:retro` | run 종료 후 | reader 메모를 모두 보고, 같은 원인은 하나로 합쳐 하네스 문제·도메인 룰·도메인 지식(넣을 글 그대로) 후보 → `7-retro.md`. 지식은 쓰지 않음 | sonnet |
 
-"상속"은 frontmatter에 `model:`이 없어 메인 세션 모델을 씁니다.
+`rein:planner`·`rein:arbiter`는 frontmatter에 `effort: xhigh`를, `rein:test-planner`·`rein:reviewer`·`rein:collator`는 `effort: high`를 두어 세션 effort보다 더 깊게 생각합니다. 나머지는 세션 effort를 따릅니다.
 
 판정 파일은 그 단계에 기록된 에이전트가 쓴 것만 유효합니다. 몫이 끝난 에이전트는 아무것도 쓰지 못합니다.
 
