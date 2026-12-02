@@ -29,7 +29,7 @@ export type HubStatus = {
 
 // the stages a run on another PC continues from as it is; past them
 // the code is missing there.
-const PLANNED = new Set<Stage>(["spec", "plan"])
+const PLANNED = new Set<Stage>(["spec"])
 
 // a path under the session root, the project's ~/.rein folder or the
 // shared rules folder ~/.rein/rules is kept relative to it, so the other PC
@@ -82,24 +82,25 @@ export function fromPortable(run: Run, root: string, rein: string): Run {
 export function clearSession(r: Run): Run {
   return {
     ...r, status: undefined, owner: undefined,
-    grader: undefined, worker: undefined, arbiter: undefined, reviewer: undefined, verifier: undefined, splitter: undefined,
+    grader: undefined, worker: undefined, reviewer: undefined, verifier: undefined, splitter: undefined,
     reviewGroups: r.reviewGroups?.map(g => ({ ...g, reviewer: undefined })),
     busy: undefined, commit: undefined,
     e2e: r.e2e && { ...r.e2e, checks: r.e2e.checks?.map(k => ({ ...k, runner: undefined, running: undefined })) },
   }
 }
 
-// a run past plan taken up on another PC, which has none of its code,
-// goes back to right after plan passed: dev, with its writes, seals and retries gone and every later stage's record with them.
-export function afterPlan(r: Run): Run {
+// a run past spec taken up on another PC, which has none of its code,
+// goes back to the start of build, with its writes, seals and retries gone
+// and every later stage's record with them; agent/plan.md stays.
+export function afterSpec(r: Run): Run {
   if (PLANNED.has(r.stage)) return r
   return {
-    ...r, stage: "dev", writes: [], retries: 0, sealed: undefined,
-    failFile: undefined, deviation: undefined, keepRetries: undefined, d62: undefined, e2e: undefined, passed: undefined, halt: undefined,
+    ...r, stage: "build", writes: [], retries: 0, sealed: undefined,
+    failFile: undefined, e2e: undefined, passed: undefined, halt: undefined,
     landRepos: undefined, heads: undefined, commit: undefined,
     qaVisit: undefined, qaFailure: undefined, finished: undefined, verifier: undefined, reviewGroups: undefined,
   }
 }
 
 // whether taking the run up on another PC sends it back.
-export const pastPlan = (stage: Stage) => !PLANNED.has(stage)
+export const pastSpec = (stage: Stage) => !PLANNED.has(stage)

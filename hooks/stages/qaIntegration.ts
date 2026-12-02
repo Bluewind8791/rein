@@ -228,15 +228,15 @@ function tidy(text: string): string {
   return `${out.join("\n").trimEnd()}\n`
 }
 
-// 5-checklist.md from 2-plan.md's checks, every box empty: one section
+// 5-checklist.md from the design's checks, every box empty: one section
 // per page (with the menus that reach it, the app and its note), in the
-// order the pages first appear, each check under its page in plan order:
+// order the pages first appear, each check under its page in the design's order:
 // its title and kind, its steps numbered, its data conditions, a box per
 // part of its expectation, and why its data was chosen. The account is the check's
 // own, else the app's login says how, once for the page when its checks
 // share it; the login itself stays out, since it may hold a password. A
 // check from a plan before 페이지 and 경로 says so, one before 제목 shows its
-// name. Then a box per screen of `## 배치 대조`, in plan order.
+// name. Then a box per screen of `## 배치 대조`, in the design's order.
 export function checklist(title: string, checks: Check[], apps: Record<string, App>, layouts: Layout[] = []): string {
   const pages = new Map<string, Check[]>()
   for (const k of checks) {
@@ -440,7 +440,7 @@ export function impactRow(): StageSpec {
 }
 
 // rein:impact's task: each check whose earlier pass is in question, as
-// 2-plan.md gives it, with the files changed since and where their diff is;
+// the design gives it, with the files changed since and where their diff is;
 // a layout check as its `## 배치 대조` item gives the screen.
 export function impactTask(dir: string, checks: Check[], doubt: { name: string; files: { path: string }[] }[], layouts: Layout[] = []): string {
   const item = (d: (typeof doubt)[number]) => {
@@ -469,11 +469,11 @@ export function impactTask(dir: string, checks: Check[], doubt: { name: string; 
   ].join("\n\n")
 }
 
-// the passes kept as plan passes again with checks and configs: those
+// the passes kept as build passes again with checks and configs: those
 // whose check the new design gives as it was (its app, route, steps,
 // expectation, saves, account and files), while no config's e2e changed
 // (sameE2e). A layout check's pass is kept when its `## 배치 대조` item is
-// as it was and 1-spec.md is the one the last plan passed on (the to-be is
+// as it was and 1-spec.md is the one build last passed on (the to-be is
 // drawn from it). Each still runs again at the next entry unless
 // carriedPass finds its files unchanged.
 export function keptPasses(run: Run, checks: Check[], hashes: Record<string, string>, views: Record<string, ConfigView>, layouts: Layout[] = []): Passed[] | undefined {
@@ -599,8 +599,8 @@ function checksSection(checks: CheckRun[], method: string, sessionLabel: string,
   return renderE2e({ method, verdict }, { check })
 }
 
-// the `## e2e` section when 2-plan.md's `## e2e 확인` says 없음.
-export const E2E_NONE = renderE2e({ method: "없음 — 2-plan.md에 화면 확인 항목이 없음", verdict: "통과" }, { check: [] })
+// the `## e2e` section when the design's `## e2e 확인` says 없음.
+export const E2E_NONE = renderE2e({ method: "없음 — 설계에 화면 확인 항목이 없음", verdict: "통과" }, { check: [] })
 
 // the `## e2e` section when the person ran the checks of 5-checklist.md
 // by hand and checked every box.
@@ -626,8 +626,9 @@ export function entryOutcome(run: Run | undefined, noE2e: boolean): string {
 }
 
 // the completion reviewer's whole task, built by the hook at
-// agent.spawn in place of what the main session wrote.
-export function completionTask(run: Run, dir: string, completion: string): string {
+// agent.spawn in place of what the main session wrote. design: the design
+// note's path (agent/plan.md; 2-plan.md for a run designed before build).
+export function completionTask(run: Run, dir: string, completion: string, design: string): string {
   return [
     "Check a Rein run's completion line (D70). Do not fix anything.",
     "",
@@ -635,10 +636,10 @@ export function completionTask(run: Run, dir: string, completion: string): strin
     completion,
     "",
     `What e2e checked: the \`## e2e\` section of ${dir}/agent/e2e.md. What changed: \`git -C <root> diff\` in ${(run.repos ?? []).join(", ") || "the run's repositories"}; read new files with Read.`,
-    `How each part of the line is checked: the \`## 완료 판정 덮기\` section of ${dir}/2-plan.md (D169), each part by e2e checks, a test file, or 확인 불가 with a reason.`,
+    `How each part of the line is checked: the \`## 완료 판정 덮기\` section of ${design} (D169), each part by e2e checks, a test file, or 확인 불가 with a reason.`,
     "",
     "Decide only whether that line is now true. Ask for nothing the line does not say.",
-    "The line is true only when every part of it is shown true. A part is not shown when no line of `## 완료 판정 덮기` covers it, when what covers it does not show it (read the test file; read the check's 본 것 in `## e2e` and, with Read, the screenshots on its 스크린샷 line, paths relative to the folder of e2e.md), when its 확인 불가 reason does not hold, or when only e2e checks the user passed as 기존 동작 cover it (their 결과 in `## e2e` says 사용자가 기존 동작으로 판단). A check passed as 기존 동작 whose only failed part is 레이아웃 still shows what its 기대 says: count it. A check whose 결과 says 사용자가 체크리스트로 확인 was tested by the person by hand, every part of its 기대 checked: it shows what its 기대 says, the surest evidence there is, though it has no 본 것 or screenshot. An aside check with screenshots shows a part only when they show it as its 본 것 says (D177); a 본 것 its screenshots do not bear out shows nothing. Any part not shown makes the verdict 실패. If 2-plan.md has no `## 완료 판정 덮기` (a plan from before D169), judge the line from `## e2e` and the diff.",
+    "The line is true only when every part of it is shown true. A part is not shown when no line of `## 완료 판정 덮기` covers it, when what covers it does not show it (read the test file; read the check's 본 것 in `## e2e` and, with Read, the screenshots on its 스크린샷 line, paths relative to the folder of e2e.md), when its 확인 불가 reason does not hold, or when only e2e checks the user passed as 기존 동작 cover it (their 결과 in `## e2e` says 사용자가 기존 동작으로 판단). A check passed as 기존 동작 whose only failed part is 레이아웃 still shows what its 기대 says: count it. A check whose 결과 says 사용자가 체크리스트로 확인 was tested by the person by hand, every part of its 기대 checked: it shows what its 기대 says, the surest evidence there is, though it has no 본 것 or screenshot. An aside check with screenshots shows a part only when they show it as its 본 것 says (D177); a 본 것 its screenshots do not bear out shows nothing. Any part not shown makes the verdict 실패. If the design has no `## 완료 판정 덮기`, judge the line from `## e2e` and the diff.",
     "",
     `Keep \`## e2e\` of ${dir}/agent/e2e.md exactly as it is and add after it, with Edit (or Write of the whole file, \`## e2e\` and any \`## ${HISTORY}\` unchanged), this form, the <...> filled in:`,
     "",

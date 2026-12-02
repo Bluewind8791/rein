@@ -13,8 +13,8 @@ const SPEC_LINE = "로그인에 세 번 실패하면 계정이 잠긴다"
 const SPEC = `# 로그인 잠금\n\n## 문제\n\nx\n\n## 완료 판정\n\n${SPEC_LINE}\n\n## 참조\n\n없음\n`
 const E2E = { url: "http://localhost:8090", account: "tester", production: ["app.example.com"], backends: ["localhost:8080"] }
 const QA = `${DIR}/agent/qa.md`
-// a qa.md with the triage's judgment of the cause, which the hook reads before it judges the run.
-const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\n## 실패 원인\n\n원인: 구현\n\nlogin.ts:3\n"
+// a qa.md as the triage writes it for a code failure.
+const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\nlogin.ts:3\n"
 const QAI = `${DIR}/agent/e2e.md`
 const RUN = {
   v: 2, stage: "qa", runId: "login-fix", rules: [], retries: 0,
@@ -51,7 +51,7 @@ async function status($: { tool: { call: (e: never) => Promise<unknown> } }): Pr
   return ((await $.tool.call(STATUS)) as { result: string }).result
 }
 // what the run left in the store, which no tool shows.
-const saved = () => store.get("runs:proj/login-fix") as { stage: string; retries: number; failFile?: string; d62?: true; halt?: { rule: string; file?: string } }
+const saved = () => store.get("runs:proj/login-fix") as { stage: string; retries: number; failFile?: string; halt?: { rule: string; file?: string } }
 const qaRuns = () => ran.filter(x => x.argv[1] === "-c" && x.argv[2] === "npm test").length
 
 // The person answers `answer()`; every question is kept.
@@ -63,7 +63,7 @@ function asking(questions: string[], answer: () => string | undefined) {
 }
 
 describe("a D141 halt does not outlive its qa visit", () => {
-  test("R1: a failing run never halts on D141; its qa.md goes to dev with the visit dropped, and advance in dev asks nothing", async ($, on) => {
+  test("R1: a failing run never halts on D141; its qa.md goes to build with the visit dropped, and advance in build asks nothing", async ($, on) => {
     const files = filesWith({ e2e: E2E })
     const questions: string[] = []
     world(on, files, asking(questions, () => "e2e 없이 진행"), RUN, host({ set: new Set(["npm test"]) }, { up: false }))
@@ -71,20 +71,20 @@ describe("a D141 halt does not outlive its qa visit", () => {
     expect(await status($)).not.toContain("halt:")
     await $.tool.call(write(QA, QA_MD))
     const s = await status($)
-    expect(s).toContain("stage: dev")
+    expect(s).toContain("stage: build")
     expect(s).not.toContain("halt:")
     expect(s).not.toContain("qa visit")
     const denied = await relay($, ADVANCE)
-    expect(denied).toEqual(refused("D112: advance does not move the dev stage"))
+    expect(denied).toEqual(refused(`${DIR}/agent/plan.md does not exist. Spawn rein:planner to write it, then rein:worker to build it`))
     expect((denied as { deny: string }).deny).not.toContain("retry")
     expect(questions).toHaveLength(0)
-    expect(files[`${DIR}/agent/trace.jsonl`]).not.toContain(`"ev":"release","stage":"dev"`)
+    expect(files[`${DIR}/agent/trace.jsonl`]).not.toContain(`"ev":"release","stage":"build"`)
   })
 
   test("R2: a passing review enters qa with no halt", async ($, on) => {
     world(on, filesWith({ e2e: E2E }), undefined, { ...RUN, stage: "review", halt: { rule: "D141", reason: "x" }, qaVisit: PASSED }, host(noFail(), { up: false }))
     await $.agent.spawn({ tool_use_id: "t", prompt: "review", description: "review", subagentType: "rein:reviewer" } as never)
-    await $.tool.call(write(`${DIR}/agent/review.md`, "## 설계 대조\n\n판정: 통과\n\n## 룰 체크\n\n적용 대상 없음\n\n## 정확성\n\n판정: 통과\n", "agent-rein:reviewer"))
+    await $.tool.call(write(`${DIR}/agent/review.md`, "## 설계 대조\n\n판정: 통과\n\n## 룰 체크\n\n적용 대상 없음\n\n## 정확성\n\n판정: 통과\n\n## spec 대조\n\n판정: 통과\n", "agent-rein:reviewer"))
     const s = await status($)
     expect(s).toContain("stage: qa\n")
     expect(s).not.toContain("halt:")
@@ -120,8 +120,8 @@ describe("a D141 halt does not outlive its qa visit", () => {
 
   test("advance in a stage other than qa or qa-integration never takes the Aside branch", async ($, on) => {
     const questions: string[] = []
-    world(on, filesWith({ e2e: E2E }), asking(questions, () => "e2e 없이 진행"), { ...RUN, stage: "dev", halt: { rule: "D141", reason: "stale" } }, host(noFail(), { up: false }))
-    expect(await relay($, ADVANCE)).toEqual(refused("D112"))
+    world(on, filesWith({ e2e: E2E }), asking(questions, () => "e2e 없이 진행"), { ...RUN, stage: "build", halt: { rule: "D141", reason: "stale" } }, host(noFail(), { up: false }))
+    expect(await relay($, ADVANCE)).toEqual(refused(`${DIR}/agent/plan.md does not exist. Spawn rein:planner`))
     expect(questions).toHaveLength(0)
   })
 
@@ -227,13 +227,13 @@ describe("the D143 rerun question", () => {
     expect(qaRuns()).toBe(1)
   })
 
-  test("a failing advance run records the failure for later, past the move to dev", async ($, on) => {
+  test("a failing advance run records the failure for later, past the move to build", async ($, on) => {
     world(on, filesWith(), undefined, RUN, host({ set: new Set(["npm test"]) }, { up: false }))
     await relay($, ADVANCE)
     expect(await status($)).toContain("last failing qa rerun: `npm test` (E:/proj) — exit 1")
     await $.tool.call(write(QA, QA_MD))
     const s = await status($)
-    expect(s).toContain("stage: dev")
+    expect(s).toContain("stage: build")
     expect(s).toContain("last failing qa rerun: `npm test` (E:/proj) — exit 1")
   })
 
@@ -422,30 +422,22 @@ describe("a config the run's code rewrote is never approved silently (D120, D132
     return files
   }
 
-  test("at the D120 stop advance without an answer changes nothing, shows both ways and the file, and refuses another label", async ($, on) => {
+  test("at the D120 stop advance without an answer changes nothing, shows the way back and the file, and refuses another label", async ($, on) => {
     await rewritten($, on)
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
-    expect(asked.result).toContain("dev로 보냄")
-    expect(asked.result).toContain("plan으로 보냄")
+    expect(asked.result).toContain("build로 보냄")
+    expect(asked.result).not.toContain("plan으로 보냄")
     expect(asked.result).toContain(QA)
     expect(asked.result).not.toContain("재시도")
     expect(await $.tool.call({ tool: "mcp__rein__advance", answer: "그대로" } as never)).toEqual(refused("answer takes one of"))
     expect(saved()).toMatchObject({ stage: "qa", retries: 0, halt: { rule: "failure-route" } })
   })
 
-  test("at the D120 stop 'plan으로 보냄' goes to plan as a design problem", async ($, on) => {
+  test("at the D120 stop 'build로 보냄' goes to build with qa.md to read and counts nothing", async ($, on) => {
     await rewritten($, on)
-    const sent = await $.tool.call({ tool: "mcp__rein__advance", answer: "plan으로 보냄" } as never)
-    expect(context(sent)).toContain("D62")
-    expect(saved()).toMatchObject({ stage: "plan", d62: true, failFile: QA, retries: 0 })
-    expect(saved().halt).toBeUndefined()
-  })
-
-  test("at the D120 stop 'dev로 보냄' goes to dev with qa.md to read and counts nothing", async ($, on) => {
-    await rewritten($, on)
-    const sent = await $.tool.call({ tool: "mcp__rein__advance", answer: "dev로 보냄" } as never)
+    const sent = await $.tool.call({ tool: "mcp__rein__advance", answer: "build로 보냄" } as never)
     expect(context(sent)).toContain("came back from a failure (D61)")
-    expect(saved()).toMatchObject({ stage: "dev", failFile: QA, retries: 0 })
+    expect(saved()).toMatchObject({ stage: "build", failFile: QA, retries: 0 })
     expect(saved().halt).toBeUndefined()
   })
 

@@ -132,7 +132,8 @@ function scanTrace(file) {
   return c
 }
 
-const SHORT = { "qa-integration": "e2e" }
+// a run from before build moved through plan and dev: both are build's place
+const SHORT = { "qa-integration": "e2e", plan: "build", dev: "build" }
 
 // the stage the trace ends in, when each stage was last entered, when the run
 // opened and when it closed.
@@ -156,7 +157,7 @@ function traceInfo(runDir) {
   return { opened: open ?? (moves[0] ? moves[0].t : null), closed, stage, stages, load }
 }
 
-// ---------- the run summary: 1-spec.md, 2-plan.md and the trace's load line ----------
+// ---------- the run summary: 1-spec.md, the design note and the trace's load line ----------
 
 // a file's parse, done again only when its mtime or size moves
 const parseCache = new Map()
@@ -310,7 +311,7 @@ function openRetro(runDir) {
 function summary(runDir, load, frame) {
   const first = names => names.map(n => path.join(runDir, n)).find(f => fs.existsSync(f))
   const specFile = first(["1-spec.md", "spec.md"])
-  const planFile = first(["2-plan.md", "plan.md"])
+  const planFile = first(["agent/plan.md", "2-plan.md", "plan.md"])
   const spec = (specFile && parsed(specFile, parseSpec)) || { title: null, goal: null, ref: null, questions: [] }
   const rows = (planFile && parsed(planFile, parsePlan)) || []
   const questions = spec.questions.map(q => ({ q, a: [] }))
@@ -617,8 +618,8 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
 
   // the run folder and file a /files/<project>/<state>/<slug>/<path> URL names,
   // or null when the path is not one the page may open: a file at the run's
-  // root, in brief/ or handoff/, agent/e2e.md, or anything under
-  // agent/evidence/ (a folder there is listed).
+  // root, in brief/ or handoff/, agent/e2e.md, agent/plan.md (the design
+  // note), or anything under agent/evidence/ (a folder there is listed).
   function filePath(urlPath) {
     const parts = urlPath.slice("/files/".length).split("/")
     if (parts.length < 4) return null
@@ -628,7 +629,7 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     if (!dec.every(NAME_OK) || !STATES.includes(state)) return null
     const ok = rest.length === 1 ? rest[0] !== "agent"
       : rest.length === 2 && SUBS.includes(rest[0]) ? true
-      : rest[0] === "agent" && (rest.length === 2 ? rest[1] === "e2e.md" : rest[1] === "evidence")
+      : rest[0] === "agent" && (rest.length === 2 ? rest[1] === "e2e.md" || rest[1] === "plan.md" : rest[1] === "evidence")
     if (!ok) return null
     const runDir = path.resolve(ROOT, project, state, slug)
     const full = path.resolve(runDir, ...rest)

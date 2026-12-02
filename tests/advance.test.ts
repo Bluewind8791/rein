@@ -1,5 +1,5 @@
 import { describe, expect } from "claude-code/testing"
-import { relay, DIR, grade, SPEC_TEXT, world, test } from "./world.ts"
+import { relay, DIR, grade, PLAN_FILE, SPEC_TEXT, world, test } from "./world.ts"
 
 // The spec approval with the person played by a tool.call hook beneath the plugin
 // (world.ts): $.ui.ask is a tool.call of AskUserQuestion, so the hook answers it.
@@ -7,30 +7,30 @@ import { relay, DIR, grade, SPEC_TEXT, world, test } from "./world.ts"
 const SPEC = `${DIR}/1-spec.md`
 
 describe("advance", () => {
-  test("approval moves spec to plan", async ($, on) => {
+  test("approval moves spec to build", async ($, on) => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
     world(on, files, () => "승인")
     await grade($)
     const r = await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
-    // The store moved: a second advance finds the run in plan.
+    expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+    // The store moved: a second advance finds the run in build.
     const again = await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(again).toEqual({ deny: `D112: ${DIR}/2-plan.md does not exist. Write it before asking for approval.` })
-    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"stage","from":"spec","to":"plan"`)
+    expect(again).toEqual({ deny: expect.stringContaining(`${PLAN_FILE} does not exist. Spawn rein:planner to write it, then rein:worker to build it`) })
+    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"stage","from":"spec","to":"build"`)
   })
 
-  // the main session writes 2-plan.md in spec too; no write of it is judged,
-  // only advance in plan judges it.
-  test("a 2-plan.md written in spec is not judged; advance in plan judges it", async ($, on) => {
+  // the main session writes agent/plan.md in spec too; no write of it is
+  // judged, only build reads it.
+  test("an agent/plan.md written in spec is not judged; advance in build reads it", async ($, on) => {
     world(on, { [SPEC]: SPEC_TEXT }, () => "승인")
     await grade($)
-    const write = { tool: "Write", file_path: `${DIR}/2-plan.md`, content: "x" } as never
+    const write = { tool: "Write", file_path: PLAN_FILE, content: "x" } as never
     const before = (await $.tool.call(write)) as { result?: string; context?: string[] }
     expect(before.result).toBe("ok")
     expect(before.context ?? []).toEqual([])
     await relay($, { tool: "mcp__rein__advance" } as never)
     expect(((await $.tool.call(write)) as { context?: string[] }).context ?? []).toEqual([])
-    expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual({ deny: expect.stringContaining("2-plan.md does not pass yet, so the run stays in plan") })
+    expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual({ deny: expect.stringContaining(`${DIR}/agent/deviations.md was not written in this visit to build: rein:worker writes it last`) })
   })
 
   // 1-mockup.html is the spec's visuals; the question names it when it is
@@ -55,7 +55,7 @@ describe("advance", () => {
     expect(questions[0]).not.toContain("시각 자료")
   })
 
-  // the run waits for /rein:plan while 1-spec.md is as advance found it.
+  // the run waits for /rein:build while 1-spec.md is as advance found it.
   test("a spec waiting for the user shows in status until 1-spec.md changes", async ($, on) => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
     world(on, files, () => undefined)
@@ -63,7 +63,7 @@ describe("advance", () => {
     const status = async () => ((await $.tool.call({ tool: "mcp__rein__status" } as never)) as { result: string }).result
     expect(await status()).not.toContain("waits for the user")
     await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(await status()).toContain("waits for the user: they type /rein:plan")
+    expect(await status()).toContain("waits for the user: they type /rein:build")
     files[SPEC] = `${SPEC_TEXT}\n고침\n`
     expect(await status()).not.toContain("waits for the user")
   })
@@ -76,17 +76,17 @@ describe("advance", () => {
     expect(r).toEqual({ deny: expect.stringContaining(`D112: answer takes one of "승인", and "완료 판정을 더 구체적으로" is none of them, so nothing changed.`) })
     expect(files[`${DIR}/agent/trace.jsonl`]).not.toContain(`"ev":"stage"`)
     const approved = await $.tool.call({ tool: "mcp__rein__advance", answer: "승인", said: "해당 스크린샷 근거 승인" } as never)
-    expect(approved).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(approved).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"said":"해당 스크린샷 근거 승인"`)
   })
 
   // the hook asks no one; without the user's answer the run stops for them.
-  test("advance without the user's answer keeps the run in spec and says it waits for /rein:plan", async ($, on) => {
+  test("advance without the user's answer keeps the run in spec and says it waits for /rein:build", async ($, on) => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
     world(on, files, () => undefined)
     await grade($)
     const r = await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(r).toEqual({ result: expect.stringContaining(`D112: this waits for the user; nothing changed. Tell them what the hook knows below, giving the paths, then stop. They read it and type /rein:plan to approve it (that skill passes "승인" as answer to mcp__rein__advance), or tell you what to change: revise 1-spec.md as they said, have rein:grader grade it again, and call advance again without answer.`) })
+    expect(r).toEqual({ result: expect.stringContaining(`D112: this waits for the user; nothing changed. Tell them what the hook knows below, giving the paths, then stop. They read it and type /rein:build to approve it (that skill passes "승인" as answer to mcp__rein__advance), or tell you what to change: revise 1-spec.md as they said, have rein:grader grade it again, and call advance again without answer.`) })
     expect(files[`${DIR}/agent/trace.jsonl`]).not.toContain(`"ev":"stage"`)
   })
 
@@ -99,11 +99,11 @@ describe("advance", () => {
     expect(((await $.tool.call({ tool: "mcp__rein__status" } as never)) as { result: string }).result).toContain("autopilot: on")
     const r = (await relay($, { tool: "mcp__rein__advance" } as never)) as { result?: string }
     expect(r.result).toContain(`D112: autopilot run: the user is not asked here; nothing changed yet. Tell them in one line what passed, giving the paths below, then call mcp__rein__advance again now with answer "승인" and said "autopilot".`)
-    expect(r.result).toContain(`autopilot이 1-spec.md를 승인하고 plan 단계로 넘어갑니다. (${SPEC})`)
+    expect(r.result).toContain(`autopilot이 1-spec.md를 승인하고 build 단계로 넘어갑니다. (${SPEC})`)
     expect(questions).toHaveLength(0)
     expect(files[`${DIR}/agent/trace.jsonl`]).not.toContain(`"ev":"stage"`)
     const approved = await $.tool.call({ tool: "mcp__rein__advance", answer: "승인", said: "autopilot" } as never)
-    expect(approved).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(approved).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"said":"autopilot"`)
   })
 
@@ -118,7 +118,7 @@ describe("advance", () => {
     expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual({ deny: expect.stringContaining("1-spec.md is missing a `## 영향 범위` section") })
     files[SPEC] = "---\n유형: feature\n참조: \"#42\"\n---\n\n# spec\n\n## 완료 판정\n\n잠긴다\n\n## 영향 범위\n\n- `src/api.ts:12` — 로그인 응답 형태에 기댐\n"
     await grade($)
-    expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
   })
 
   test("no question without 1-spec.md", async ($, on) => {

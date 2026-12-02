@@ -1,9 +1,9 @@
 import { describe, expect, type Engine } from "claude-code/testing"
 import { parseLayouts, toBeScreens } from "../hooks/lib/parse.ts"
 import { checklist, openLayouts } from "../hooks/stages/qaIntegration.ts"
-import { relay, DIR, gitSub, planned, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
+import { built, relay, DIR, gitSub, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
-// The to-be screens of 1-mockup.html: 2-plan.md names each in `## 배치 대조`,
+// The to-be screens of 1-mockup.html: agent/plan.md names each in `## 배치 대조`,
 // 5-checklist.md gives each a box, and integration qa waits for the person
 // to compare and check them.
 
@@ -31,7 +31,7 @@ const spawnVerifier = { tool_use_id: "t", prompt: "p", description: "d", subagen
 const VERIFIER = "agent-rein:reviewer"
 const status = async ($: { tool: { call: (e: never) => Promise<unknown> } }) => ((await $.tool.call(STATUS)) as { result: string }).result
 
-describe("2-plan.md's `## 배치 대조`", () => {
+describe("agent/plan.md's `## 배치 대조`", () => {
   const PLAN = (extra: string) => `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n\n## 완료 판정 덮기\n\n- "잠긴다" — 확인 불가: 예시라 확인할 것이 없음\n${extra}`
   const REPO = () => ({ "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["t"] }), [`${DIR}/1-spec.md`]: SPEC_TEXT })
 
@@ -59,22 +59,22 @@ describe("2-plan.md's `## 배치 대조`", () => {
     expect((parseLayouts(item("- 저장: 있음\n- 저장: 있음\n")) as { reason: string }).reason).toContain("order0101 needs at most one `- 저장:` line, 있음 or 없음")
   })
 
-  test("with a to-be in 1-mockup.html each to-be screen needs its item, and no other; then the plan passes and keeps them", async ($, on) => {
+  test("with a to-be in 1-mockup.html each to-be screen needs its item, and no other; then build passes and keeps them", async ($, on) => {
     const files: Record<string, string> = { ...REPO(), [HTML]: DRAWN }
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" })
-    const none = await planned($, PLAN(""))
-    expect(none).toContain("2-plan.md does not pass yet, so the run stays in plan: 1-mockup.html draws the to-be of #order0101, and `## 배치 대조` has no `### <anchor>` for it.")
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    const none = await built($, PLAN(""))
+    expect(none).toContain("the worker cannot build from agent/plan.md yet: 1-mockup.html draws the to-be of #order0101, and `## 배치 대조` has no `### <anchor>` for it.")
     expect(none).not.toMatch(/^: /)
     const stray = SECTION + "\n### order0102\n- 페이지: 주문 조회\n- 경로: 주문 > 주문관리 > 주문 조회\n- 볼 곳: 그리드\n"
-    expect(await planned($, PLAN(stray))).toContain("`## 배치 대조` names #order0102, which 1-mockup.html draws no to-be of")
-    expect(await planned($, PLAN(SECTION))).toContain("now in the dev stage")
+    expect(await built($, PLAN(stray))).toContain("`## 배치 대조` names #order0102, which 1-mockup.html draws no to-be of")
+    expect(await built($, PLAN(SECTION))).toContain("Build passed")
     expect((store.get("runs:proj/login-fix") as { layouts?: unknown }).layouts).toEqual([LAYOUT])
   })
 
   test("without a to-be: no section, or 없음, passes; an item does not", async ($, on) => {
-    world(on, REPO(), undefined, { stage: "plan", runId: "login-fix" })
-    expect(await planned($, PLAN(SECTION))).toContain("`## 배치 대조` names #order0101, which 1-mockup.html draws no to-be of")
-    expect(await planned($, PLAN("\n## 배치 대조\n\n없음\n"))).toContain("now in the dev stage")
+    world(on, REPO(), undefined, { stage: "build", runId: "login-fix" })
+    expect(await built($, PLAN(SECTION))).toContain("`## 배치 대조` names #order0101, which 1-mockup.html draws no to-be of")
+    expect(await built($, PLAN("\n## 배치 대조\n\n없음\n"))).toContain("Build passed")
     expect((store.get("runs:proj/login-fix") as { layouts?: unknown }).layouts).toBeUndefined()
   })
 })
@@ -108,7 +108,7 @@ describe("the layout boxes of 5-checklist.md", () => {
       "# 통합 테스트 체크리스트 — spec\n\n" +
         "항목마다 할 일을 화면에서 해 보고, 기대대로 보이는 줄의 칸을 `[x]`로 체크하세요.\n\n" +
         "- 직접 확인했으면: 모든 칸을 체크한 뒤 `/rein:land`\n" +
-        "- 문제가 있으면: 메인 세션에 말하세요. dev로 되돌릴 수 있습니다\n\n" +
+        "- 문제가 있으면: 메인 세션에 말하세요. build로 되돌릴 수 있습니다\n\n" +
         "## 화면 배치 대조\n\n" +
         "[1-mockup.html](1-mockup.html)을 열어 두고, 화면마다 구현된 배치를 to-be와 비교하세요. 영역 순서, 컬럼 순서, 버튼 위치가 to-be와 같으면 칸을 체크합니다.\n\n" +
         "- [ ] **배치 order0101** — 주문 등록 화면을 [1-mockup.html#order0101](1-mockup.html#order0101)의 to-be와 대조\n" +
@@ -131,9 +131,9 @@ describe("the layout boxes of 5-checklist.md", () => {
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
     expect(asked.result).toContain("layout-unchecked: this needs the user's answer; nothing changed.")
     expect(asked.result).toContain("빈 칸: 배치 order0101")
-    expect(asked.result).toContain('"직접 확인 완료", "dev로 보냄", "plan으로 보냄"')
+    expect(asked.result).toContain('"직접 확인 완료", "build로 보냄"')
     expect(asked.result).not.toContain("재시도")
-    expect(await $.tool.call(answer("나중에"))).toEqual(refused('answer takes one of "직접 확인 완료", "dev로 보냄", "plan으로 보냄"'))
+    expect(await $.tool.call(answer("나중에"))).toEqual(refused('answer takes one of "직접 확인 완료", "build로 보냄"'))
     expect(await $.tool.call(answer("직접 확인 완료"))).toEqual(refused(`The run does not go to land: these layout boxes of ${LIST} are still empty: 배치 order0101.`))
     files[LIST] = files[LIST]!.replace("- [ ] **배치 order0101**", "- [x] **배치 order0101**")
     const done = await $.tool.call(answer("직접 확인 완료"))
@@ -150,23 +150,13 @@ describe("the layout boxes of 5-checklist.md", () => {
     expect(context(await $.tool.call(write(QAI, completion(files[QAI]!), VERIFIER)))).toContain("now in the land stage")
   })
 
-  test("dev로 보냄 sends the run to dev with the checklist and counts nothing", async ($, on) => {
+  test("build로 보냄 sends the run to build with the checklist and counts nothing", async ($, on) => {
     const files = filesWith()
     world(on, files, undefined, RUN, host)
     await passed($, files)
-    const r = await $.tool.call(answer("dev로 보냄"))
+    const r = await $.tool.call(answer("build로 보냄"))
     expect(context(r)).toContain(`The user found a layout that differs from the to-be of 1-mockup.html; ${LIST} holds the checklist and what they found.`)
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "dev", retries: 0, failFile: LIST })
-  })
-
-  test("plan으로 보냄 sends the run to plan with the checklist and counts nothing", async ($, on) => {
-    const files = filesWith()
-    world(on, files, undefined, RUN, host)
-    await passed($, files)
-    const r = await $.tool.call(answer("plan으로 보냄"))
-    expect(context(r)).toContain(`The user found a layout that differs from the to-be of 1-mockup.html; ${LIST} holds the checklist and what they found.`)
-    expect(context(r)).toContain("D62")
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "plan", d62: true, failFile: LIST, retries: 0 })
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build", retries: 0, failFile: LIST })
   })
 
   test("with screen checks the waiting checklist holds the layout boxes too, and 직접 확인 완료 needs them", async ($, on) => {

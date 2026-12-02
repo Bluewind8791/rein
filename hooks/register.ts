@@ -5,24 +5,23 @@ import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } f
 import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
 import { checkChain, commitMessage, GIT_HARDEN, gitCommits, gitRewrite, inFolder, quietTool, readOnly, runnerTool, unharden } from "./lib/bash.ts"
 import { eol, lineDiff } from "./lib/diff.ts"
-import { checkConfig, judgeCover, judgeDev, parseCause, parseChecks, parseCover, parseDev, parseDeviation, parseGrade, parseLayouts, parsePlan, parseReview, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
+import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
 import { climbs, isAbsolute, resolve, same, slash, under, worktreeMain, writeTarget } from "./lib/paths.ts"
 import { sha256Text } from "./lib/hash.ts"
 import { builtVerifierTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_SHOTS, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeSources } from "./lib/layout.ts"
 import { pastedImages, pasteName } from "./lib/brief.ts"
 import { TRACE_LIMIT, traceFile, traceInput, utf8Bytes } from "./lib/trace.ts"
-import { parsePlanView, planViewData, planViewHtml } from "./lib/planView.ts"
-import { afterPlan, clearSession, fromPortable, pastPlan, toPortable, type HubInfo, type HubRecord, type HubRun, type HubStatus } from "./lib/sync.ts"
+import { buildViewData, buildViewHtml, parseBuildNote, parseDeviationLines, type Changed } from "./lib/buildView.ts"
+import { afterSpec, clearSession, fromPortable, pastSpec, toPortable, type HubInfo, type HubRecord, type HubRun, type HubStatus } from "./lib/sync.ts"
 import { quoted } from "./lib/quote.ts"
 import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, TOBE_FILE } from "./lib/mockup.ts"
 import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, sendDrafts, unmarked, type Comment } from "./lib/comments.ts"
-import { ARBITER_USE, KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
+import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, MAIN, type Activity, type End, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, precheckRepos, projectOf, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
 import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
-import { afterDeviation, arbiterTask, d62Entry, dev, devCommand, devDiff, devEntry, devFails, devRound, devTask, holdRoute, routeJudged, toDev, toPlan } from "./stages/dev.ts"
-import { outside, parsePlanVerdict, PLAN_REVIEW, PLAN_REVIEWS, planEntry, planReviewer, planReviewTask, repoCandidates, revisitNote } from "./stages/plan.ts"
+import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, asideSection, progressSection, allChecked, carriedPass, carriedTick, asideTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, parseResult, qaIntegration, remember, resultOf, runnerCheck, runnerRow, sameE2e, settleAside, tick, unchecked, UNSHOT, withHistory } from "./stages/qaIntegration.ts"
@@ -30,15 +29,13 @@ import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedRevie
 import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
 
-// Kickoff step 5, all six stages. The run opens through the open_run tool,
+// Kickoff step 5, every stage. The run opens through the open_run tool,
 // the hook keeps its state in $.store and, only while a run is open
 //, holds the agents Rein spawns to their stage's allowlist while
 // the main session is free, its changes voiding the judgments they touch
 //. The advance tool moves spec on after
-// the hook itself asks the person; plan too, once 2-plan.md has the
-// form, dev by its checklist against the recorded writes, and
-// dev goes back to plan when the arbiter finds the design cannot be followed
-// (G3); review moves on by the reviewer's review.md, qa by the
+// the hook itself asks the person; build once the worker wrote its
+// deviations, with no one asked; review moves on by the reviewer's review.md, qa by the
 // hook's rerun of the config commands, qa-integration by its e2e and
 // completion check, land by the staging of the planned files that changed
 // and 6-land.md, which closes the run; the person commits it themselves. Every decision
@@ -82,13 +79,11 @@ const APPROVE = "승인"
 const RERUN = "다시 돌리기"
 const COMMIT = "커밋"
 const KEEP_HALT = "그대로 멈춤"
-const TO_DEV = "dev로 보냄"
+const TO_BUILD = "build로 보냄"
 const RERUN_FAILED = "실패 항목만 다시 돌리기"
 const AS_BEFORE = "기존 동작으로 진행"
 const NEW_CONFIG = "새 config 승인"
 const KEEP_CONFIG = "그대로"
-const TO_PLAN = "plan으로 되돌림"
-const SEND_PLAN = "plan으로 보냄"
 const END_RUN = "run 종료"
 const ASIDE_ON = "Aside를 켰음, 다시 확인"
 const NO_E2E = "e2e 없이 진행"
@@ -112,12 +107,12 @@ type RunState = "active" | "defer" | "complete" | "drop"
 const STATES: RunState[] = ["active", "defer", "complete", "drop"]
 // names of ~/.rein/<project> itself, never a slug.
 const RESERVED = new Set<string>([...STATES, "rules", "knowledge", "requests"])
-// stages whose judgments rest on the planned files as dev sealed them.
+// stages whose judgments rest on the changed files as build sealed them.
 const SEALED = new Set<Stage>(["review", "qa", "qa-integration", "land"])
 // what a session holds: the run it has open, by project and slug.
 type Pointer = { project: string; runId: string }
 // which rein skill carries on each stage after a resume.
-const SKILL: Record<Stage, string> = { spec: "rein:spec", plan: "rein:plan", dev: "rein:dev", review: "rein:review", qa: "rein:qa", "qa-integration": "rein:qa", land: "rein:land" }
+const SKILL: Record<Stage, string> = { spec: "rein:spec", build: "rein:build", review: "rein:review", qa: "rein:qa", "qa-integration": "rein:qa", land: "rein:land" }
 // $.fs cannot rename, so PowerShell moves the folder on Windows. The
 // paths come in through the environment, so no quoting can break them;
 // Directory.Move is one rename, so a failure leaves nothing half moved.
@@ -136,42 +131,41 @@ const USER_LINES_JS = "const rl = require('readline').createInterface({ input: r
 const RENAME_JS = "const fs = require('fs'); for (let i = 0; ; i++) { try { fs.renameSync(process.env.REIN_FROM, process.env.REIN_TO); break } catch (e) { if (i >= 5 || (e.code !== 'EPERM' && e.code !== 'EBUSY')) { try { fs.unlinkSync(process.env.REIN_FROM) } catch {} console.error(e.message); process.exit(1) } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)) } }"
 const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')) })"
 // how each stage moves on, for the advance tool and its refusals.
-const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:plan (advance with 승인, D175); plan, by advance once 2-plan.md passes the hook's judgment and a rein:reviewer's design review given through mcp__rein__plan_review (after two failed reviews in one visit the user decides): the run then waits for the user, who approves 2-plan.md by typing /rein:dev (advance with 승인; what advance shows also names a config that differs from the one committed at HEAD, D120); dev, by writing dev-items.md; review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to dev) (a failure goes to dev or plan as its ## 실패 원인 judges it, or stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in 2-plan.md's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to dev or plan as its ## 실패 원인 judges it, or stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns; a config changed while the commands ran stops the run for your decision; a config changed since plan, by advance with the approval; e2e configured but Aside unavailable, by advance with the decision); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want aside or ego to run the checks (/rein:e2e, which asks which), or found a problem (back to dev or plan); on the aside path once a rein:e2e-runner agent ran each check of 2-plan.md's ## e2e 확인 and wrote its result (up to 5 at once, in the background; mcp__rein__status says how many to spawn now), on the ego path once a rein:ego-driver drove each check and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed aside check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
+const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175; what advance shows also names a config that differs from the one committed at HEAD, D120); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns; a config changed while the commands ran stops the run for your decision; a config changed since build, by advance with the approval; e2e configured but Aside unavailable, by advance with the decision); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want aside or ego to run the checks (/rein:e2e, which asks which), or found a problem (back to build); on the aside path once a rein:e2e-runner agent ran each check of the design's ## e2e 확인 and wrote its result (up to 5 at once, in the background; mcp__rein__status says how many to spawn now), on the ego path once a rein:ego-driver drove each check and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed aside check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
 // what the main session reads when the completion check failed.
-const COMPLETION_FAILED = "the completion check in e2e.md failed, so the run is halted in qa-integration. Tell the user what failed and decide with them where the run goes, then call mcp__rein__goto: plan to revise the design, land to accept the evidence as it is, qa-integration to run the integration entry again (checks that passed stay passed) and the completion check after it, or any other stage."
+const COMPLETION_FAILED = "the completion check in e2e.md failed, so the run is halted in qa-integration. Tell the user what failed and decide with them where the run goes, then call mcp__rein__goto: build to fix it, spec when the completion line itself is wrong, land to accept the evidence as it is, qa-integration to run the integration entry again (checks that passed stay passed) and the completion check after it, or any other stage."
 const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit"])
 const READ_TOOLS = new Set(["Read", "Grep", "Glob"])
 const RUN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const UNSURE = "D46: the path names no file, or spells it in a way the hook cannot check (~, //, .., a trailing dot or space, a colon past the drive); write it as a plain path."
 
 // one row per stage whose Rein agents write: the grader in spec,
-// the worker and arbiter in dev, the reviewer in review, the integration
+// the worker in build, the reviewer in review, the integration
 // reviewer in qa-integration. A stage the hook does not know refuses every
 // write.
-const STAGES: Partial<Record<Stage, StageSpec>> = { spec, dev, review, "qa-integration": qaIntegration }
+const STAGES: Partial<Record<Stage, StageSpec>> = { spec, build, review, "qa-integration": qaIntegration }
 const stageOf = (run: Run): StageSpec => STAGES[run.stage] ?? unbuilt
 
 // G3: the Rein agents the hook records at agent.spawn, by the
 // stage they work in. Each runs in the foreground on a task the hook builds
 // (judgeTask) and writes its stage's row; only its own write of its file is
 // a judgment (the integration reviewer's ## 완료 판정 대조).
-type Recorded = { type: string; field: "grader" | "worker" | "arbiter" | "reviewer" | "verifier" }
+type Recorded = { type: string; field: "grader" | "worker" | "reviewer" | "verifier" }
 const JUDGES: Partial<Record<Stage, Recorded>> = {
   spec: { type: "rein:grader", field: "grader" },
-  dev: { type: "rein:arbiter", field: "arbiter" },
   review: { type: "rein:reviewer", field: "reviewer" },
   "qa-integration": { type: "rein:reviewer", field: "verifier" },
 }
-// the worker that writes a straight run's code in dev.
+// the worker that writes a run's code in build.
 const WORKER: Recorded = { type: "rein:worker", field: "worker" }
 
 // stages that may read the rule files the run froze.
-const READS_RULES = new Set<Stage>(["plan", "review"])
+const READS_RULES = new Set<Stage>(["build", "review"])
 
 // one row per approved transition: the stage it leaves, the artifact
 // the person approves, the stage it enters, and what the agent reads next.
 const NEXT: Partial<Record<Stage, { artifact: string; to: Stage; entry: (run: Run) => string }>> = {
-  spec: { artifact: "1-spec.md", to: "plan", entry: planEntry },
+  spec: { artifact: "1-spec.md", to: "build", entry: buildEntry },
 }
 
 // the run the frame shows, the last one this session had; the chip hook
@@ -268,13 +262,13 @@ async function dropBusy($: EngineInterface, at: number): Promise<void> {
 }
 
 // G9 at qa and after: every repository of the run still has the
-// config.json plan passed with (same hash), and it is usable. A problem is
-// tampering or environment, not a dev retry.
+// config.json build passed with (same hash), and it is usable. A problem is
+// tampering or environment, not a build retry.
 async function frozenConfigs($: EngineInterface, run: Run): Promise<{ configs: Record<string, Config> } | { problem: string }> {
   const now = await currentConfigs($, run)
   if ("problem" in now) return now
   const changed = (run.repos ?? []).filter(r => run.configHashes?.[r] !== undefined && run.configHashes[r] !== now.hashes[r])
-  if (changed.length > 0) return { problem: changed.map(r => `${r}/.rein/config.json (it changed since plan passed)`).join(", ") }
+  if (changed.length > 0) return { problem: changed.map(r => `${r}/.rein/config.json (it changed since build passed)`).join(", ") }
   return { configs: now.configs }
 }
 
@@ -436,7 +430,7 @@ function mutate($: EngineInterface, fn: (run: Run | undefined) => Run | undefine
 // the rule and context a call is judged by. The main session, and
 // any subagent Rein did not spawn, is master: it writes and runs anything.
 // A Rein agent is judged by its role while the run counts on it: the
-// worker and arbiter in dev, the reviewer in review and the integration reviewer in qa-integration
+// worker in build, the reviewer in review and the integration reviewer in qa-integration
 // by their stage's rules; a rein:e2e-runner or rein:ego-driver by its
 // check's row while the check is open, a rein:ego-judge by its own. Once its part is over it writes nothing.
 async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined): Promise<{ c: Ctx; spec: StageSpec; main: boolean }> {
@@ -451,8 +445,8 @@ async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined
   }
   const check = run.stage === "qa-integration" && run.e2e?.path !== "ego" ? runnerCheck(run, agentId) : undefined
   if (check) return { c, spec: runnerRow(check), main: false }
-  if (counts(run, agentId)) return { c, spec: run.stage === "plan" ? planReviewer : run.stage === "qa" ? impactRow() : stageOf(run), main: false }
-  const recorded = [run.worker, run.arbiter, run.reviewer, run.splitter, run.verifier, run.grader, run.sketcher, run.asIs, run.sketchCheck?.agent, run.planReviewer, run.impact?.agent].includes(agentId)
+  if (counts(run, agentId)) return { c, spec: run.stage === "qa" ? impactRow() : stageOf(run), main: false }
+  const recorded = [run.worker, run.reviewer, run.splitter, run.verifier, run.grader, run.sketcher, run.asIs, run.sketchCheck?.agent, run.impact?.agent].includes(agentId)
   if (reinAgents.has(agentId) || graders.has(agentId) || sketchers.has(agentId) || asIsAgents.has(agentId) || layoutVerifiers.has(agentId) || recorded) return { c, spec: retired(`its part in the run is over (the run is in ${run.stage})`), main: false }
   return { c, spec: master(run.stage), main: true }
 }
@@ -460,17 +454,16 @@ async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined
 // whether the run counts on this Rein agent in its stage now.
 function counts(run: Run, agentId: string): boolean {
   if (run.stage === "spec") return run.grader === agentId || graders.has(agentId) || run.sketcher === agentId || run.asIs === agentId || run.sketchCheck?.agent === agentId
-  if (run.stage === "plan") return run.planReviewer === agentId && run.planReview !== undefined
-  if (run.stage === "dev") return run.worker === agentId || run.arbiter === agentId
+  if (run.stage === "build") return run.worker === agentId
   if (run.stage === "review") return run.reviewer === agentId || run.splitter === agentId || (run.reviewGroups ?? []).some(g => g.reviewer === agentId)
   if (run.stage === "qa-integration") return run.verifier === agentId
   if (run.stage === "qa") return run.impact?.agent === agentId
   return false
 }
 
-// the main session's files the hook judges: its own work, 2-plan.md in
-// plan (at advance) and qa.md in qa (right after its write). Every other file it writes is not a judgment.
-const MAIN_FILES: Partial<Record<Stage, string[]>> = { plan: ["2-plan.md"], qa: ["agent/qa.md"] }
+// the main session's files the hook judges right after their write:
+// agent/deviations.md in build and qa.md in qa. Every other file it writes is not a judgment.
+const MAIN_FILES: Partial<Record<Stage, string[]>> = { build: [DEVIATIONS_FILE], qa: ["agent/qa.md"] }
 
 // the main session's row. Every write goes through and every command
 // runs as given; aside it runs counts for no check.
@@ -862,17 +855,17 @@ async function openedBy($: EngineInterface, dir: string, sid: string): Promise<b
 type Resumable = { runId: string; title: string; stage: Stage; state: "defer" | "active"; waits: string[] }
 
 // the skills the person may type to take the run on from where it stops for
-// them: the next stage's once spec or plan stopped (waits, while the stage
-// and the file are as they were then), /rein:land or /rein:e2e while
+// them: /rein:build once spec stopped (waits, while the stage and the file
+// are as they were then), /rein:land or /rein:e2e while
 // integration qa waits. dir is the run's folder.
 async function waitsFor($: EngineInterface, run: Run, dir: string): Promise<string[]> {
   if (run.stage === "qa-integration" && run.e2e?.path === "wait" && !run.halt) return ["/rein:land", "/rein:e2e"]
   if (run.stage === "qa-integration" && run.halt?.rule === "layout-unchecked") return ["/rein:land"]
   const w = run.waits
   if (!w || w.stage !== run.stage) return []
-  const path = `${dir}/${w.stage === "spec" ? "1-spec.md" : "2-plan.md"}`
+  const path = `${dir}/1-spec.md`
   if (!(await $.fs.exists(path)) || (await sha256Text(await $.fs.read(path))) !== w.hash) return []
-  return [w.stage === "spec" ? "/rein:plan" : "/rein:dev"]
+  return ["/rein:build"]
 }
 
 // the runs this session may resume: this project's deferred runs and
@@ -1586,8 +1579,9 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
   if (held) return { deny: `the hub already has a run named ${runId} in this project (${held.state} on PC ${held.pc}). Choose another slug.` }
   const request = input.request === undefined ? undefined : await requestOf($, input.request)
   if (request && "problem" in request) return { deny: request.problem }
-  // the run gets a worktree of each repository plan names, the session
-  // root's own too, when plan passes; the session never enters one (Claude
+  // the run gets a worktree of the session root's repository and each one
+  // the spec names when it enters build, and of each the design names later;
+  // the session never enters one (Claude
   // Code would then refuse writes to the run's other worktrees).
   const run: Run = { v: 2, stage: "spec", runId, status: "active", owner: session, uid: crypto.randomUUID(), trees: [], rules: await freezeRules($), writes: [], retries: 0, ...(input.autopilot === true ? { autopilot: true as const } : {}) }
   const raced = await locked(async () => {
@@ -1623,7 +1617,7 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
   }
   // the images pasted with the request the run opened on.
   await savePastes($, run)
-  const pilot = run.autopilot ? " This is an autopilot run: the spec's questions are asked as usual, but where the user would type /rein:plan or /rein:dev, run /rein:e2e or approve the commit, the hook's result tells you to pass the answer yourself." : ""
+  const pilot = run.autopilot ? " This is an autopilot run: the spec's questions are asked as usual, but where the user would type /rein:build, run /rein:e2e or approve the commit, the hook's result tells you to pass the answer yourself." : ""
   const opened = `Run opened. runId: ${runId}.${fromRequest}${pilot} Write the spec to ${dir}/1-spec.md, the only file this stage may write; rein:as-is and rein:sketcher draw ${dir}/1-mockup.html beside it when a picture helps (D158).`
   // the deferred runs, so the spec agent can notice the request is one.
   const deferred = (await resumable($)).filter(r => r.state === "defer")
@@ -1664,10 +1658,9 @@ function waiting(rule: string, facts: string, to: Stage, fix: string): ToolCallR
   return { result: `${rule ? `${rule}: ` : ""}this waits for the user; nothing changed. Tell them what the hook knows below, giving the paths, then stop. They read it and type /rein:${to} to approve it (that skill passes "${APPROVE}" as answer to mcp__rein__advance), or tell you what to change: ${fix}\n\nWhat the hook knows here:\n${facts}` }
 }
 
-// an autopilot run where the user would have answered (1-spec.md's or
-// 2-plan.md's approval, the e2e run, the commit), or a revised design back
-// in plan in the session that sent it there: the main session passes that
-// answer itself, said as given, so the trace tells it from a person's.
+// an autopilot run where the user would have answered (1-spec.md's
+// approval, the e2e run, the commit): the main session passes that answer
+// itself, said as given, so the trace tells it from a person's.
 function selfAnswer(rule: string, facts: string, answer: string, why = "autopilot run", said = "autopilot"): ToolCallResult {
   return { result: `${rule ? `${rule}: ` : ""}${why}: the user is not asked here; nothing changed yet. Tell them in one line what passed, giving the paths below, then call mcp__rein__advance again now with answer "${answer}" and said "${said}".\n\nWhat the hook knows here:\n${facts}` }
 }
@@ -1701,7 +1694,7 @@ async function advance($: EngineInterface, input: Record<string, unknown>): Prom
 
 async function advanceRun($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   if (run.halt?.rule === "failure-route") return routeGate($, run, answer)
-  if (run.stage === "plan") return approvePlan($, run, answer)
+  if (run.stage === "build") return buildGate($, run)
   if (run.stage === "review") return precheckGate($, run)
   if (run.stage === "qa") return qaGate($, run, answer)
   if (run.stage === "qa-integration" && run.halt?.rule === "D141") return asideGate($, run, answer)
@@ -1763,25 +1756,57 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   // spec) shows the person what changed, quoted (the file may be anyone's).
   const changed = run.stage === "spec" && run.frozen?.spec !== undefined ? lineDiff(run.frozen.spec, shown) : []
   const diff = changed.length > 0 ? `\n\n바뀐 것 (승인된 내용 → 지금):\n${quoted(changed.join("\n"))}` : ""
-  // questions the user left open: shown before approval, since plan then
+  // questions the user left open: shown before approval, since build then
   // writes an assumption for each instead of asking.
   const open = run.stage === "spec" ? openQuestions(shown) : []
-  const left = open.length > 0 ? `\n\n열어 둔 질문 ${open.length}개 — 이대로 승인하면 plan이 각각의 가정을 2-plan.md의 결정 사항에 적고 설계합니다:\n${quoted(open.join("\n"))}` : ""
+  const left = open.length > 0 ? `\n\n열어 둔 질문 ${open.length}개 — 이대로 승인하면 build의 planner가 각각의 가정을 설계의 결정 사항에 적고 설계합니다:\n${quoted(open.join("\n"))}` : ""
+  // build starts in a worktree of the session root's repository and of each
+  // the spec's `## 영향 범위` names, each with a usable config; one that
+  // differs from HEAD's is shown, since the approval puts it into the worktree.
+  const c = await ctxOf($, run)
+  const repos = await entryRepos($, c)
+  const configs = await repoConfigs($, repos)
+  if ("bare" in configs) {
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D50", reason: configs.bare })
+    return { deny: `D50: build works in each repository the run touches, and ${configs.bare}. Invoke the rein:setup skill for each (it asks the user before it writes), then call advance again.` }
+  }
+  const head = await headChanges($, repos, configs.texts)
+  const freeze = head === "" ? "" : "\n\n.rein/config.json이 커밋된 것과 다릅니다. 승인하면 지금 내용을 워크트리에 넣고 고정합니다."
+  const unplanted = run.trees ? repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
+  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다: ${unplanted.join(", ")}` : ""
+  const self = run.autopilot === true && head === ""
   if (answer === undefined) {
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D112", reason: "no answer" })
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: head === "" ? "D112" : "D120", reason: "no answer" })
     await mutate($, r => (r?.stage === "spec" ? { ...r, waits: { stage: "spec", hash: graded!.hash } } : undefined))
-    const lead = run.autopilot ? `autopilot이 ${next.artifact}를 승인하고 ${next.to} 단계로 넘어갑니다.` : `${next.artifact}가 승인을 기다립니다. /rein:${next.to}를 입력하면 승인하고 ${next.to} 단계로 넘어갑니다.`
-    const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}`
-    if (run.autopilot) return selfAnswer("D112", facts, APPROVE)
+    const lead = self ? `autopilot이 ${next.artifact}를 승인하고 ${next.to} 단계로 넘어갑니다.` : `${next.artifact}가 승인을 기다립니다. /rein:${next.to}를 입력하면 승인하고 ${next.to} 단계로 넘어갑니다.`
+    const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}${freeze}${head}${planting}`
+    if (self) return selfAnswer("D112", facts, APPROVE)
     const questions = more ? ` The grade does not pass yet: they may also want more questions (ask the next one as the last grade said, one at a time, and grade again every ${EVERY} questions).` : ""
-    return waiting("D112", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}`)
+    const config = head === "" ? "" : " Or have .rein/config.json fixed (they fix it, or /rein:setup does with their confirmation)."
+    return waiting(head === "" ? "D112" : "D120", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}${config}`)
   }
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
   // the text the person approved, put back if a command rewrites it.
   const approved = await $.fs.read(path)
-  const moved = await mutate($, r => (r?.stage === run.stage ? { ...r, stage: next.to, waits: undefined, frozen: { ...r.frozen, spec: approved } } : undefined))
-  if (!moved) return { deny: `D112: the run left ${run.stage} while the question was open; nothing was moved.` }
-  await trace($, run, { ev: "stage", from: run.stage, to: next.to, answer })
+  const planted = await plantTrees($, run, repos, configs.texts)
+  if ("problem" in planted) {
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: planted.problem })
+    return { deny: `the run's git worktree could not be made, so the run stays in spec: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove); then call advance again with the same answer.` }
+  }
+  // a repository outside the session root brings its project's rules.
+  const outer = repos.filter(r => outside(r, c.root) && !(run.outside ?? []).some(o => same(o, r)))
+  const rules: Rule[] = []
+  for (const repo of outer) rules.push(...(await freezeRepoRules($, repo)))
+  const moved = await mutate($, r => {
+    if (r?.stage !== run.stage) return undefined
+    const kept = [...(r.outside ?? []), ...outer.filter(o => !(r.outside ?? []).some(x => same(x, o)))]
+    return { ...r, stage: next.to, waits: undefined, retries: 0, failFile: undefined, frozen: { ...r.frozen, spec: approved }, ...(planted.trees ? { trees: planted.trees } : {}), outside: kept.length > 0 ? kept : r.outside, rules: [...r.rules, ...rules.filter(t => !r.rules.some(x => x.name === t.name))] }
+  })
+  if (!moved) {
+    for (const t of planted.made) await removeTree($, t)
+    return { deny: `D112: the run left ${run.stage} while the question was open; nothing was moved.` }
+  }
+  await trace($, run, { ev: "stage", from: run.stage, to: next.to, answer, ...(planted.made.length > 0 ? { worktrees: planted.made.map(t => t.path) } : {}) })
   // the images pasted later in the spec talk join the brief, and go with it.
   if (run.stage === "spec") await savePastes($, moved)
   // an approved spec is let go when another PC holds the run.
@@ -1789,9 +1814,42 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const lost = hub && (await heldBy($, hub, moved, true))
   if (lost) return { result: `Approved, but ${await loseToPc($, moved, lost)}` }
   await writeInfo($, moved, "active", "spec")
-  // the main session designs with the domain knowledge at hand.
-  const index = next.to === "plan" ? knowledgeIndex(await knowledge($), PLAN_USE) : undefined
-  return { result: `Approved. The run is now in the ${next.to} stage.`, context: [next.entry(moved), ...(index ? [index] : [])] }
+  return { result: `Approved. The run is now in the ${next.to} stage.`, context: [`${next.entry(moved)}${setupLine(planted.setup)}`] }
+}
+
+// the repositories build starts in: the session root's (the nearest .git,
+// its own or above it) and those of the paths 1-spec.md's `## 영향 범위`
+// names, none under ~/.rein. A path in no repository adds none.
+async function entryRepos($: EngineInterface, c: Ctx): Promise<string[]> {
+  const rein = projectOf(c.dir)
+  const repos: string[] = []
+  const add = async (path: string) => {
+    for (const dir of [path, ...repoCandidates(path)]) {
+      if (!(await $.fs.exists(`${dir}/.git`))) continue
+      if (!same(dir, rein) && !under(dir, rein) && !repos.some(r => same(r, dir))) repos.push(dir)
+      return
+    }
+  }
+  await add(c.root)
+  const spec = `${c.dir}/1-spec.md`
+  const impacts = (await $.fs.exists(spec)) ? parseImpacts(await $.fs.read(spec)) : undefined
+  for (const item of impacts?.items ?? []) await add(resolve(item.path, c.root))
+  return repos
+}
+
+// each repository's .rein/config.json, every one usable; or the ones that
+// are missing or unusable.
+async function repoConfigs($: EngineInterface, repos: string[]): Promise<{ texts: Record<string, string> } | { bare: string }> {
+  const bare: string[] = []
+  const texts: Record<string, string> = {}
+  for (const repo of repos) {
+    const path = `${repo}/.rein/config.json`
+    const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
+    const problem = text === undefined ? "it does not exist" : checkConfig(text)
+    if (problem !== undefined) bare.push(`${path} (${problem})`)
+    else texts[repo] = text!
+  }
+  return bare.length > 0 ? { bare: `these repositories have no usable .rein/config.json: ${bare.join(", ")}` } : { texts }
 }
 
 // advance has nothing to do in this stage as the run stands.
@@ -1800,15 +1858,15 @@ async function noTransition($: EngineInterface, run: Run): Promise<ToolCallResul
   return { deny: `D112: advance does not move the ${run.stage} stage as the run stands. ${MOVES}` }
 }
 
-const GOTO_STAGES: Stage[] = ["spec", "plan", "dev", "review", "qa", "qa-integration", "land"]
-// the stages whose work rests on a design that passed plan.
-const PAST_PLAN = new Set<Stage>(["dev", "review", "qa", "qa-integration", "land"])
+const GOTO_STAGES: Stage[] = ["spec", "build", "review", "qa", "qa-integration", "land"]
+// the stages whose work rests on what build passed.
+const PAST_BUILD = new Set<Stage>(["review", "qa", "qa-integration", "land"])
 const QA_ENTRY = "The run is now in the qa stage. Invoke the rein:qa skill; the hook runs the qa commands when it calls mcp__rein__advance."
 
 // The main session moves the run to any stage, on its own judgment. The
-// stage starts as entering it would: past plan from the design as it
-// passed, or, when there is none or 2-plan.md changed since, as the hook
-// reads 2-plan.md now; from review on, from the files dev hands on as they
+// stage starts as entering it would: past build from the design as it
+// passed, or, when there is none or agent/plan.md changed since, as the hook
+// reads agent/plan.md now; from review on, from the files build hands on as they
 // are now; qa-integration with its entry, run at once (from a halt the
 // checks that passed stay passed); land with the repositories that have a
 // planned file changed and their HEAD. What the stages found or approved
@@ -1827,21 +1885,21 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   if (open.length > 0) return { deny: `integration checks are still open (${open.join(", ")}); running the entry again now would drop what their agents find. Call mcp__rein__status and wait for them; once no check is open, call goto again if it is still needed.` }
   let judged: Extract<PlanJudgment, { ok: true }> | undefined
   let planted: { trees?: Tree[]; made: Tree[]; setup: string[] } = { made: [], setup: [] }
-  if (PAST_PLAN.has(to)) {
-    const path = `${c.dir}/2-plan.md`
+  if (PAST_BUILD.has(to)) {
+    const path = await designPath($, c.dir)
     const now = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
     const frozenPlan = run.frozen?.plan
     if (!run.planFiles || (frozenPlan !== undefined && (now === undefined || eol(now) !== eol(frozenPlan)))) {
-      if (now === undefined) return { deny: `${path} does not exist, so the run has no design to take to ${to}. Go to plan first.` }
-      const j = await judgePlan($, c)
-      if (!j.ok) return { deny: `the run cannot go to ${to}: the hook takes the design from 2-plan.md, and it does not pass: ${j.reason} Fix 2-plan.md, or go to plan.` }
+      if (now === undefined) return { deny: `${path} does not exist, so the run has no design to take to ${to}. Go to build first.` }
+      const j = await judgePlan($, c, path, run.writes)
+      if (!j.ok) return { deny: `the run cannot go to ${to}: the hook takes the design from ${path}, and it cannot read it: ${j.reason} Fix it, or go to build.` }
       const into = await intoTrees($, run, j)
       if ("problem" in into) return { deny: `the run cannot go to ${to}: its git worktree could not be made (${into.problem}). Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove).` }
       judged = into.j
       planted = into
     }
   }
-  const base: Run = judged ? { ...planPassed({ ...run, keepRetries: undefined }, judged), ...(planted.trees ? { trees: planted.trees } : {}) } : run
+  const base: Run = judged ? { ...designed(run, judged), ...(planted.trees ? { trees: planted.trees } : {}) } : run
   // a worktree made just now goes again with a refusal.
   const unplant = async (deny: string): Promise<ToolCallResult> => {
     for (const t of planted.made) await removeTree($, t)
@@ -1868,23 +1926,21 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   if (seal) await keepCopies($, c.dir, seal)
   const changed = seal && run.sealed ? (base.planFiles ?? []).filter(f => run.sealed![f] !== undefined && run.sealed![f] !== seal[f] && !base.writes.some(w => same(w, f))) : []
   const sealed = seal ? { sealed: seal, ...(changed.length > 0 ? { writes: [...base.writes, ...changed] } : {}) } : {}
-  // 1-spec.md as it leaves spec is the text plan and later rest on.
+  // 1-spec.md as it leaves spec is the text build and later rest on.
   const specPath = `${c.dir}/1-spec.md`
   const spec = run.stage === "spec" && to !== "spec" && (await $.fs.exists(specPath)) ? { frozen: { ...base.frozen, spec: await $.fs.read(specPath) } } : {}
   // a halted integration qa runs its entry again with what it found.
   const reenter = to === "qa-integration" && run.stage === "qa-integration" && run.halt !== undefined && !judged
   const cleared: Partial<Run> = {
-    worker: undefined, arbiter: undefined, reviewer: undefined, splitter: undefined, prechecked: undefined, reviewGroups: undefined, verifier: undefined, deviation: undefined,
-    failFile: undefined, d62: undefined, keepRetries: undefined, halt: undefined, e2e: undefined, qaVisit: undefined,
-    heads: undefined, landRepos: undefined, back: undefined,
-    planReviewer: undefined, planReview: undefined, planVerdicts: undefined,
+    worker: undefined, reviewer: undefined, splitter: undefined, prechecked: undefined, reviewGroups: undefined, verifier: undefined, deviated: undefined,
+    failFile: undefined, halt: undefined, e2e: undefined, qaVisit: undefined,
+    heads: undefined, landRepos: undefined,
   }
   const moved = await mutate($, r => {
     if (r?.runId !== run.runId || r.stage !== run.stage) return undefined
     if (reenter) return { ...r, retries: 0, ...frozen, ...sealed }
-    const back = to === "plan" && PAST_PLAN.has(run.stage) ? { back: r.owner } : {}
-    const next: Run = { ...(judged ? base : r), ...cleared, ...back, retries: 0, ...frozen, ...landAt, ...sealed, ...spec, stage: to === "qa-integration" ? "qa" : to }
-    // review on the same design keeps its groups, as a dev pass does.
+    const next: Run = { ...(judged ? base : r), ...cleared, retries: 0, ...frozen, ...landAt, ...sealed, ...spec, stage: to === "qa-integration" ? "qa" : to }
+    // review on the same design keeps its groups, as a build pass does.
     return to === "review" && !judged ? { ...next, reviewGroups: keptGroups({ ...next, reviewGroups: r.reviewGroups }, c.dir) } : next
   })
   if (!moved) return unplant("the run changed meanwhile; nothing was moved. Call goto again.")
@@ -1903,19 +1959,18 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
     }
   }
   const entry = to === "spec" ? "Invoke the rein:spec skill, skipping its step 0 (the run is open)."
-    : to === "plan" ? planEntry(moved)
-      : to === "dev" ? passedEntry(moved, moved.planFiles ?? [], c.dir)
-        : to === "review" ? reviewEntry(moved, c.root, c.dir, await changedRules($, moved))
-          : to === "qa" ? QA_ENTRY
-            : LAND_ENTRY
+    : to === "build" ? buildEntry(moved)
+      : to === "review" ? reviewEntry(moved, c.root, c.dir, await changedRules($, moved))
+        : to === "qa" ? QA_ENTRY
+          : LAND_ENTRY
   return { result: head, context: [`${entry}${setupLine(planted.setup)}`] }
 }
 
 // review with precheck commands in the approved config (a compile, a
 // typecheck): advance runs them in each worktree before any reviewer, as qa
 // runs its commands. All pass: the reviewers may be spawned. One fails: its
-// output's tail goes in precheck.md and the run goes to dev with it, counted
-// as an implementation failure (at the hidden cap it stops in review). No
+// output's tail goes in precheck.md and the run goes to build with it,
+// counted as a failure (at the hidden cap it stops in review). No
 // precheck: advance moves nothing in review, as before.
 async function precheckGate($: EngineInterface, run: Run): Promise<ToolCallResult> {
   if (!hasPrecheck(run)) return noTransition($, run)
@@ -1939,19 +1994,19 @@ async function precheckGate($: EngineInterface, run: Run): Promise<ToolCallResul
     let context = ""
     const moved = await mutate($, r => {
       if (r?.stage !== "review" || r.busy?.at !== token) return undefined
-      const routed = routeJudged({ ...r, busy: undefined }, file, "구현")
+      const routed = backToBuild({ ...r, busy: undefined }, file)
       context = routed.context
       return routed.run
     })
     if (!moved) return { deny: "the run left review while the precheck commands ran; nothing was moved." }
-    await trace($, now, moved.halt ? { ev: "halt", stage: "review", halt: moved.halt, retries: moved.retries } : { ev: "stage", from: "review", to: moved.stage, retries: moved.retries, cause: "구현" })
-    return { result: `A precheck command failed; no reviewer runs on this code. The run is now in the ${moved.stage} stage.`, context: [`The hook ran the config's precheck commands before review, and one failed:\n${commandReport(results)}\nIt counts as an implementation failure; ${file} has the report. ${context}`] }
+    await trace($, now, moved.halt ? { ev: "halt", stage: "review", halt: moved.halt, retries: moved.retries } : { ev: "stage", from: "review", to: moved.stage, retries: moved.retries })
+    return { result: `A precheck command failed; no reviewer runs on this code. The run is now in the ${moved.stage} stage.`, context: [`The hook ran the config's precheck commands before review, and one failed:\n${commandReport(results)}\n${file} has the report. ${context}`] }
   } finally {
     await dropBusy($, token)
   }
 }
 
-// Work qa: a config that changed since plan comes first, since nothing
+// Work qa: a config that changed since build comes first, since nothing
 // can run past it; then the halt for e2e with no Aside; else the hook
 // runs the qa commands, asking first after a failed run.
 async function qaGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
@@ -2142,7 +2197,7 @@ async function runQa($: EngineInterface, run: Run, given: string | undefined): P
     })
     if (!counted) return { deny: "D153: the run left qa while the commands ran; nothing was moved." }
     if (failure) {
-      return { deny: `${rule}: the hook ran the qa commands and one failed:\n${commandReport(all)}\nThe whole output of the failing commands is in ${log}. The run stays in qa. Spawn rein:triage with this report, the path of that output and ${qaFile}: if the failure is the code's, it writes qa.md with its judgment of whether the code or the design must change (## 실패 원인), the run goes to dev or plan by it, and the commands do not run again. If it is the environment's, it writes nothing and says what to fix: tell the user; once they say it is fixed, call advance again: it says what to ask them before it reruns (D143).` }
+      return { deny: `${rule}: the hook ran the qa commands and one failed:\n${commandReport(all)}\nThe whole output of the failing commands is in ${log}. The run stays in qa. Spawn rein:triage with this report, the path of that output and ${qaFile}: if the failure is the code's, it writes qa.md, the run goes to build with it, and the commands do not run again. If it is the environment's, it writes nothing and says what to fix: tell the user; once they say it is fixed, call advance again: it says what to ask them before it reruns (D143).` }
     }
     await $.fs.write(qaFile, `## 검증 명령\n\n${commandReport(results)}\n\n(${asked ? "사람이 환경을 고친 뒤 훅이 advance에서 다시 돌림, D143" : "훅이 advance에서 돌림, D153"})\n`)
     const context = await integrationEntry($, c, counted, frozen.configs, "qa")
@@ -2191,7 +2246,7 @@ async function approveConfigs($: EngineInterface, run: Run, answer: string | und
 
 // integration qa passed, but git status showed no
 // planned file changed (committed or undone meanwhile), so land has nothing
-// to commit. advance asks the person: back to plan, or end the run.
+// to commit. advance asks the person: back to build, or end the run.
 async function nothingToCommit($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const c = await ctxOf($, run)
   const file = `${c.dir}/agent/e2e.md`
@@ -2200,13 +2255,19 @@ async function nothingToCommit($: EngineInterface, run: Run, answer: string | un
   if (outcome.kind !== "land" || (await changedRepos($, run)).length > 0) return noTransition($, run)
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D95", reason: "no answer" })
-    return unanswered("D95", "통합 qa는 통과했지만 git status에 바뀐 계획 파일이 없어 커밋할 것이 없습니다 (D95). 어떻게 할까요?", [TO_PLAN, END_RUN])
+    return unanswered("D95", "통합 qa는 통과했지만 git status에 바뀐 계획 파일이 없어 커밋할 것이 없습니다 (D95). 어떻게 할까요?", [TO_BUILD, END_RUN])
   }
-  if (answer === TO_PLAN) {
-    const moved = await mutate($, r => (r?.stage === "qa-integration" && !r.halt ? { ...r, stage: "plan", d62: true, back: r.owner, failFile: file, verifier: undefined } : undefined))
+  if (answer === TO_BUILD) {
+    let context = ""
+    const moved = await mutate($, r => {
+      if (r?.stage !== "qa-integration" || r.halt) return undefined
+      const routed = toBuild({ ...r, verifier: undefined }, file)
+      context = routed.context
+      return routed.run
+    })
     if (!moved) return { deny: "D95: the run changed while the question was open; nothing was moved." }
-    await trace($, run, { ev: "stage", from: "qa-integration", to: "plan", answer, rule: "D95" })
-    return { result: "The user sent the run back to plan.", context: [d62Entry("git status shows no planned file changed, so there was nothing to commit (D95)", file)] }
+    await trace($, run, { ev: "stage", from: "qa-integration", to: "build", answer, rule: "D95" })
+    return { result: "The user sent the run back to build.", context: [`D95: git status shows no planned file changed, so there was nothing to commit. ${context}`] }
   }
   if (answer === END_RUN) {
     // nothing was committed, but the checks passed and the person ended it: complete.
@@ -2214,116 +2275,12 @@ async function nothingToCommit($: EngineInterface, run: Run, answer: string | un
     if ("problem" in left) return { deny: `D144: the run folder could not be moved to complete (${left.problem}), so the run stays in qa-integration. Tell the user (on Windows a file in the run folder may be open in another program); once fixed, call advance again.` }
     return { result: "The user ended the run.", context: [`D95: the run ended without a commit, as the user chose; it is closed and its record is in ${await folderOf($, "complete", run.runId)}.${left.note} Tell the user.${left.retro}`] }
   }
-  return offLabel("D95", answer, [TO_PLAN, END_RUN])
+  return offLabel("D95", answer, [TO_BUILD, END_RUN])
 }
 
-// plan goes on only when the person approves 2-plan.md, as for the spec.
-// The hook judges 2-plan.md here and not on its writes, so the planner may
-// leave it unfinished between its calls; it must pass before the question.
-// The question also shows a config that differs from the one committed at
-// HEAD (D120), which approval freezes. After a design problem (D62) approval
-// also resets the retries.
-async function approvePlan($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const c = await ctxOf($, run)
-  const path = `${c.dir}/2-plan.md`
-  if (!(await $.fs.exists(path))) {
-    await trace($, run, { ev: "tool", stage: "plan", tool: ADVANCE, decision: "deny", rule: "D112", reason: "no artifact" })
-    return { deny: `D112: ${path} does not exist. Write it before asking for approval.` }
-  }
-  const judged = await judgePlan($, c)
-  if (!judged.ok) {
-    if (judged.take) await takeOutside($, judged.take)
-    await trace($, run, { ev: "tool", stage: "plan", tool: ADVANCE, decision: "deny", ...(judged.rule ? { rule: judged.rule } : {}), reason: judged.reason })
-    return { deny: `${ruled(judged.rule)}2-plan.md does not pass yet, so the run stays in plan: ${judged.reason} ${judged.fix} Then call advance again.` }
-  }
-  // the design review: a passing verdict on 2-plan.md as it is now, or
-  // PLAN_REVIEWS failed ones in this visit, after which the person decides.
-  const hash = await sha256Text(judged.plan)
-  const verdicts = run.planVerdicts ?? []
-  const reviewed = verdicts.some(v => v.pass && v.hash === hash)
-  const failed = verdicts.filter(v => !v.pass)
-  if (!reviewed && failed.length < PLAN_REVIEWS) {
-    const last = verdicts.at(-1)
-    const stale = last !== undefined && !last.pass && last.hash === hash
-    await trace($, run, { ev: "tool", stage: "plan", tool: ADVANCE, decision: "deny", reason: "no design review" })
-    const why = stale ? "its last design review failed and it has not changed since" : "it has no passing design review as it stands now"
-    const fix = stale ? "Continue the planner with the reviewer's reasons, then spawn rein:reviewer again" : "Spawn rein:reviewer for the design review"
-    return { deny: `2-plan.md passes the form, but ${why}, so the run stays in plan. ${fix} (the rein:plan skill says how), then call advance again.` }
-  }
-  const unreviewed = reviewed ? "" : `\n\n설계 리뷰를 통과하지 못한 설계입니다 (실패 ${failed.length}회). 마지막 실패 사유:\n${quoted(failed.at(-1)!.why ?? "")}`
-  const head = await headChanges($, judged.repos, judged.texts)
-  const rule = run.d62 ? "D62" : head !== "" ? "D120" : ""
-  const freeze = head === "" ? "" : "\n\n.rein/config.json이 커밋된 것과 다릅니다. 승인하면 지금 내용으로 고정합니다."
-  const fresh = run.trees ? judged.repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
-  const planting = fresh.length > 0 ? `
-
-승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다: ${fresh.join(", ")}` : ""
-  // autopilot, and a revised design back in plan in the session that sent
-  // it there, approve only a reviewed design with every config as at HEAD;
-  // anything else waits for the user as in any run.
-  const returned = run.back !== undefined && run.back === (await $.session.id())
-  const self = (run.autopilot === true || returned) && reviewed && head === ""
-  const lead = !self ? `${run.d62 ? "고친 " : ""}2-plan.md가 승인을 기다립니다. /rein:dev를 입력하면 승인하고 dev 단계로 넘어갑니다.`
-    : run.autopilot ? `autopilot이 ${run.d62 ? "고친 " : ""}2-plan.md를 승인하고 dev 단계로 넘어갑니다.`
-      : "같은 세션에서 plan으로 되돌아온 run이라 고친 2-plan.md를 바로 승인하고 dev 단계로 넘어갑니다."
-  const facts = `${lead} (${path})${unreviewed}${freeze}${head}${planting}`
-  const ruleOf = rule ? { rule } : {}
-  if (answer === undefined) {
-    await trace($, run, { ev: "tool", stage: "plan", tool: ADVANCE, decision: "deny", ...ruleOf, reason: "no answer" })
-    await mutate($, r => (r?.stage === "plan" ? { ...r, waits: { stage: "plan", hash } } : undefined))
-    const view = await writePlanView($, c, judged.plan)
-    if (self) {
-      const shown = view ? `${facts}\n\n코드 변경: ${view}` : facts
-      return run.autopilot ? selfAnswer(rule, shown, APPROVE) : selfAnswer(rule, shown, APPROVE, "back in plan in the session that sent it here", "same session")
-    }
-    const fix = head === "" ? "continue the planner with what they want changed" : "continue the planner with what they want changed, or have .rein/config.json fixed (they fix it, or /rein:setup does with their confirmation)"
-    return waiting(rule, view ? `${facts}\n\n코드 변경은 브라우저로 열어 지금 코드와 나란히 볼 수 있습니다. (${view})` : facts, "dev", `${fix} (the rein:plan skill says how), then call advance again without answer.`)
-  }
-  if (answer !== APPROVE) return offLabel(rule, answer, [APPROVE])
-  // the repositories 2-plan.md names get the run's worktrees now.
-  const planted = await intoTrees($, run, judged)
-  if ("problem" in planted) {
-    await trace($, run, { ev: "tool", stage: "plan", tool: ADVANCE, decision: "deny", reason: planted.problem })
-    return { deny: `the run's git worktree could not be made, so the run stays in plan: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove); then call advance again with the same answer.` }
-  }
-  const j = planted.j
-  const moved = await mutate($, r => {
-    if (r?.stage !== "plan" || Boolean(r.d62) !== Boolean(run.d62)) return undefined
-    return { ...planPassed(r.d62 ? { ...r, keepRetries: undefined } : r, j), ...(planted.trees ? { trees: planted.trees } : {}) }
-  })
-  if (!moved) {
-    for (const t of planted.made) await removeTree($, t)
-    return { deny: `${ruled(rule)}the run changed while the question was open; nothing was moved.` }
-  }
-  await trace($, run, { ev: "exit", stage: "plan", pass: true, files: j.files, repos: j.repos, ...(planted.made.length > 0 ? { worktrees: planted.made.map(t => t.path) } : {}) })
-  await trace($, run, { ev: "stage", from: "plan", to: moved.stage, answer, ...ruleOf })
-  const hub = await hubOf($)
-  const lost = hub && (await heldBy($, hub, moved, true))
-  if (lost) return { result: `Approved, but ${await loseToPc($, moved, lost)}` }
-  await writeInfo($, moved, "active", "plan")
-  return { result: `Approved. The run is now in the ${moved.stage} stage.`, context: [`${passedEntry(moved, j.files, c.dir)}${setupLine(planted.setup)}`] }
-}
-
-// 2-plan.html beside 2-plan.md, for the person to read the design's diffs
-// against the files as they are now; its path, or undefined when it could
-// not be written (the approval goes on without it).
-async function writePlanView($: EngineInterface, c: Ctx, plan: string): Promise<string | undefined> {
-  const path = `${c.dir}/2-plan.html`
-  try {
-    const data = await planViewData(parsePlanView(plan), async file => {
-      const full = resolve(file, c.root)
-      return (await $.fs.exists(full)) ? await $.fs.read(full) : undefined
-    })
-    await $.fs.write(path, planViewHtml(data))
-    return path
-  } catch {
-    return undefined
-  }
-}
-
-// D120 at plan: each repository's config as it differs from the one in its
-// HEAD commit, quoted, for the person to see before plan freezes it; "" when
-// none differs. It compares the text judgePlan read and hashed (texts), not a
+// D120 at spec's approval: each repository's config as it differs from the
+// one in its HEAD commit, quoted, for the person to see before build freezes
+// it; "" when none differs. It compares the text repoConfigs read (texts), not a
 // second read, so what is shown is what gets frozen. A config HEAD does not hold (new, or untracked) is skipped:
 // /rein:setup had the person confirm it. Compared field by field, so line
 // endings alone are no change.
@@ -2387,8 +2344,8 @@ async function releaseHalt($: EngineInterface, run: Run, answer: string | undefi
 
 // an aside check failed, and a failure there is often
 // the environment, the data, or what the code did before, not the change.
-// The person decides: back to dev (an implementation problem) or to plan (a
-// design problem), the failed checks again (they fixed the environment or the data),
+// The person decides: back to build (a problem of the code or its design),
+// the failed checks again (they fixed the environment or the data),
 // go on with the failure judged as what the code did before (the hook marks
 // it in `## e2e`; the completion check then finds a part only it covers not
 // shown), or keep the halt. A changed config is asked about first.
@@ -2403,24 +2360,23 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
   // the parts of the completion line only the failed checks cover: with
   // 기존 동작으로 진행 the completion check finds them not shown. A check
   // whose only failed part is 레이아웃 still shows its 기대.
-  const plan = `${c.dir}/2-plan.md`
+  const plan = await designPath($, c.dir)
   const cover = (await $.fs.exists(plan)) ? parseCover(await $.fs.read(plan)) : undefined
   const names = new Set(failed.map(k => k.name))
   const unshown = new Set(failed.filter(k => !onlyLayoutFailed(k)).map(k => k.name))
   const lost = cover && "cover" in cover ? cover.cover.flatMap(p => (p.by === "e2e" && p.checks.length > 0 && p.checks.every(n => unshown.has(n)) ? [`"${p.part}" (${p.checks.join(", ")}로만 확인)`] : [])) : undefined
   const meaning = [
-    ...(failed.some(k => k.noData) ? [`데이터 없음인 항목은 코드 문제가 아닙니다. 2-plan.md의 데이터 조건에 맞는 데이터를 준비한 뒤 ${RERUN_FAILED}를 고르세요.`] : []),
-    `${TO_DEV}: 코드 문제 — dev로 보냅니다.`,
-    `${SEND_PLAN}: 설계 문제 — plan으로 보내 설계를 고칩니다. 고친 2-plan.md는 사용자가 승인합니다.`,
+    ...(failed.some(k => k.noData) ? [`데이터 없음인 항목은 코드 문제가 아닙니다. 설계의 데이터 조건에 맞는 데이터를 준비한 뒤 ${RERUN_FAILED}를 고르세요.`] : []),
+    `${TO_BUILD}: 코드나 설계 문제 — build로 보냅니다. planner가 먼저 설계를 다시 보고, worker가 고칩니다.`,
     `${RERUN_FAILED}: 환경이나 데이터를 고쳤음 — 통과한 항목은 두고 실패한 항목만 다시 돌립니다. 사용자가 실패한 항목을 직접 확인했다면 5-checklist.md에서 그 항목의 칸을 모두 체크한 뒤 이것을 고릅니다. 칸이 다 체크된 항목은 다시 돌지 않고 사용자 확인으로 통과합니다.`,
     `${AS_BEFORE}: 이 변경 탓이 아님 — 훅이 ## e2e에 사람 판단으로 적고 완료 판정 대조로 갑니다. 그 항목만 덮는 완료 판정 조각은 덮이지 않은 것으로 판정됩니다(레이아웃만 실패한 항목은 기대가 근거로 남습니다).`,
     ...(lost === undefined ? [] : [`  이 경우 확인되지 않는 조각: ${lost.length > 0 ? lost.join(", ") : "없음"}`]),
   ].join("\n")
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D173", reason: "no answer" })
-    return unanswered("D173", `${run.e2e?.path === "ego" ? "ego" : "aside"} 확인 항목이 실패했습니다 (D173). 어떻게 할까요?\n${quoted(shown)}\n\n${meaning}\n\n전문: ${file}`, [TO_DEV, SEND_PLAN, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
+    return unanswered("D173", `${run.e2e?.path === "ego" ? "ego" : "aside"} 확인 항목이 실패했습니다 (D173). 어떻게 할까요?\n${quoted(shown)}\n\n${meaning}\n\n전문: ${file}`, [TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
   }
-  if (![TO_DEV, SEND_PLAN, RERUN_FAILED, AS_BEFORE, KEEP_HALT].includes(answer)) return offLabel("D173", answer, [TO_DEV, SEND_PLAN, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
+  if (![TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT].includes(answer)) return offLabel("D173", answer, [TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
   if (answer === KEEP_HALT) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D173", answer })
     return { deny: "D173: the run stays halted in qa-integration." }
@@ -2438,17 +2394,17 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
       const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration")
       return { result: entryOutcome(await getRun($), false), context: [context] }
     }
-    if (answer === TO_DEV || answer === SEND_PLAN) {
+    if (answer === TO_BUILD) {
       let context = ""
       const moved = await mutate($, r => {
         if (r?.stage !== "qa-integration" || r.halt?.rule !== "D173") return undefined
-        const routed = sendBack(r, answer, file)
+        const routed = sendBack(r, file)
         context = routed.context
         return routed.run
       })
       if (!moved) return changed
       await trace($, now, { ev: "stage", from: "qa-integration", to: moved.stage, retries: moved.retries, answer, rule: "D173" })
-      return { result: `The user sent the run to ${moved.stage}.`, context: [`D173: the user judged the failed checks ${answer === TO_DEV ? "an implementation" : "a design"} problem; ${file} holds what the checks saw. ${context}`] }
+      return { result: `The user sent the run to ${moved.stage}.`, context: [`D173: the user sent the failed checks to build; ${file} holds what the checks saw. ${context}`] }
     }
     let written = ""
     const moved = await mutate($, r => {
@@ -2512,7 +2468,7 @@ async function egoGate($: EngineInterface, run: Run, answer: string | undefined)
 
 // an ego check whose driver handed its space to the user (a login, a
 // second factor, a file picker): the first such check the user has not
-// answered for, in 2-plan.md's order.
+// answered for, in the design's order.
 const handedOff = (run: Run) => run.e2e?.path === "ego" ? run.e2e.checks?.find(k => isOpen(k) && k.ego?.handoff !== undefined && !k.ego.resumed) : undefined
 
 // the user did what the space was handed off for: its driver takes the
@@ -2568,8 +2524,8 @@ async function tickLayoutBox($: EngineInterface, dir: string, id: string): Promi
 }
 
 // when every ego check has its verdict and the only ones that failed are
-// layout checks, the run goes back to dev on its own, counted
-// as an implementation failure: the worker reads LAYOUT_FAILS. What the
+// layout checks, the run goes back to build on its own, counted
+// as a failure: build reads LAYOUT_FAILS. What the
 // main session is told, or undefined when that is not the case.
 async function layoutsBack($: EngineInterface, dir: string, run: Run, settled: ReturnType<typeof settleEgo>): Promise<string | undefined> {
   if (settled?.halt?.rule !== "D173") return undefined
@@ -2585,13 +2541,13 @@ async function layoutsBack($: EngineInterface, dir: string, run: Run, settled: R
   let context = ""
   const moved = await mutate($, r => {
     if (r?.stage !== "qa-integration" || r.halt?.rule !== "D173") return undefined
-    const routed = routeJudged(r, file, "구현")
+    const routed = backToBuild(r, file)
     context = routed.context
     return routed.run
   })
   if (!moved) return undefined
   await trace($, moved, { ev: "stage", from: "qa-integration", to: moved.stage, rule: "layout-differs", screens: fails.map(f => f.id), retries: moved.retries })
-  return `Only layout checks failed (${fails.map(f => `#${f.id}`).join(", ")}): the screen as built differs from the to-be of 1-mockup.html, so the run goes back to dev on its own with ${file}. Report this to the main session and stop. ${context}`
+  return `Only layout checks failed (${fails.map(f => `#${f.id}`).join(", ")}): the screen as built differs from the to-be of 1-mockup.html, so the run goes back to build on its own with ${file}. Report this to the main session and stop. ${context}`
 }
 
 // check `name`'s box in 5-checklist.md, when the file is there.
@@ -2606,8 +2562,8 @@ async function tickBox($: EngineInterface, dir: string, name: string, why: strin
 // the run goes to land with no completion check), want aside or ego to run
 // the checks (e2e 실행 (Aside) or (Ego), from /rein:e2e: the entry runs in
 // that browser, kept in the run for its reruns), or
-// found a problem (dev로 보냄 or plan으로 보냄: what they found is in
-// 5-checklist.md; back to dev or plan with it). A changed config is asked about first.
+// found a problem (build로 보냄: what they found is in 5-checklist.md;
+// back to build with it). A changed config is asked about first.
 async function waitGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const frozen = await frozenConfigs($, run)
   if ("problem" in frozen) return approveConfigs($, run, answer)
@@ -2621,12 +2577,11 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
       `${BY_HAND}: 체크리스트대로 직접 확인했고 모든 칸을 체크함 — land로 갑니다 (/rein:land).`,
       `${E2E_ASIDE}: aside가 항목을 확인합니다. 항목마다 rein:e2e-runner가 맡고, 최대 ${AT_ONCE}개를 동시에 돌립니다 (/rein:e2e).`,
       `${E2E_EGO}: ego 브라우저에서 항목마다 rein:ego-driver가 조작하며 증거를 남기고, rein:ego-judge가 증거로 판정합니다. driver는 최대 ${AT_ONCE}개를 동시에 돌립니다 (/rein:e2e).`,
-      `${TO_DEV}: 문제를 찾음, 코드 문제 — 찾은 것을 체크리스트에 적고 dev로 보냅니다.`,
-      `${SEND_PLAN}: 문제를 찾음, 설계 문제 — 찾은 것을 체크리스트에 적고 plan으로 보내 설계를 고칩니다.`,
+      `${TO_BUILD}: 문제를 찾음 — 찾은 것을 체크리스트에 적고 build로 보냅니다.`,
     ].join("\n")
-    return unanswered("", `작업 qa가 통과했고, 통합 테스트가 사용자를 기다립니다. 어떻게 할까요?\n체크리스트: ${list}\n\n${meaning}`, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_DEV, SEND_PLAN])
+    return unanswered("", `작업 qa가 통과했고, 통합 테스트가 사용자를 기다립니다. 어떻게 할까요?\n체크리스트: ${list}\n\n${meaning}`, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD])
   }
-  if (![BY_HAND, E2E_ASIDE, E2E_EGO, TO_DEV, SEND_PLAN].includes(answer)) return offLabel("", answer, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_DEV, SEND_PLAN])
+  if (![BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD].includes(answer)) return offLabel("", answer, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD])
   if (answer === BY_HAND) {
     const open = (await $.fs.exists(list)) ? unchecked(await $.fs.read(list)) : undefined
     if (open === undefined || open.length > 0) {
@@ -2651,11 +2606,11 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
       const context = await integrationEntry($, await ctxOf($, chosen), chosen, again.configs, "qa-integration")
       return { result: entryOutcome(await getRun($), false), context: [context] }
     }
-    if (answer === TO_DEV || answer === SEND_PLAN) {
+    if (answer === TO_BUILD) {
       let context = ""
       const moved = await mutate($, r => {
         if (!waiting(r)) return undefined
-        const routed = sendBack(r, answer, list)
+        const routed = sendBack(r, list)
         context = routed.context
         return routed.run
       })
@@ -2677,32 +2632,30 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
 // integration qa passed with a layout box of 5-checklist.md still empty.
 // The user compared each to-be screen of 1-mockup.html with the screen as
 // built and checked its box (직접 확인 완료, from /rein:land: the run goes on
-// as integration qa left it), or found a layout that differs (dev로 보냄:
-// what they found is in 5-checklist.md; back to dev with it, or to plan
-// with plan으로 보냄).
+// as integration qa left it), or found a layout that differs (build로 보냄:
+// what they found is in 5-checklist.md; back to build with it).
 async function layoutGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const c = await ctxOf($, run)
   if (c.run.busy) return { deny: "D79: the hook is already judging integration qa; wait for its result." }
   const list = `${c.dir}/5-checklist.md`
-  const labels = [BY_HAND, TO_DEV, SEND_PLAN]
+  const labels = [BY_HAND, TO_BUILD]
   const open = openLayouts((await $.fs.exists(list)) ? await $.fs.read(list) : undefined, run.layouts ?? [])
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "layout-unchecked", reason: "no answer" })
     const meaning = [
       `${BY_HAND}: 화면마다 구현된 배치가 to-be와 같아 칸을 모두 체크함 — land로 갑니다 (/rein:land).`,
-      `${TO_DEV}: 배치가 다름, 코드 문제 — 다른 곳을 체크리스트에 적고 dev로 보냅니다.`,
-      `${SEND_PLAN}: 배치가 다름, 설계 문제 — 다른 곳을 체크리스트에 적고 plan으로 보내 설계를 고칩니다.`,
+      `${TO_BUILD}: 배치가 다름 — 다른 곳을 체크리스트에 적고 build로 보냅니다.`,
     ].join("\n")
     return unanswered("layout-unchecked", `통합 qa는 통과했고, 화면 배치 대조가 사용자를 기다립니다. 구현된 화면을 ${c.dir}/1-mockup.html 의 to-be와 비교해 주세요.\n체크리스트: ${list}\n빈 칸: ${open.map(a => `배치 ${a}`).join(", ")}\n\n${meaning}`, labels, true)
   }
   if (!labels.includes(answer)) return offLabel("layout-unchecked", answer, labels)
   const changed = { deny: "The run changed while the question was open; nothing was done. Call advance again." }
   const held = (r: Run | undefined): r is Run => r?.stage === "qa-integration" && r.halt?.rule === "layout-unchecked"
-  if (answer === TO_DEV || answer === SEND_PLAN) {
+  if (answer === TO_BUILD) {
     let context = ""
     const moved = await mutate($, r => {
       if (!held(r)) return undefined
-      const routed = sendBack(r, answer, list)
+      const routed = sendBack(r, list)
       context = routed.context
       return routed.run
     })
@@ -2721,24 +2674,21 @@ async function layoutGate($: EngineInterface, run: Run, answer: string | undefin
   return { result: "The user compared every to-be screen of 1-mockup.html and checked its box.", context: judged.context ?? [] }
 }
 
-// the user's answer at an integration gate: dev or plan, with the file to
-// read. Neither counts toward the hidden cap.
-const sendBack = (r: Run, answer: string, file: string) =>
-  answer === SEND_PLAN
-    ? toPlan({ ...r, busy: undefined }, file, "the user judged the integration failure a design problem")
-    : toDev({ ...r, busy: undefined }, file)
+// the user's answer at an integration gate: build, with the file to read.
+// It does not count toward the hidden cap.
+const sendBack = (r: Run, file: string) => toBuild({ ...r, busy: undefined }, file)
 
-// a failure the hook stopped the run for (holdRoute): no agent judged it,
-// or the implementation failures reached the hidden cap. The main session
-// decides, with the user when it is not plain: dev (not counted) or plan.
+// a failure the hook stopped the run for (holdRoute): the failures reached
+// the hidden cap. The main session decides, with the user when it is not
+// plain: build tries again (not counted), or goto moves the run elsewhere.
 async function routeGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const halt = run.halt!
-  const labels = [TO_DEV, SEND_PLAN]
+  const labels = [TO_BUILD]
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: halt.rule, reason: "no answer" })
     const meaning = [
-      `${TO_DEV}: 코드 문제 — dev가 실패 기록을 읽고 고칩니다.`,
-      `${SEND_PLAN}: 설계 문제 — plan에서 설계를 고치고, 고친 2-plan.md는 사용자가 승인합니다.`,
+      `${TO_BUILD}: build가 실패 기록을 읽고 다시 고칩니다. planner가 먼저 설계를 다시 봅니다.`,
+      "spec이 틀렸으면 mcp__rein__goto로 spec에 보내고, 그만두려면 mcp__rein__park를 부릅니다.",
     ].join("\n")
     return unanswered(halt.rule, `실패한 run이 ${run.stage}에서 멈췄습니다 (${halt.reason}). 실패 기록: ${halt.file}\n\n${meaning}`, labels)
   }
@@ -2747,7 +2697,7 @@ async function routeGate($: EngineInterface, run: Run, answer: string | undefine
   const moved = await mutate($, r => {
     if (r?.stage !== run.stage || r.halt?.rule !== "failure-route" || r.busy) return undefined
     const file = r.halt.file ?? halt.file!
-    const routed = answer === TO_DEV ? toDev(r, file) : toPlan(r, file, "the main session judged the failure a design problem")
+    const routed = toBuild(r, file)
     context = routed.context
     return routed.run
   })
@@ -2885,7 +2835,7 @@ async function park($: EngineInterface, input: Record<string, unknown>): Promise
       "D146",
       `run ${run.runId}(${run.stage} 단계)을 멈출까요? 에이전트가 전한 이유:\n${quoted(reason)}\n\n보류: 나중에 이어서 할 수 있게 둡니다. 폐기: run을 버립니다. 완료: Rein 밖에서(직접 커밋 등) 이미 반영했으니 run을 끝난 것으로 닫습니다. 어느 쪽이든 저장소의 파일과 스테이징은 그대로이고, 이 세션은 run이 없는 상태가 됩니다.${trees.length > 0 ? `
 
-이 run의 워크트리: ${trees.map(t => t.path).join(", ")}. 폐기하면 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다(그 안의 커밋 안 된 변경도 사라짐). 보류·완료는 남깁니다.` : ""}\n\n이어받을 때 승인된 1-spec.md·2-plan.md나 dev가 넘긴 설계 파일이 바뀌어 있으면 알려 주고, run은 그 단계에 그대로 둡니다.`,
+이 run의 워크트리: ${trees.map(t => t.path).join(", ")}. 폐기하면 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다(그 안의 커밋 안 된 변경도 사라짐). 보류·완료는 남깁니다.` : ""}\n\n이어받을 때 승인된 1-spec.md, build가 통과한 agent/plan.md나 build가 넘긴 파일이 바뀌어 있으면 알려 주고, run은 그 단계에 그대로 둡니다.`,
       [DEFER, DROP, DONE_OUTSIDE, KEEP_GOING],
     )
   }
@@ -3001,7 +2951,7 @@ async function resume($: EngineInterface, input: Record<string, unknown>): Promi
     gone.delete(target.runId)
     const next: Run = {
       ...r, status: "active", owner: session,
-      grader: undefined, sketcher: undefined, asIs: undefined, worker: undefined, arbiter: undefined, reviewer: undefined, verifier: undefined, busy: undefined, commit: undefined,
+      grader: undefined, sketcher: undefined, asIs: undefined, worker: undefined, reviewer: undefined, verifier: undefined, busy: undefined, commit: undefined,
       splitter: undefined, reviewGroups: r.reviewGroups?.map(g => ({ ...g, reviewer: undefined })),
       e2e: r.e2e && { ...r.e2e, checks: r.e2e.checks?.map(k => ({ ...k, runner: undefined, running: undefined })) },
     }
@@ -3028,12 +2978,12 @@ async function carryOn($: EngineInterface, resumed: Run, note: string): Promise<
   await renameFiles($, c.dir)
   // a run picked back up is drawn like a run just opened.
   await openFrame($, resumed)
-  // 1-spec.md, 2-plan.md or the sealed files changed while it was parked.
+  // 1-spec.md, the design note or the sealed files changed while it was parked.
   const changed = await drifted($)
   const skill = resumed.stage === "spec" ? "the rein:spec skill, skipping its step 0 (the run is open)" : `the ${SKILL[resumed.stage]} skill`
   return {
     result: `Resumed ${resumed.runId} in this session. The run is in the ${resumed.stage} stage; its folder is ${c.dir}.${note}`,
-    context: [`D147: invoke ${skill} to carry on. A judge agent that was recorded (arbiter, reviewer) is spawned again when the stage needs it. mcp__rein__status shows:\n${renderRun(resumed)}\nrun directory: ${c.dir}`, ...changed],
+    context: [`D147: invoke ${skill} to carry on. An agent that was recorded (worker, reviewer) is spawned again when the stage needs it. mcp__rein__status shows:\n${renderRun(resumed)}\nrun directory: ${c.dir}`, ...changed],
   }
 }
 
@@ -3041,7 +2991,7 @@ async function carryOn($: EngineInterface, resumed: Run, note: string): Promise<
 // hub is claimed first (this PC holds it from now; refused when its record
 // changed since read), then the run's files are downloaded to
 // active/<runId>/ and its record, back to this PC's paths, becomes the run.
-// A run past plan goes back to right after plan passed. A run the hub says
+// A run past spec goes back to the start of build. A run the hub says
 // this PC holds already (a download that failed) is downloaded again
 // without a claim. Just before the claim, this PC's copies of the run in
 // any state folder go to .lost/, and with `lost` (another PC took this PC's
@@ -3062,13 +3012,13 @@ async function resumeRemote($: EngineInterface, hub: Hub, runId: string, answer:
     return { deny: `${none}${why}` }
   }
   const mine = rec.pc === hub.pc
-  const back = pastPlan(info.stage)
+  const back = pastSpec(info.stage)
   const held = rec.state === "active" && !mine ? `
 
 주의: 이 run은 PC ${rec.pc}가 쥐고 있습니다(마지막으로 올린 때 ${rec.at}). 이어받으면 그 PC는 다음에 서버에 올릴 때 run을 잃습니다.` : ""
   const redo = back ? `
 
-이 PC에는 이 run의 코드 변경이 없으므로 plan 통과 직후로 되돌려 dev부터 다시 합니다(D222). 이전 산출물(dev-diff.md·review.md·qa.md 등)은 참고로 남습니다.` : ""
+이 PC에는 이 run의 코드 변경이 없으므로 build 처음으로 되돌려 다시 합니다(D222). 이전 산출물(agent/plan.md·dev-diff.md·review.md·qa.md 등)은 참고로 남습니다.` : ""
   const base = await projectDir($)
   const copies: string[] = []
   for (const state of STATES) if (await $.fs.exists(await folderOf($, state, runId))) copies.push(`${state}/${runId}`)
@@ -3148,7 +3098,7 @@ ${quoted(info.title)}${held}${redo}${old}`,
   }
   const pulled = await pullRun($, hub, project, runId, dest)
   if (pulled !== undefined) return unmake(`D219: the hub now says this PC holds ${runId}, but its files could not be downloaded to ${dest} (${clip(pulled)}).${released === "" ? "" : ` ${released}`} Tell the user; resume it again once that is fixed (it is downloaded then without another claim).`)
-  const run: Run = { ...afterPlan(clearSession(placed)), ...(carried !== undefined ? { trees: made } : {}), v: 2, status: "active", owner: session, claimed: at }
+  const run: Run = { ...afterSpec(clearSession(placed)), ...(carried !== undefined ? { trees: made } : {}), v: 2, status: "active", owner: session, claimed: at }
   const [key, pointer] = [await recordKey($, runId), await pointerKey($)]
   const taken = await locked(async () => {
     if ((await lookup($)).run) return "D59: this session opened a run while the question was open; the run's files are in place but it was not taken up. Park that run, then resume again."
@@ -3171,45 +3121,62 @@ ${quoted(info.title)}${held}${redo}${old}`,
   await kick($)
   await trace($, run, { ev: "resume", stage: info.stage, from: "hub", pc: rec.pc, session, ver: VERSION, answer, said, ...(back ? { rule: "D222", to: run.stage } : {}), ...(made.length > 0 ? { worktrees: made.map(t => t.path) } : {}) })
   const fresh = made.length > 0 ? ` Its worktrees were made anew on this PC from HEAD: ${made.map(t => `${t.path} (from ${t.start ?? "a detached HEAD"})`).join(", ")}.${setupLine(setup)}` : ""
-  return carryOn($, run, `${back ? ` This PC has none of its code, so it went back to right after plan passed: the ${run.stage} stage (D222).` : ""}${fresh}${released === "" ? "" : ` ${released} Tell the user.`}`)
+  return carryOn($, run, `${back ? ` This PC has none of its code, so it went back to the start of the ${run.stage} stage (D222).` : ""}${fresh}${released === "" ? "" : ` ${released} Tell the user.`}`)
 }
 
 type PlanJudgment = { ok: true; files: string[]; handoff: string[]; checks: Check[]; layouts: Layout[]; repos: string[]; outside: string[]; hashes: Record<string, string>; views: Record<string, ConfigView>; texts: Record<string, string>; plan: string } | { ok: false; rule: string; reason: string; fix: string; take?: { outside: string[]; rules: Rule[] } }
+type OkPlan = Extract<PlanJudgment, { ok: true }>
 
-// G9: 2-plan.md has the form, every
-// file is in a git repository, the session root's or another's, and
-// none under ~/.rein, and each repository has a usable .rein/config.json.
-// Only form and place are judged.
-async function judgePlan($: EngineInterface, c: Ctx): Promise<PlanJudgment> {
-  const again = "Fix 2-plan.md."
-  const specPath = `${c.dir}/1-spec.md`
-  const specText = (await $.fs.exists(specPath)) ? await $.fs.read(specPath) : undefined
-  const plan = await $.fs.read(`${c.dir}/2-plan.md`)
+// the design note: agent/plan.md, or the 2-plan.md of a run an earlier
+// version designed, while it has no agent/plan.md.
+async function designPath($: EngineInterface, dir: string): Promise<string> {
+  const plan = `${dir}/${PLAN_FILE}`
+  if (await $.fs.exists(plan)) return plan
+  return (await $.fs.exists(`${dir}/2-plan.md`)) ? `${dir}/2-plan.md` : plan
+}
+
+// the nearest folder above a file that holds .git; undefined for a file in
+// no repository or under ~/.rein.
+async function repoOf($: EngineInterface, file: string, rein: string): Promise<string | undefined> {
+  if (same(file, rein) || under(file, rein)) return undefined
+  for (const dir of repoCandidates(file)) if (await $.fs.exists(`${dir}/.git`)) return dir
+  return undefined
+}
+
+// G9: the design note at path as the hook reads it: the files of its
+// `## 상세 설계` and the files written in build (also), each in a git
+// repository, the session root's or another's, none under ~/.rein (a written
+// file in none is no part of the change and is left out), each repository
+// with a usable .rein/config.json; and its `## e2e 확인`, `## 배치 대조` and
+// `## 넘길 것`. The rest of the design is the reviewer's to judge.
+async function judgePlan($: EngineInterface, c: Ctx, path: string, also: string[] = []): Promise<PlanJudgment> {
+  const name = path.slice(c.dir.length + 1)
+  const again = `Fix ${name}.`
+  const plan = await $.fs.read(path)
   const parsed = parsePlan(plan, c.root)
   if (!parsed.ok) return { ok: false, rule: parsed.rule, reason: parsed.reason, fix: again }
   const rein = projectOf(c.dir)
   const repos: string[] = []
   const stray: string[] = []
-  for (const file of parsed.files) {
-    let repo: string | undefined
-    if (!same(file, rein) && !under(file, rein)) {
-      for (const dir of repoCandidates(file)) {
-        if (await $.fs.exists(`${dir}/.git`)) {
-          repo = dir
-          break
-        }
-      }
+  const files: string[] = []
+  for (const file of [...parsed.files, ...also]) {
+    if (files.some(f => same(f, file))) continue
+    const repo = await repoOf($, file, rein)
+    const written = !parsed.files.some(f => same(f, file))
+    if (repo === undefined) {
+      if (!written) stray.push(file)
+      continue
     }
-    if (repo === undefined) stray.push(file)
-    else if (!repos.some(r => same(r, repo))) repos.push(repo)
+    files.push(file)
+    if (!repos.some(r => same(r, repo))) repos.push(repo)
   }
   if (stray.length > 0) {
-    const reason = `these files are not in a git repository, or lie under ${rein}: ${stray.join(", ")}.`
+    const reason = `these files of ${name}'s \`## 상세 설계\` are not in a git repository, or lie under ${rein}: ${stray.join(", ")}.`
     return { ok: false, rule: "D51", reason, fix: again }
   }
-  // a repository outside the session root, the first time 2-plan.md
+  // a repository outside the session root, the first time the design
   // names it, brings its project's rules (frozen now) and knowledge; when
-  // there are any, plan stops once so the design follows them.
+  // there are any, the worker waits once, so the design follows them.
   const outer = repos.filter(r => outside(r, c.root))
   const fresh = outer.filter(r => !(c.run.outside ?? []).some(o => same(o, r)))
   if (fresh.length > 0) {
@@ -3223,44 +3190,34 @@ async function judgePlan($: EngineInterface, c: Ctx): Promise<PlanJudgment> {
       const list = rules.map(r => `- ${r.path} (repository ${r.repo}; ${r.paths === null ? "no paths: list, always applies there" : `paths: ${r.paths.join(", ")}`})`)
       const index = knowledgeIndex(known, PLAN_USE)
       const reason = [
-        `2-plan.md names repositories outside the session root: ${fresh.join(", ")}. The hook froze their projects' rules for this run (D115) and the run stays in plan once, so the design follows them.`,
+        `${name} names repositories outside the session root: ${fresh.join(", ")}. The hook froze their projects' rules for this run (D115), and the design is to follow them before the code is written.`,
         ...(rules.length > 0 ? ["Read each rule whose paths globs match a file in your design, globs relative to its repository, and design to it (D118):", ...list] : []),
         ...(index ? [index] : []),
       ].join("\n")
-      return { ok: false, rule: "D214", reason, fix: "Make the design in 2-plan.md follow them.", take: { outside: fresh, rules } }
+      return { ok: false, rule: "D214", reason, fix: `Have rein:planner make ${name} follow them.`, take: { outside: fresh, rules } }
     }
   }
-  const bare: string[] = []
+  const configs = await repoConfigs($, repos)
+  if ("bare" in configs) return { ok: false, rule: "D50", reason: `${configs.bare}.`, fix: "Invoke the rein:setup skill for each (it asks the user before it writes)." }
+  const texts = configs.texts
   const hashes: Record<string, string> = {}
   const views: Record<string, ConfigView> = {}
-  const texts: Record<string, string> = {}
   for (const repo of repos) {
-    const path = `${repo}/.rein/config.json`
-    const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
-    const problem = text === undefined ? "it does not exist" : checkConfig(text)
-    if (problem !== undefined) bare.push(`${path} (${problem})`)
-    else {
-      hashes[repo] = await sha256Text(text!)
-      views[repo] = viewOf(readConfig(text!))
-      texts[repo] = text!
-    }
+    hashes[repo] = await sha256Text(texts[repo]!)
+    views[repo] = viewOf(readConfig(texts[repo]!))
   }
-  if (bare.length > 0) {
-    const reason = `these repositories have no usable .rein/config.json: ${bare.join(", ")}.`
-    return { ok: false, rule: "D50", reason, fix: "Invoke the rein:setup skill for each (it asks the user before it writes)." }
-  }
-  const checked = await judgeChecks($, plan, parsed.files, parsed.handoff, `${c.dir}/handoff`, repos.map(r => readConfig(texts[r]!)), repos, specText, c.root)
+  const checked = judgeChecks(plan, name, files, parsed.handoff, `${c.dir}/handoff`, repos.map(r => readConfig(texts[r]!)), repos, c.root)
   if ("reason" in checked) return { ok: false, rule: checked.rule, reason: checked.reason, fix: again }
   const html = `${c.dir}/1-mockup.html`
   const placed = judgeLayouts(plan, (await $.fs.exists(html)) ? toBeScreens(await $.fs.read(html)) : [])
   if ("reason" in placed) return { ok: false, rule: "", reason: placed.reason, fix: again }
-  return { ok: true, files: parsed.files, handoff: parsed.handoff, checks: checked.checks, layouts: placed.layouts, repos, outside: outer, hashes, views, texts, plan }
+  return { ok: true, files, handoff: parsed.handoff, checks: checked.checks, layouts: placed.layouts, repos, outside: outer, hashes, views, texts, plan }
 }
 
 // a plan judgment's rule as the message starts with it; a rule-less one says only why.
 const ruled = (rule: string) => (rule === "" ? "" : `${rule}: `)
 
-// 2-plan.md's `## 배치 대조` against the to-be screens of 1-mockup.html:
+// the design's `## 배치 대조` against the to-be screens of 1-mockup.html:
 // one item for each, and none for another id.
 function judgeLayouts(plan: string, screens: string[]): { layouts: Layout[] } | { reason: string } {
   const parsed = parseLayouts(plan)
@@ -3276,30 +3233,28 @@ function judgeLayouts(plan: string, screens: string[]): { layouts: Layout[] } | 
   return { reason: `${why.join("; ")}. The person compares each to-be screen with what was built, by hand in integration qa, so \`## 배치 대조\` has one item per to-be screen of 1-mockup.html (a \`.screen\` section with an \`.after\`), each \`### <its id>\` with \`- 페이지:\`, \`- 경로:\` and \`- 볼 곳:\`; with none, the line \`없음\` or no section.` }
 }
 
-// the outside repositories 2-plan.md named and their rules, kept for
-// the run once the person has been told of them.
+// the outside repositories the design named and their rules, kept for
+// the run once the main session has been told of them.
 async function takeOutside($: EngineInterface, take: { outside: string[]; rules: Rule[] }): Promise<void> {
   await mutate($, r => {
-    if (r?.stage !== "plan") return undefined
+    if (r?.stage !== "build") return undefined
     const seen = [...(r.outside ?? []), ...take.outside.filter(o => !(r.outside ?? []).some(x => same(x, o)))]
     return { ...r, outside: seen, rules: [...r.rules, ...take.rules.filter(t => !r.rules.some(x => x.name === t.name))] }
   })
 }
 
-// 2-plan.md's `## e2e 확인`, required when a repository's config
-// has e2e (the first such config is the one integration qa runs, as there)
-// and every check naming one of its apps; and `## 완료 판정 덮기`, always,
-// each part a piece of the spec's completion line, each test file a design
-// item or an existing file. Each file a check names on `- 파일:` is a design
-// item or a handoff file, kept as dev's seal names it.
-async function judgeChecks($: EngineInterface, plan: string, files: string[], handoff: string[], handoffDir: string, configs: Config[], repos: string[], spec: string | undefined, root: string): Promise<{ checks: Check[] } | { rule: string; reason: string }> {
+// the design's `## e2e 확인`, required when a repository's config has e2e
+// (the first such config is the one integration qa runs, as there) and
+// every check naming one of its apps. Each file a check names on `- 파일:`
+// is a file of the change or a handoff file, kept as build's seal names it.
+function judgeChecks(plan: string, name: string, files: string[], handoff: string[], handoffDir: string, configs: Config[], repos: string[], root: string): { checks: Check[] } | { rule: string; reason: string } {
   const at = configs.findIndex(x => x.e2e !== undefined)
   const e2e = configs[at]?.e2e
   const parsed = parseChecks(plan)
   if (parsed && "reason" in parsed) return { rule: "D168", reason: parsed.reason }
   const checks = parsed?.checks
   if (e2e && checks === undefined) {
-    return { rule: "D168", reason: "a repository's config has e2e, so 2-plan.md needs `## e2e 확인`: the screens aside checks in integration qa, one `### <name>` check each with `- 앱:`, `- 할 일:`, `- 기대:` and `- 저장:`, or the line `없음` when there is no screen to check." }
+    return { rule: "D168", reason: `a repository's config has e2e, so ${name} needs \`## e2e 확인\`: the screens aside checks in integration qa, one \`### <name>\` check each with \`- 앱:\`, \`- 할 일:\`, \`- 기대:\` and \`- 저장:\`, or the line \`없음\` when there is no screen to check.` }
   }
   if (!e2e && (checks?.length ?? 0) > 0) {
     return { rule: "D168", reason: `no repository's config has e2e, so these checks would never run: ${checks!.map(k => k.name).join(", ")}. Leave \`## e2e 확인\` out (or only \`없음\` in it), or the user sets up e2e with the rein:setup skill.` }
@@ -3307,122 +3262,137 @@ async function judgeChecks($: EngineInterface, plan: string, files: string[], ha
   const apps = Object.keys(e2e?.apps ?? {})
   const strays = (checks ?? []).filter(k => !apps.includes(k.app))
   if (strays.length > 0) {
-    return { rule: "D168", reason: `these checks name an app ${repos[at]}/.rein/config.json e2e.apps does not have: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are: ${apps.join(", ")}. Integration qa uses only this config, the first in 2-plan.md's file order with e2e; add the app there, not to the other repositories' configs.` }
+    return { rule: "D168", reason: `these checks name an app ${repos[at]}/.rein/config.json e2e.apps does not have: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are: ${apps.join(", ")}. Integration qa uses only this config, the first in the design's file order with e2e; add the app there, not to the other repositories' configs.` }
   }
   const unknown: string[] = []
   const named = (checks ?? []).map(k => {
     if (k.files === undefined) return k
-    const held = k.files.map(name => {
-      const file = files.find(f => same(f, resolve(name, root)))
-      const handed = handoff.find(h => h.toLowerCase() === name.toLowerCase())
-      const at = file ?? (handed === undefined ? undefined : `${handoffDir}/${handed}`)
-      if (at === undefined) unknown.push(`${k.name} (${name})`)
-      return at ?? name
+    const held = k.files.map(file => {
+      const found = files.find(f => same(f, resolve(file, root)))
+      const handed = handoff.find(h => h.toLowerCase() === file.toLowerCase())
+      const place = found ?? (handed === undefined ? undefined : `${handoffDir}/${handed}`)
+      if (place === undefined) unknown.push(`${k.name} (${file})`)
+      return place ?? file
     })
     return { ...k, files: [...new Set(held)] }
   })
   if (unknown.length > 0) {
     return { rule: "D168", reason: `these checks name a file on \`- 파일:\` that is neither a \`### <path>\` item of \`## 상세 설계\` nor an item of \`## 넘길 것\`: ${unknown.join(", ")}.` }
   }
-  const cover = parseCover(plan)
-  if (cover === undefined) {
-    return { rule: "D169", reason: "2-plan.md has no `## 완료 판정 덮기`: for each part of the spec's completion line, how it is checked, `- \"<part>\" — e2e: <check>`, `- \"<part>\" — 테스트: <test file>` or `- \"<part>\" — 확인 불가: <reason>`." }
-  }
-  if ("reason" in cover) return { rule: "D169", reason: cover.reason }
-  const completion = spec === undefined ? undefined : completionLine(spec)
-  if (completion === undefined) return { rule: "D169", reason: "1-spec.md has no line under `## 완료 판정`, so `## 완료 판정 덮기` has nothing to cover." }
-  const present: string[] = []
-  for (const c of cover.cover) {
-    if (c.by !== "테스트" || c.file === "") continue
-    const path = resolve(c.file, root)
-    if (!files.some(f => same(f, path)) && (await $.fs.exists(path))) present.push(path)
-  }
-  const wrong = judgeCover(cover.cover, completion, (checks ?? []).map(k => k.name), files, present, root)
-  return wrong === undefined ? { checks: named } : { rule: "D169", reason: wrong }
+  return { checks: named }
 }
 
-// What the agent reads when plan passes.
-const passedEntry = (run: Run, files: string[], dir: string) =>
-  `${devEntry(run)} The design's files: ${files.length}, listed in 2-plan.md.${treeTable(run.trees ?? [])}${handoffLine(run, dir)}`
-
-// what dev reads on entering it about the handoff files, "" for none.
-const handoffLine = (run: Run, dir: string) =>
-  run.handoff?.length ? ` Also write the handoff files 2-plan.md's \`## 넘길 것\` names, each whole, in ${dir}/handoff/: ${run.handoff.join(", ")}.` : ""
-
-// Plan passes: dev with the design's files and repositories. The
-// retries reset (G6) unless a 합당 sent the run back (G3); writes stay, and
-// the passes of checks it gives as they were (keptPasses), and the split
-// review's groups, so review judges again only those whose files changed.
-function planPassed(run: Run, j: Extract<PlanJudgment, { ok: true }>): Run {
+// the run with the design as the hook read it: its files, handoff, checks,
+// layouts, repositories and configs, the design note frozen as it is, and
+// the passes of checks it gives as they were (keptPasses).
+function designed(run: Run, j: OkPlan): Run {
   return {
-    ...run, stage: "dev", waits: undefined, planFiles: j.files, handoff: j.handoff.length > 0 ? j.handoff : undefined, checks: j.checks, layouts: j.layouts.length > 0 ? j.layouts : undefined, repos: j.repos,
+    ...run, planFiles: j.files, handoff: j.handoff.length > 0 ? j.handoff : undefined, checks: j.checks, layouts: j.layouts.length > 0 ? j.layouts : undefined, repos: j.repos,
     outside: [...(run.outside ?? []), ...j.outside.filter(o => !(run.outside ?? []).some(x => same(x, o)))],
-    configHashes: j.hashes, configSeen: j.views, retries: run.keepRetries ? run.retries : 0,
+    configHashes: j.hashes, configSeen: j.views,
     frozen: { ...run.frozen, plan: j.plan, planSpec: run.frozen?.spec },
-    failFile: undefined, arbiter: undefined, deviation: undefined, keepRetries: undefined, d62: undefined, back: undefined, splitter: undefined,
-    planReviewer: undefined, planReview: undefined, planVerdicts: undefined,
-    halt: undefined, e2e: undefined, qaVisit: undefined, passed: keptPasses(run, j.checks, j.hashes, j.views, j.layouts),
+    passed: keptPasses(run, j.checks, j.hashes, j.views, j.layouts),
   }
 }
 
-// right after a dev-items.md write went through: pass moves the run to review
-// with the changed files and the rules they bring in; fail keeps it in
-// dev and names every offending file.
-// Judged inside the run lock, against every write recorded so far, those
-// still in flight included (recordWrite runs before the write).
-async function devExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
-  // a path as 2-plan.md wrote it, in a repository the run has a worktree of, is the worktree's.
-  const items = parseDev(await $.fs.read(`${c.dir}/agent/dev-items.md`), c.root).map(i => ({ ...i, path: inTree(c.run.trees ?? [], i.path) }))
-  // every handoff file 2-plan.md names is written, and not empty.
-  const unwritten: string[] = []
-  for (const name of c.run.handoff ?? []) {
-    const path = `${c.dir}/handoff/${name}`
-    if (!(await $.fs.exists(path)) || (await $.fs.read(path)).trim() === "") unwritten.push(path)
+// build goes on to review once agent/deviations.md was written in this
+// visit (the worker writes it last): the hook reads agent/plan.md with every
+// file written in build, makes a worktree for a repository it names that
+// has none, checks the handoff files, seals what build hands on and keeps
+// the diff. No one is asked; the reviewer judges the change.
+async function buildGate($: EngineInterface, run: Run): Promise<ToolCallResult> {
+  const c = await ctxOf($, run)
+  const path = `${c.dir}/${PLAN_FILE}`
+  const refuse = async (reason: string, deny: string, made: Tree[] = []): Promise<ToolCallResult> => {
+    for (const t of made) await removeTree($, t)
+    await trace($, run, { ev: "tool", stage: "build", tool: ADVANCE, decision: "deny", reason })
+    return { deny }
   }
-  // what dev hands on, sealed; a change past here voids review and later.
-  const sealed = await sealOf($, sealFiles(c.run, `${c.dir}/handoff`))
+  if (!(await $.fs.exists(path))) return refuse("no design", `${path} does not exist. Spawn rein:planner to write it, then rein:worker to build it; then call advance again.`)
+  if (!run.deviated) return refuse("no deviations", `${c.dir}/${DEVIATIONS_FILE} was not written in this visit to build: rein:worker writes it last, once the code is done. Spawn rein:worker (or wait for it to finish), then call advance again.`)
+  const judged = await judgePlan($, c, path, run.writes)
+  if (!judged.ok) {
+    if (judged.take) await takeOutside($, judged.take)
+    return refuse(judged.reason, `${ruled(judged.rule)}the run stays in build: ${judged.reason} ${judged.fix} Then call advance again.`)
+  }
+  const planted = await intoTrees($, run, judged)
+  if ("problem" in planted) return refuse(planted.problem, `the run's git worktree could not be made, so the run stays in build: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove); then call advance again.`)
+  const j = planted.j
+  // every handoff file the design names is written, and not empty.
+  const unwritten: string[] = []
+  for (const name of j.handoff) {
+    const file = `${c.dir}/handoff/${name}`
+    if (!(await $.fs.exists(file)) || (await $.fs.read(file)).trim() === "") unwritten.push(file)
+  }
+  if (unwritten.length > 0) return refuse("handoff", `D163: these handoff files agent/plan.md names are missing or empty: ${unwritten.join(", ")}. Have rein:worker write each as \`## 넘길 것\` says, then call advance again.`, planted.made)
+  const trees = planted.trees ? { trees: planted.trees } : {}
+  // what build hands on, sealed; a change past here voids review and later.
+  const sealed = await sealOf($, sealFiles(designed({ ...run, ...trees }, j), `${c.dir}/handoff`))
   await keepCopies($, c.dir, sealed)
-  const judged: { reason?: string } = {}
   const moved = await mutate($, r => {
-    if (r?.stage !== "dev") return undefined
-    judged.reason = judgeDev(items, r.planFiles ?? [], r.writes, r.deviation !== undefined)
-    if (judged.reason === undefined && unwritten.length > 0) judged.reason = `D163: these handoff files 2-plan.md names are missing or empty: ${unwritten.join(", ")}. Write each.`
-    if (judged.reason !== undefined) return undefined
-    const next: Run = { ...r, stage: "review", failFile: undefined, arbiter: undefined, worker: undefined, prechecked: undefined, sealed, planBuilt: r.frozen?.plan }
+    if (r?.stage !== "build" || !r.deviated) return undefined
+    const next: Run = { ...designed({ ...r, ...trees }, j), stage: "review", failFile: undefined, worker: undefined, deviated: undefined, prechecked: undefined, splitter: undefined, halt: undefined, e2e: undefined, qaVisit: undefined, sealed }
     return { ...next, reviewGroups: keptGroups(next, c.dir) }
   })
-  if (judged.reason !== undefined) {
-    await trace($, c.run, { ev: "exit", stage: "dev", pass: false, rule: "D49", reason: judged.reason })
-    return withContext(result, `D49: dev-items.md was saved but the run stays in dev: ${judged.reason} Then write dev-items.md again.`)
-  }
-  if (!moved) return result
-  await trace($, c.run, { ev: "exit", stage: "dev", pass: true, writes: moved.writes })
-  await trace($, c.run, { ev: "stage", from: "dev", to: "review" })
-  await writeDevDiff($, moved, c.dir, c.run.failFile ? `${c.run.failFile.slice(c.run.failFile.lastIndexOf("/") + 1)} 이후` : undefined, c.run.failFile)
-  return withContext(result, `D49: dev-items.md passed. ${reviewEntry(moved, c.root, c.dir, await changedRules($, moved))}`)
+  if (!moved) return refuse("changed", "the run changed while build was judged; nothing was moved. Call advance again.", planted.made)
+  await trace($, run, { ev: "exit", stage: "build", pass: true, files: j.files, repos: j.repos, writes: moved.writes, ...(planted.made.length > 0 ? { worktrees: planted.made.map(t => t.path) } : {}) })
+  await trace($, run, { ev: "stage", from: "build", to: "review" })
+  await writeDevDiff($, moved, c.dir, run.failFile ? `${run.failFile.slice(run.failFile.lastIndexOf("/") + 1)} 이후` : undefined, run.failFile)
+  const view = await writeBuildView($, moved, c)
+  const hub = await hubOf($)
+  const lost = hub && (await heldBy($, hub, moved, true))
+  if (lost) return { result: `Build passed, but ${await loseToPc($, moved, lost)}` }
+  await writeInfo($, moved, "active", "build")
+  const shown = view ? ` The page of what build changed, each file at HEAD beside it now with the design's notes and the deviations: ${view}. Give the user its path in one line.` : ""
+  return { result: `Build passed. The run is now in the review stage.${shown}`, context: [`${reviewEntry(moved, c.root, c.dir, await changedRules($, moved))}${setupLine(planted.setup)}`] }
 }
 
-// G3, right after the arbiter's deviation.md went through. Its result goes to
-// the arbiter; the main session learns the verdict from the status tool.
-async function deviationExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
-  const file = `${c.dir}/agent/deviation.md`
-  const parsed = parseDeviation(await $.fs.read(file))
-  if (!parsed.ok) return withContext(result, `D22: ${parsed.reason} The run stays in dev.`)
-  const moved = await mutate($, r => (r?.stage === "dev" ? afterDeviation(r, parsed.verdict, file) : undefined))
+// 2-build.html in the run folder: each file build changed, as at HEAD
+// beside as it is now, with what agent/plan.md and agent/deviations.md say
+// of it. Its path, or undefined when it could not be written (build goes on
+// without it).
+async function writeBuildView($: EngineInterface, run: Run, c: Ctx): Promise<string | undefined> {
+  const path = `${c.dir}/2-build.html`
+  try {
+    const read = async (p: string) => ((await $.fs.exists(p)) ? await $.fs.read(p) : "")
+    const changed: Changed[] = []
+    for (const repo of run.repos ?? []) {
+      for (const file of filesOf(run, repo)) {
+        const head = await gitQuiet($, repo, ["show", `HEAD:${file.slice(repo.length + 1)}`])
+        const asis = head.exitCode === 0 ? head.stdout : ""
+        const tobe = await read(file)
+        if (eol(asis) === eol(tobe)) continue
+        const binary = asis.includes("\0") || tobe.includes("\0")
+        changed.push({ path: file, repo, asis, tobe, ...(binary ? { binary: true as const } : {}) })
+      }
+    }
+    const note = parseBuildNote(await read(`${c.dir}/${PLAN_FILE}`))
+    const deviations = parseDeviationLines(await read(`${c.dir}/${DEVIATIONS_FILE}`))
+    await $.fs.write(path, buildViewHtml(buildViewData(note, deviations, changed, p => inTree(run.trees ?? [], resolve(p, c.root)))))
+    return path
+  } catch {
+    return undefined
+  }
+}
+
+// right after agent/deviations.md went through in build (the worker's was
+// checked before it landed): advance may take build to review now.
+async function deviationsExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
+  const parsed = parseDeviations(await $.fs.read(`${c.dir}/${DEVIATIONS_FILE}`))
+  if (!parsed.ok) return withContext(result, `${parsed.reason} The run stays in build; write ${DEVIATIONS_FILE} again.`)
+  const moved = await mutate($, r => (r?.stage === "build" ? { ...r, deviated: true as const } : undefined))
   if (!moved) return result
-  await trace($, c.run, { ev: "deviation", verdict: parsed.verdict, agentId: c.agentId })
-  if (moved.stage === "plan") await trace($, c.run, { ev: "stage", from: "dev", to: "plan", rule: "D22" })
-  const said = moved.stage === "plan" ? "The run is now in the plan stage." : "The run stays in dev."
-  return withContext(result, `D22: verdict ${parsed.verdict} recorded. ${said} Report the verdict to the main session and stop.`)
+  await trace($, c.run, { ev: "deviations", stage: "build", ...(c.agentId ? { agentId: c.agentId } : {}) })
+  return withContext(result, `${DEVIATIONS_FILE} accepted. ${c.agentId === undefined ? "Call mcp__rein__advance: it takes build to review." : "Answer the main session with the outcome in one line and stop; it calls mcp__rein__advance."}`)
 }
 
 // right after the reviewer's review.md went through (its form was
-// checked before): all 통과 moves the run to qa; any 실패 goes to dev or plan
-// with review.md to read, as its `## 실패 원인` judges it, or stops the run
-// for the main session. Either way the reviewer is spent.
+// checked before): all 통과 moves the run to qa; any 실패 goes to build
+// with review.md to read, or at the hidden cap stops the run for the main
+// session. Either way the reviewer is spent.
 async function reviewExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
   const file = `${c.dir}/agent/review.md`
-  const parsed = parseReview(await $.fs.read(file))
+  const parsed = parseReview(await $.fs.read(file), true)
   if (!parsed.ok) return withContext(result, `D116: ${parsed.reason} The run stays in review.`)
   let context = ""
   const moved = await mutate($, r => {
@@ -3431,13 +3401,13 @@ async function reviewExit($: EngineInterface, c: Ctx, result: ToolCallResult): P
       context = "The run is now in the qa stage. Invoke the rein:qa skill; the hook runs the qa commands when it calls mcp__rein__advance (D153)."
       return { ...r, stage: "qa", reviewer: undefined, halt: undefined, qaVisit: undefined }
     }
-    const routed = routeJudged({ ...r, reviewer: undefined }, file, parsed.cause)
+    const routed = backToBuild({ ...r, reviewer: undefined }, file)
     context = routed.context
     return routed.run
   })
   if (!moved) return result
   await trace($, c.run, { ev: "exit", stage: "review", pass: parsed.pass, agentId: c.agentId })
-  await trace($, c.run, moved.halt ? { ev: "halt", stage: "review", halt: moved.halt, retries: moved.retries } : { ev: "stage", from: "review", to: moved.stage, retries: moved.retries, ...(parsed.pass ? {} : { cause: parsed.cause }) })
+  await trace($, c.run, moved.halt ? { ev: "halt", stage: "review", halt: moved.halt, retries: moved.retries } : { ev: "stage", from: "review", to: moved.stage, retries: moved.retries })
   return withContext(result, `D116: review.md ${parsed.pass ? "passed" : "failed"}. ${context} Report this to the main session and stop.`)
 }
 
@@ -3456,11 +3426,11 @@ async function groupsExit($: EngineInterface, c: Ctx, result: ToolCallResult): P
 // right after group n's review-<n>.md went through: its verdict is kept with
 // the seal of its files. Once no group is left to judge, all 통과 moves the
 // run to qa; any 실패 has the hook write review.md from the groups and goes
-// to plan when any failed group judged the design, else to dev (or stops
-// the run for the main session), as one review.
+// to build (or at the hidden cap stops the run for the main session), as
+// one review.
 async function groupExit($: EngineInterface, c: Ctx, n: number, result: ToolCallResult): Promise<ToolCallResult> {
   const name = groupFile(n)
-  const parsed = parseReview(await $.fs.read(`${c.dir}/${name}`))
+  const parsed = parseReview(await $.fs.read(`${c.dir}/${name}`), n === 1)
   if (!parsed.ok) return withContext(result, `D116: ${parsed.reason} The run stays in review.`)
   const file = `${c.dir}/agent/review.md`
   let context = ""
@@ -3469,7 +3439,7 @@ async function groupExit($: EngineInterface, c: Ctx, n: number, result: ToolCall
     const g = r?.stage === "review" ? r.reviewGroups?.[n - 1] : undefined
     if (!r || !g || g.reviewer !== c.agentId) return undefined
     const seal = Object.fromEntries(Object.entries(r.sealed ?? {}).filter(([f]) => g.files.some(x => same(x, f))))
-    const groups = r.reviewGroups!.map((x, i) => (i === n - 1 ? { ...x, reviewer: undefined, verdict: { pass: parsed.pass, seal, ...(parsed.pass ? {} : { cause: parsed.cause }) } } : x))
+    const groups = r.reviewGroups!.map((x, i) => (i === n - 1 ? { ...x, reviewer: undefined, verdict: { pass: parsed.pass, seal } } : x))
     const next: Run = { ...r, reviewGroups: groups }
     const left = pendingGroups(next)
     if (left.length > 0 || groups.some(x => x.reviewer)) {
@@ -3481,8 +3451,7 @@ async function groupExit($: EngineInterface, c: Ctx, n: number, result: ToolCall
       return { ...next, stage: "qa", halt: undefined, qaVisit: undefined }
     }
     joined = next
-    const cause = groups.some(x => x.verdict?.pass === false && x.verdict.cause === "설계") ? "설계" : "구현"
-    const routed = routeJudged(next, file, cause)
+    const routed = backToBuild(next, file)
     context = `Groups ${groups.flatMap((x, i) => (x.verdict?.pass ? [] : [i + 1])).join(", ")} failed; the hook wrote ${file} from them. ${routed.context}`
     return routed.run
   })
@@ -3561,24 +3530,22 @@ async function reachable($: EngineInterface, url: string): Promise<boolean> {
 
 // right after a qa.md write went through. qa.md may be written only
 // after a hook run of the qa commands failed in this visit (qa.write), so it
-// reports that failure and judges it (`## 실패 원인`): the run goes to dev or
-// plan without running the commands again. qa writes nothing else, so the code they ran against
+// reports that failure as the code's: the run goes to build without running
+// the commands again. qa writes nothing else, so the code they ran against
 // is as it was; a pass is only ever the hook's own run (runQa).
 async function qaExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
   const token = await takeBusy($, "qa", "agent/qa.md")
   if (token === undefined) return withContext(result, "D56: qa.md was not judged: the hook is busy with the qa commands or another qa.md write. Once that result is in, write qa.md again if the run is still in qa with a failed run.")
   try {
-    const judged = parseCause(await $.fs.read(`${c.dir}/agent/qa.md`))
-    if (!judged.ok) return withContext(result, `D153: qa.md: ${judged.reason} qa.md was not judged and the run stays in qa; write qa.md again, whole, with that section.`)
     let context = ""
     const moved = await mutate($, r => {
       if (r?.stage !== "qa" || !failedRun(r)) return undefined
-      const routed = routeJudged({ ...r, busy: undefined }, `${c.dir}/agent/qa.md`, judged.cause)
+      const routed = backToBuild({ ...r, busy: undefined }, `${c.dir}/agent/qa.md`)
       context = routed.context
       return routed.run
     })
     if (!moved) return withContext(result, "D153: qa.md was not judged: the run no longer has a failed hook run in this qa visit (it left qa, or a rerun or a config approval replaced the failure). Call mcp__rein__status.")
-    await trace($, c.run, moved.halt ? { ev: "halt", stage: "qa", halt: moved.halt, retries: moved.retries, rule: "D153" } : { ev: "stage", from: "qa", to: moved.stage, retries: moved.retries, cause: judged.cause, rule: "D153" })
+    await trace($, c.run, moved.halt ? { ev: "halt", stage: "qa", halt: moved.halt, retries: moved.retries, rule: "D153" } : { ev: "stage", from: "qa", to: moved.stage, retries: moved.retries, rule: "D153" })
     return withContext(result, `D153: qa.md reports the hook's failed run of the qa commands. ${context}`)
   } finally {
     await dropBusy($, token)
@@ -3600,12 +3567,12 @@ const servedFrom = (run: Run, list: string) => {
 
 // G4: entering qa-integration, the hook picks the e2e path and does what
 // the path needs before the agent does anything: aside (one command
-// per check of 2-plan.md's `## e2e 확인`, after the completion line, the production check on
+// per check of the design's `## e2e 확인`, after the completion line, the production check on
 // the apps' urls and the backends and the reachability probe of
 // each app), a halt when e2e is
-// configured but only a missing aside could run it, or nothing (2-plan.md
+// configured but only a missing aside could run it, or nothing (the design
 // checks no screen; with noE2e, the person's choice to go
-// on without e2e), in every repository of the run. Whether 2-plan.md's
+// on without e2e), in every repository of the run. Whether the design's
 // handoff files are applied before e2e is the main session's to ask.
 // Returns what the agent reads. From a halted qa-integration (advance, G11)
 // it starts over the same way, but the checks that passed in this visit keep
@@ -3613,8 +3580,8 @@ const servedFrom = (run: Run, list: string) => {
 // e2e.md afresh (empty on the aside and ego paths until a check
 // closes, the hook's ## e2e otherwise), what it held moved to
 // `## 이전 진입` at its end (withHistory), and forgets the last entry's
-// reviewer. A spec with no completion line has nothing to check against
-//: back to plan, where the person decides. The caller holds the
+// reviewer. A spec with no completion line has nothing to check against:
+// back to spec, where the person approves it again. The caller holds the
 // busy token.
 async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: Record<string, Config>, from: "qa" | "qa-integration", noE2e = false): Promise<string> {
   const file = `${c.dir}/agent/e2e.md`
@@ -3629,10 +3596,10 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
   const specPath = `${c.dir}/1-spec.md`
   const completion = completionLine(await $.fs.read(specPath))
   if (completion === undefined) {
-    const moved = await mutate($, r => (ready(r) ? { ...r, stage: "plan", halt: undefined, busy: undefined, verifier: undefined, e2e: undefined, qaVisit: undefined, d62: true, back: r.owner, failFile: specPath } : undefined))
+    const moved = await mutate($, r => (ready(r) ? { ...r, stage: "spec", halt: undefined, busy: undefined, verifier: undefined, e2e: undefined, qaVisit: undefined, failFile: undefined } : undefined))
     if (!moved) return `The run left ${from} before the e2e entry.`
-    await trace($, run, { ev: "stage", from, to: "plan", rule: "D36" })
-    return d62Entry(`${lead}, but 1-spec.md has no line under ## 완료 판정, so integration qa has nothing to check it against (D36); tell the user the approved spec is missing its completion line`, specPath)
+    await trace($, run, { ev: "stage", from, to: "spec", rule: "D36" })
+    return `D36: ${lead}, but 1-spec.md has no line under ## 완료 판정, so integration qa has nothing to check it against. The run is back in the spec stage: tell the user the approved spec is missing its completion line, invoke the rein:spec skill skipping its step 0 (the run is open), add the line with them, and have 1-spec.md approved again (/rein:build).`
   }
 
   // a pass whose files changed since stands only once rein:impact found
@@ -3665,7 +3632,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
   // here: the checklist holds their boxes, and integrationExit waits for them.
   if (from === "qa" && (run.layouts?.length ?? 0) > 0) await $.fs.write(list, await listed(e2e && !noE2e ? (run.checks ?? []) : []))
 
-  // the checks 2-plan.md named. A plan that passed under an older version named
+  // the checks the design named. A plan that passed under an older version named
   // none, so its completion line is its one check, as aside got it before.
   const checks: Check[] = !e2e ? [] : (run.checks ?? [{ name: "completion", app: Object.keys(e2e.apps)[0]!, todo: `Check whether this statement is true: ${completion}`, expect: "the statement is true", saves: false }])
   const asideWanted = e2e !== undefined && checks.length > 0 && !noE2e
@@ -3745,7 +3712,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
   await writeE2e($, file, written, true)
   await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "none" })
   if (noE2e) return `D141: the user chose to go on without e2e; the hook wrote ## e2e saying so in ${file}. The run is now in the qa-integration stage. Invoke the rein:qa skill.`
-  if (e2e) return `D168: ${lead}; 2-plan.md's \`## e2e 확인\` checks no screen, so the hook wrote a passing ## e2e in ${file}. The run is now in the qa-integration stage. Invoke the rein:qa skill.`
+  if (e2e) return `D168: ${lead}; the design's \`## e2e 확인\` checks no screen, so the hook wrote a passing ## e2e in ${file}. The run is now in the qa-integration stage. Invoke the rein:qa skill.`
   return `D72: ${lead}; there is no e2e to run, so the hook wrote a passing ## e2e in ${file}. The run is now in the qa-integration stage. Invoke the rein:qa skill.`
 }
 
@@ -3810,7 +3777,7 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
   return `D56: ${lead}. The run is now in the qa-integration stage, ego path, with ${open.length} check${open.length === 1 ? "" : "s"} to run: a rein:ego-driver drives each in ego (up to ${AT_ONCE} at once), then a rein:ego-judge judges it from its evidence. Invoke the rein:qa skill; mcp__rein__status says which agents to spawn now.`
 }
 
-// the app a layout check opens its screen in: that of a check of 2-plan.md
+// the app a layout check opens its screen in: that of a check of the design
 // on the same page, else of its first check, else the first app.
 function appFor(run: Run, page: string, e2e: E2e): string {
   return run.checks?.find(k => k.page === page)?.app ?? run.checks?.[0]?.app ?? Object.keys(e2e.apps)[0]!
@@ -3976,7 +3943,7 @@ async function settledLine($: EngineInterface, run: Run, settled: ReturnType<typ
   await writeChecks($, file, browser)
   if (!settled) return "Report this to the main session and stop; it spawns the runners mcp__rein__status asks for."
   if (settled.halt?.rule === "D101") return `No check is open now, but ${settled.halt.reason}, so the run is halted (D101); ${file} shows each check as it stands, with no verdict. Report this to the main session and stop: it tells the user, then calls mcp__rein__advance, which says what to ask them.`
-  if (settled.halt) return `Every ${browser} check has a verdict and ${settled.halt.reason}. The hook wrote ## e2e in ${file} and halted the run (D173); it does not go to dev on its own, since a failed check is often the environment or what the code did before. Report this to the main session and stop: it tells the user each failed check and its 관측, then calls mcp__rein__advance, which says what to ask them.`
+  if (settled.halt) return `Every ${browser} check has a verdict and ${settled.halt.reason}. The hook wrote ## e2e in ${file} and halted the run (D173); it does not go to build on its own, since a failed check is often the environment or what the code did before. Report this to the main session and stop: it tells the user each failed check and its 관측, then calls mcp__rein__advance, which says what to ask them.`
   return `Every ${browser} check passed; the hook wrote ## e2e in ${file}. Report this to the main session and stop: it spawns rein:reviewer for the completion check (the rein:qa skill says how).`
 }
 
@@ -4302,6 +4269,7 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
   const facts = [
     `run ${run.runId}의 변경을 커밋해 메인 작업 트리로 가져올까요? 승인하면 저장소마다 워크트리에서 아래 파일만 커밋하고, 메인 작업 트리의 브랜치에 cherry-pick한 뒤, 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다. 저장소의 git hook(pre-commit 등)은 돌지 않습니다.`,
     `커밋 메시지:\n${quoted(message)}`,
+    ...((await $.fs.exists(`${dir}/2-build.html`)) ? [`바뀐 코드는 브라우저로 열어 커밋된 코드와 나란히 볼 수 있습니다: ${dir}/2-build.html`] : []),
     ...planned.landings.map(l => [
       `${l.tree.repo} — ${l.into} 브랜치에 넣음${l.tree.start === null ? " (run을 시작할 때 detached HEAD였으므로 지금 브랜치)" : ""}${l.tree.commit ? ` (워크트리에 이미 커밋함: ${l.tree.commit.slice(0, 12)})` : ""}`,
       `  커밋할 파일: ${l.files.map(p => rel(l.tree, p)).join(", ")}`,
@@ -4373,7 +4341,7 @@ async function finishRun($: EngineInterface, run: Run, cleanup: string[] = []): 
   const done = await folderOf($, "complete", run.runId)
   // the handoff files moved with the folder; the person applies them.
   const handoff = run.handoff?.length
-    ? ` The user still has to apply the handoff files by hand, as 2-plan.md's \`## 넘길 것\` says (${done}/2-plan.md): ${run.handoff.map(h => `${done}/handoff/${h}`).join(", ")}. Tell them each file and what to do with it.`
+    ? ` The user still has to apply the handoff files by hand, as the design's \`## 넘길 것\` says (${done}/agent/plan.md): ${run.handoff.map(h => `${done}/handoff/${h}`).join(", ")}. Tell them each file and what to do with it.`
     : ""
   if (run.trees !== undefined) {
     const removed = cleanup.length > 0 ? ` Removing the worktrees did not finish: ${cleanup.join("; ")}.` : ""
@@ -4476,8 +4444,8 @@ async function excludeTrees($: EngineInterface, repo: string): Promise<void> {
 }
 
 // the main tree's .rein/config.json into a worktree made without one (git
-// does not track it there), before its worktree.setup runs; intoTrees does
-// the same for the worktrees plan makes.
+// does not track it there), before its worktree.setup runs; plantTrees does
+// the same for the worktrees build makes.
 async function carryConfig($: EngineInterface, t: Tree): Promise<void> {
   const [from, to] = [`${t.repo}/.rein/config.json`, `${t.path}/.rein/config.json`]
   if (!(await $.fs.exists(to)) && (await $.fs.exists(from))) await $.fs.write(to, await $.fs.read(from))
@@ -4544,17 +4512,14 @@ async function sessionRoot($: EngineInterface): Promise<string> {
   return resolve(raw, raw)
 }
 
-// at plan's pass, the run's worktree of each repository 2-plan.md names
-// that the run has no worktree of yet (the session root's own too),
-// each from its HEAD, and the judgment moved into the worktrees: the files,
-// the repositories, their configs and the files the checks name. Each
-// worktree gets the config the person approves (the main tree's, which may
-// differ from HEAD's), then its worktree.setup. A run from before worktrees
-// passes as it is.
-async function intoTrees($: EngineInterface, run: Run, j: Extract<PlanJudgment, { ok: true }>): Promise<{ j: Extract<PlanJudgment, { ok: true }>; trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
-  if (run.trees === undefined) return { j, made: [], setup: [] }
+// the run's worktree of each repository that has none yet (the session
+// root's own too), each from its HEAD. Each worktree gets the config the
+// person approves (the main tree's, which may differ from HEAD's), then its
+// worktree.setup. A run from before worktrees makes none.
+async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: Record<string, string>): Promise<{ trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
+  if (run.trees === undefined) return { made: [], setup: [] }
   const made: Tree[] = []
-  for (const repo of j.repos) {
+  for (const repo of repos) {
     if ([...run.trees, ...made].some(t => same(t.path, repo) || same(t.repo, repo))) continue
     const t = await makeTree($, repo, run.runId)
     if ("problem" in t) {
@@ -4564,24 +4529,37 @@ async function intoTrees($: EngineInterface, run: Run, j: Extract<PlanJudgment, 
     made.push(t)
   }
   const trees = [...run.trees, ...made]
-  const move = (p: string) => inTree(trees, p)
-  const keyed = <T>(rec: Record<string, T>) => Object.fromEntries(Object.entries(rec).map(([k, v]) => [move(k), v]))
   const setup: string[] = []
-  for (const repo of j.repos) {
-    const at = move(repo)
+  for (const repo of repos) {
+    const at = inTree(trees, repo)
     if (same(at, repo)) continue
     const file = `${at}/.rein/config.json`
-    const want = j.texts[repo]!
-    if (!(await $.fs.exists(file)) || (await $.fs.read(file)) !== want) await $.fs.write(file, want)
+    const want = texts[repo]
+    if (want !== undefined && (!(await $.fs.exists(file)) || (await $.fs.read(file)) !== want)) await $.fs.write(file, want)
     if (made.some(m => same(m.path, at))) {
       const failed = await setupTree($, at)
       if (failed !== "") setup.push(failed)
     }
   }
+  return { trees, made, setup }
+}
+
+// the design as the hook read it, with a worktree of each repository it
+// names that has none yet, moved into the worktrees: the files, the
+// repositories, their configs and the files the checks name.
+async function intoTrees($: EngineInterface, run: Run, j: OkPlan): Promise<{ j: OkPlan; trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
+  const planted = await plantTrees($, run, j.repos, j.texts)
+  if ("problem" in planted || planted.trees === undefined) return "problem" in planted ? planted : { j, made: [], setup: [] }
+  const { trees, made, setup } = planted
+  const move = (p: string) => inTree(trees, p)
+  const keyed = <T>(rec: Record<string, T>) => Object.fromEntries(Object.entries(rec).map(([k, v]) => [move(k), v]))
+  // a design file named in the main tree and the worker's write of it in
+  // the worktree are one file there.
+  const once = (list: string[]) => list.map(move).filter((p, i, all) => all.findIndex(q => same(q, p)) === i)
   const moved = {
     ...j,
-    files: j.files.map(move),
-    repos: j.repos.map(move),
+    files: once(j.files),
+    repos: once(j.repos),
     hashes: keyed(j.hashes), views: keyed(j.views), texts: keyed(j.texts),
     checks: j.checks.map(k => (k.files ? { ...k, files: k.files.map(move) } : k)),
   }
@@ -4619,7 +4597,7 @@ async function spawnRunner($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     const on = open.filter(x => x.runner !== undefined)
     if (open.length === on.length) return { deny: `every open aside check already has its runner (${on.map(x => x.name).join(", ") || "none open"}); no other is needed. Wait for them.` }
     const waits = open.find(x => x.runner === undefined)!
-    return { deny: `check ${waits.name} waits for the runners on ${on.map(x => x.name).join(", ")}: checks run side by side only when none saves and all log in to one app as one account, at most ${AT_ONCE} at once, in 2-plan.md's order. Spawn it once mcp__rein__status asks for a runner.` }
+    return { deny: `check ${waits.name} waits for the runners on ${on.map(x => x.name).join(", ")}: checks run side by side only when none saves and all log in to one app as one account, at most ${AT_ONCE} at once, in the design's order. Spawn it once mcp__rein__status asks for a runner.` }
   }
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.runner === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.runner === claim ? { ...x, runner: undefined } : x)) } } : undefined))
   const check = k
@@ -4689,7 +4667,7 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     const on = open.filter(x => x.runner !== undefined)
     if (open.every(x => x.runner !== undefined)) return { deny: `every open ego check already has its driver (${on.map(x => x.name).join(", ") || "none open"}); no other is needed. Wait for them.` }
     const waits = open.find(x => x.runner === undefined)!
-    return { deny: `check ${waits.name} waits for the drivers on ${on.filter(driving).map(x => x.name).join(", ")}: a check that saves runs alone, checks in one ego profile run together only as one account, at most ${AT_ONCE} at once, in 2-plan.md's order. Spawn it once mcp__rein__status asks for a driver.` }
+    return { deny: `check ${waits.name} waits for the drivers on ${on.filter(driving).map(x => x.name).join(", ")}: a check that saves runs alone, checks in one ego profile run together only as one account, at most ${AT_ONCE} at once, in the design's order. Spawn it once mcp__rein__status asks for a driver.` }
   }
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.runner === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.runner === claim ? { ...x, runner: undefined } : x)) } } : undefined))
   const check = k
@@ -4811,7 +4789,7 @@ async function spawnLayoutJudge($: EngineInterface, run: Run, e: AgentSpawnInput
   return result
 }
 
-// check k as 2-plan.md gave it, else as the run kept it.
+// check k as the design gave it, else as the run kept it.
 function planCheck(run: Run, k: CheckRun, e2e: E2e | undefined): Check {
   return run.checks?.find(x => x.name === k.name) ?? run.layoutChecks?.find(x => x.name === k.name) ?? { name: k.name, app: k.app ?? Object.keys(e2e?.apps ?? {})[0] ?? "", todo: k.todo ?? "", expect: k.expect ?? "", saves: k.saves === true, ...(k.account ? { account: k.account } : {}) }
 }
@@ -5129,8 +5107,8 @@ async function broken($: EngineInterface, seal: Seal): Promise<{ changed: string
 // does not move the run either: the ground of each judgment is measured
 // at each judgment (advance, a judged file, resume) and right after the
 // main session's writes and commands, and each change is told once (told
-// keeps its key). 1-spec.md and 2-plan.md against what was frozen, the
-// planned and handoff files against dev's seal.
+// keeps its key). 1-spec.md and the design note against what was frozen,
+// the changed and handoff files against build's seal.
 // Whether the run goes back is the main session's to decide, with goto.
 async function drifted($: EngineInterface): Promise<string[]> {
   const run = await getRun($)
@@ -5146,17 +5124,18 @@ async function drifted($: EngineInterface): Promise<string[]> {
   const spec = run.frozen?.spec
   const specNow = await text("1-spec.md")
   if (run.stage !== "spec" && spec !== undefined && differs(specNow, spec)) {
-    found.push({ key: `1-spec.md ${specNow === undefined ? "gone" : eol(specNow)}`, line: `${c.dir}/1-spec.md changed after the user approved it; what plan and later judged rests on the approved text. The run stays in ${run.stage}. To have it approved again, call mcp__rein__goto with stage spec.` })
+    found.push({ key: `1-spec.md ${specNow === undefined ? "gone" : eol(specNow)}`, line: `${c.dir}/1-spec.md changed after the user approved it; what build and later judged rests on the approved text. The run stays in ${run.stage}. To have it approved again, call mcp__rein__goto with stage spec.` })
   }
   const plan = run.frozen?.plan
-  const planNow = await text("2-plan.md")
-  if (run.stage !== "spec" && run.stage !== "plan" && plan !== undefined && differs(planNow, plan)) {
-    found.push({ key: `2-plan.md ${planNow === undefined ? "gone" : eol(planNow)}`, line: `${c.dir}/2-plan.md changed after it passed; the run still holds the design as it passed (its files, repositories and e2e checks). The run stays in ${run.stage}. To take the new design, call mcp__rein__goto: for any stage after plan the hook reads 2-plan.md again (dev to build it, qa-integration when only the checks changed).` })
+  const design = await designPath($, c.dir)
+  const planNow = (await $.fs.exists(design)) ? await $.fs.read(design) : undefined
+  if (run.stage !== "spec" && run.stage !== "build" && plan !== undefined && differs(planNow, plan)) {
+    found.push({ key: `plan ${planNow === undefined ? "gone" : eol(planNow)}`, line: `${design} changed after build passed; the run still holds the design as it passed (its files, repositories and e2e checks). The run stays in ${run.stage}. To take the new design, call mcp__rein__goto: build to build it, or a later stage, where the hook reads it again (qa-integration when only the checks changed).` })
   }
   const sealed = run.sealed
   if (sealed && SEALED.has(run.stage) && !run.finished) {
     const { changed, now } = await broken($, sealed)
-    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${now[p]}`).join(" ")}`, line: `these files changed after dev passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.` })
+    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${now[p]}`).join(" ")}`, line: `these files changed after build passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.` })
   }
   const keyed = await Promise.all(found.map(async f => ({ ...f, key: await sha256Text(f.key) })))
   const fresh = keyed.filter(f => !(run.told ?? []).includes(f.key))
@@ -5187,8 +5166,7 @@ async function judgeFile($: EngineInterface, c: Ctx, file: string, result: ToolC
   if (c.run.stage === "spec" && file === TOBE_FILE) return tobeExit($, c, result)
   if (c.run.stage === "spec" && file === ASIS_FILE) return asIsExit($, c, result)
   if (c.run.stage === "spec" && file === SPEC_VERDICT) return layoutVerifyExit($, c, result)
-  if (c.run.stage === "dev" && file === "agent/dev-items.md") return devExit($, c, result)
-  if (c.run.stage === "dev" && file === "agent/deviation.md") return deviationExit($, c, result)
+  if (c.run.stage === "build" && file === DEVIATIONS_FILE) return deviationsExit($, c, result)
   if (c.run.stage === "review" && file === "agent/review.md") return reviewExit($, c, result)
   if (c.run.stage === "review" && file === GROUPS_FILE) return groupsExit($, c, result)
   const group = c.run.stage === "review" ? (c.run.reviewGroups ?? []).findIndex((_, i) => file === groupFile(i + 1)) : -1
@@ -5199,13 +5177,13 @@ async function judgeFile($: EngineInterface, c: Ctx, file: string, result: ToolC
   return result
 }
 
-// a source write in dev is recorded before it runs, so the dev-items.md
-// judgment counts writes still in flight. "new" when this call added it,
-// "kept" when it was there, "left" when the run left dev meanwhile (refuse).
+// a source write in build is recorded before it runs, so build's pass
+// counts writes still in flight. "new" when this call added it,
+// "kept" when it was there, "left" when the run left build meanwhile (refuse).
 async function recordWrite($: EngineInterface, c: Ctx, path: string): Promise<"new" | "kept" | "left"> {
   const out: { state: "new" | "kept" | "left" } = { state: "left" }
   await mutate($, r => {
-    if (r?.stage !== "dev") return undefined
+    if (r?.stage !== "build") return undefined
     if (r.writes.some(w => same(w, path))) {
       out.state = "kept"
       return undefined
@@ -5213,7 +5191,7 @@ async function recordWrite($: EngineInterface, c: Ctx, path: string): Promise<"n
     out.state = "new"
     return { ...r, writes: [...r.writes, path] }
   })
-  if (out.state === "new") await trace($, c.run, { ev: "write", stage: "dev", path })
+  if (out.state === "new") await trace($, c.run, { ev: "write", stage: "build", path })
   return out.state
 }
 
@@ -5221,7 +5199,7 @@ async function recordWrite($: EngineInterface, c: Ctx, path: string): Promise<"n
 // is taken back, only by the call that added it.
 async function dropWrite($: EngineInterface, c: Ctx, path: string): Promise<void> {
   await mutate($, r => (r && r.writes.some(w => same(w, path)) ? { ...r, writes: r.writes.filter(w => !same(w, path)) } : undefined))
-  await trace($, c.run, { ev: "write", stage: "dev", path, dropped: true })
+  await trace($, c.run, { ev: "write", stage: "build", path, dropped: true })
 }
 
 // right after the grader's grade.md went through (its form was
@@ -5635,13 +5613,12 @@ async function askGate($: EngineInterface, run: Run, input: Record<string, unkno
 }
 
 // G3: the judge's task as the hook writes it. The author's own
-// prompt never reaches a reviewer; the arbiter gets it only as a claim.
-async function judgeTask($: EngineInterface, c: Ctx, prompt: string): Promise<string> {
+// prompt never reaches a reviewer.
+async function judgeTask($: EngineInterface, c: Ctx): Promise<string> {
   if (c.run.stage === "spec") return graderTask(c.dir, specType(await $.fs.read(`${c.dir}/1-spec.md`))!)
-  if (c.run.stage === "dev") return arbiterTask(c.run, c.dir, prompt)
-  if (c.run.stage === "review") return reviewTask(c.run, c.root, c.dir, await changedRules($, c.run))
+  if (c.run.stage === "review") return reviewTask(c.run, c.root, c.dir, await designPath($, c.dir), await changedRules($, c.run))
   const completion = completionLine(await $.fs.read(`${c.dir}/1-spec.md`)) ?? "(1-spec.md has no line under ## 완료 판정)"
-  return completionTask(c.run, c.dir, completion)
+  return completionTask(c.run, c.dir, completion, await designPath($, c.dir))
 }
 
 // a split review (review.ts SPLIT_AT): the rein:review-splitter first,
@@ -5650,7 +5627,7 @@ async function judgeTask($: EngineInterface, c: Ctx, prompt: string): Promise<st
 // the foreground on the hook's task; a respawn replaces the one before.
 async function spawnSplitReview($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
   const c = await ctxOf($, run)
-  const planPath = `${c.dir}/2-plan.md`
+  const planPath = await designPath($, c.dir)
   const plan = (await $.fs.exists(planPath)) ? await $.fs.read(planPath) : ""
   const splitter = e.subagentType === SPLITTER
   let n = 0
@@ -5662,7 +5639,7 @@ async function spawnSplitReview($: EngineInterface, run: Run, e: AgentSpawnInput
     n = Number(/묶음\s*(\d+)/.exec(e.prompt ?? "")?.[1] ?? 0)
     if (!pendingGroups(run).includes(n)) return { deny: `name the group to review in the prompt, as \`묶음 <n>\`, one of those still to judge.${reviewNext(run, c.dir)}` }
   }
-  const prompt = splitter ? splitterTask(run, c.root, c.dir, plan) : groupTask(run, c.root, c.dir, n, plan, await changedRules($, run))
+  const prompt = splitter ? splitterTask(run, c.root, c.dir, planPath, plan) : groupTask(run, c.root, c.dir, n, planPath, plan, await changedRules($, run))
   const result = await next({ ...e, prompt, background: false })
   if (result.deny !== undefined || result.agentId === undefined) return result
   const agentId = result.agentId
@@ -5682,83 +5659,64 @@ async function spawnSplitReview($: EngineInterface, run: Run, e: AgentSpawnInput
   return result
 }
 
-// 2-plan.md as it passed, while the run is back in plan on the spec it
-// passed on; undefined on a first visit or after the spec was approved again.
-const approvedPlan = (run: Run) =>
-  run.frozen?.plan !== undefined && run.frozen.planSpec !== undefined && run.frozen.planSpec === run.frozen.spec ? run.frozen.plan : undefined
-
-// a planner or test-planner spawned back in plan after the design passed
-// changes only what the change needs; the test-planner gets the lines of
-// 2-plan.md changed since it passed.
-async function spawnRedesigner($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
-  const approved = approvedPlan(run)
-  if (approved === undefined) return next(e)
-  const path = `${(await ctxOf($, run)).dir}/2-plan.md`
-  const changed = e.subagentType === "rein:test-planner" ? lineDiff(approved, (await $.fs.exists(path)) ? await $.fs.read(path) : approved) : undefined
-  return next({ ...e, prompt: `${e.prompt}\n\n${revisitNote(changed)}` })
+// the planner in build: the main session's prompt (what the user said
+// after 1-spec.md) with the hook's note after it, and the domain knowledge.
+// It is the main session's own helper: nothing it writes is judged.
+async function spawnPlanner($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
+  const c = await ctxOf($, run)
+  const old = !(await $.fs.exists(`${c.dir}/${PLAN_FILE}`)) && (await $.fs.exists(`${c.dir}/2-plan.md`)) ? `${c.dir}/2-plan.md` : undefined
+  const note = plannerNote(run, c.dir, old)
+  const prompt = await withKnowledge($, e.prompt?.trim() ? `${e.prompt.trim()}\n\n${note}` : note, PLAN_USE, run)
+  const result = await next({ ...e, prompt })
+  if (result.deny === undefined && result.agentId !== undefined) await trace($, run, { ev: "spawn", stage: "build", agent: "rein:planner", agentId: result.agentId, ...(run.failFile ? { failFile: run.failFile } : {}) })
+  return result
 }
 
-// the design review in plan: a rein:reviewer judges 2-plan.md as it
-// passes the form now, against the frozen rules its files bring in, and gives
-// its verdict through mcp__rein__plan_review. A new one replaces the last.
-async function spawnPlanReviewer($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
+// the worker in build: the hook reads agent/plan.md first (refused while
+// it cannot), makes a worktree for a repository it names that has none, and
+// writes the worker's whole task from it. It runs in the foreground; its
+// writes are held to build's row while the run counts on it.
+async function spawnWorker($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
   const c = await ctxOf($, run)
-  if (!(await $.fs.exists(`${c.dir}/2-plan.md`))) return { deny: `${c.dir}/2-plan.md does not exist, so there is no design to review yet.` }
-  const judged = await judgePlan($, c)
-  if (!judged.ok) return { deny: `2-plan.md does not pass the hook's form yet (${judged.reason}), so it is not reviewed. Call mcp__rein__advance: it says what to fix.` }
-  const rules = applicableRules(run.rules, judged.files, c.root, run.outside).map(r => ({ file: ruleFile(r), path: r.path }))
-  const hash = await sha256Text(judged.plan)
-  // back in plan after the design passed, on the spec it passed on: only
-  // what changed since that approved 2-plan.md is reviewed.
-  const approved = approvedPlan(run)
-  const result = await next({ ...e, prompt: planReviewTask(c.dir, rules, approved !== undefined ? lineDiff(approved, judged.plan) : undefined, await changedRules($, run)), background: false })
+  const path = `${c.dir}/${PLAN_FILE}`
+  if (!(await $.fs.exists(path))) return { deny: `${path} does not exist: spawn rein:planner first; the worker builds from it.` }
+  const judged = await judgePlan($, c, path)
+  if (!judged.ok) {
+    if (judged.take) await takeOutside($, judged.take)
+    await trace($, run, { ev: "spawn", stage: "build", agent: WORKER.type, decision: "deny", ...(judged.rule ? { rule: judged.rule } : {}), reason: judged.reason })
+    return { deny: `${ruled(judged.rule)}the worker cannot build from agent/plan.md yet: ${judged.reason} ${judged.fix} Then spawn rein:worker again.` }
+  }
+  const planted = await intoTrees($, run, judged)
+  if ("problem" in planted) return { deny: `the run's git worktree could not be made, so no worker runs: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove).` }
+  const j = planted.j
+  const moved = await mutate($, r => {
+    if (r?.stage !== "build") return undefined
+    return { ...r, ...(planted.trees ? { trees: planted.trees } : {}), planFiles: j.files, handoff: j.handoff.length > 0 ? j.handoff : undefined, layouts: j.layouts.length > 0 ? j.layouts : undefined, repos: j.repos, outside: [...(r.outside ?? []), ...j.outside.filter(o => !(r.outside ?? []).some(x => same(x, o)))] }
+  })
+  if (!moved) {
+    for (const t of planted.made) await removeTree($, t)
+    return { deny: "the run changed before the worker started; nothing was spawned. Call mcp__rein__status." }
+  }
+  const setup = setupLine(planted.setup).trim()
+  const task = workerTask(moved, c.dir, c.root, j.plan, await toBeShots($, c.dir, moved.layouts ?? []))
+  const prompt = await withKnowledge($, setup ? `${task}\n\nTell the main session first: ${setup}` : task, WORKER_USE, moved)
+  const result = await next({ ...e, prompt, background: false })
   if (result.deny !== undefined || result.agentId === undefined) return result
   const agentId = result.agentId
   reinAgents.add(agentId)
   try {
-    const moved = await mutate($, r => (r?.stage === "plan" ? { ...r, planReviewer: agentId, planReview: { hash, rules: rules.map(x => x.file) } } : undefined))
-    if (moved) await trace($, moved, { ev: "spawn", stage: "plan", agent: "rein:reviewer", agentId, rules: rules.map(x => x.file) })
+    const kept = await mutate($, r => (r?.stage === "build" ? { ...r, worker: agentId } : undefined))
+    if (kept) await trace($, kept, { ev: "spawn", stage: "build", agent: WORKER.type, agentId, files: j.files, ...(planted.made.length > 0 ? { worktrees: planted.made.map(t => t.path) } : {}) })
   } catch (err) {
-    // The agent started; without its id recorded its verdict is refused.
-    await trace($, run, { ev: "error", stage: "plan", agent: "rein:reviewer", agentId, error: String(err) })
+    // The agent started; without its id recorded its writes are the main session's.
+    await trace($, run, { ev: "error", stage: "build", agent: WORKER.type, agentId, error: String(err) })
   }
   return result
-}
-
-// the plan reviewer's verdict: kept with the 2-plan.md it judged, and one
-// trace line with every part as it gave them.
-async function planReview($: EngineInterface, input: Record<string, unknown>, agentId: string | undefined): Promise<ToolCallResult> {
-  const run = await getRun($)
-  if (!run) return { deny: "this session has no run open." }
-  const review = run.planReview
-  if (run.stage !== "plan" || agentId === undefined || run.planReviewer !== agentId || !review) {
-    return { deny: `only the rein:reviewer the hook spawned for the design review in plan calls ${PLAN_REVIEW}, once. Report to the main session and stop.` }
-  }
-  const path = `${(await ctxOf($, run)).dir}/2-plan.md`
-  const now = (await $.fs.exists(path)) ? await sha256Text(await $.fs.read(path)) : undefined
-  if (now !== review.hash) {
-    await trace($, run, { ev: "tool", stage: "plan", tool: PLAN_REVIEW, agentId, decision: "deny", reason: "2-plan.md changed" })
-    return { deny: "2-plan.md changed since this review began, so a verdict would not be of the design as it stands. Report that to the main session and stop; it spawns a new review." }
-  }
-  const parsed = parsePlanVerdict(input, review.rules)
-  if (!parsed.ok) {
-    await trace($, run, { ev: "tool", stage: "plan", tool: PLAN_REVIEW, agentId, decision: "deny", reason: parsed.reason })
-    return { deny: `${parsed.reason} The hook's rule list: ${review.rules.length > 0 ? review.rules.join(", ") : "none (give rules as [])"}. Call ${PLAN_REVIEW} again.` }
-  }
-  const verdict = { hash: now, pass: parsed.pass, ...(parsed.why ? { why: parsed.why } : {}) }
-  const moved = await mutate($, r => (r?.stage === "plan" && r.planReviewer === agentId && r.planReview?.hash === now ? { ...r, planReview: undefined, planVerdicts: [...(r.planVerdicts ?? []), verdict] } : undefined))
-  if (!moved) return { deny: "the run changed while the verdict was given, so nothing was recorded. Report to the main session and stop." }
-  const verdicts = moved.planVerdicts ?? []
-  await trace($, moved, { ev: "plan-review", stage: "plan", agentId, round: verdicts.length, hash: now, pass: parsed.pass, rules: input.rules, impact: input.impact, spec: input.spec })
-  if (parsed.pass) return { result: "Recorded: 통과. Answer the main session with the outcome in one line and stop." }
-  const failed = verdicts.filter(v => !v.pass).length
-  return { result: `Recorded: 실패 (failed design reviews in this visit to plan: ${failed} of ${PLAN_REVIEWS}). Answer the main session with the outcome and each reason as you gave it, then stop.` }
 }
 
 // The plugin's own tools, answered by the hook itself; undefined for any other.
 function ownTool($: EngineInterface, tool: string, input: Record<string, unknown>, agentId: string | undefined): Promise<ToolCallResult> | undefined {
   if (tool === OPEN_RUN) return openRun($, input)
-  if (tool === PLAN_REVIEW) return planReview($, input, agentId)
   if (tool === ADVANCE) return advance($, input)
   if (tool === STATUS) return status($, input)
   if (tool === PARK) return park($, input)
@@ -5779,7 +5737,7 @@ export const register: Register = (on) => {
         type: "object",
         properties: {
           runId: { type: "string", description: "Slug: lowercase letters, digits, single hyphens." },
-          autopilot: { type: "boolean", description: "true only when the user typed /rein:autopilot: the run does not stop for the user at 1-spec.md's and 2-plan.md's approval, the e2e run or the commit." },
+          autopilot: { type: "boolean", description: "true only when the user typed /rein:autopilot: the run does not stop for the user at 1-spec.md's approval, the e2e run or the commit." },
           request: { type: "string", description: "The request written in the frame the run opens on (req-3 when the user typed /rein:spec req-3): its request.md and brief/ move into the run folder." },
         },
         required: ["runId"],
@@ -5788,7 +5746,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "advance",
       description:
-        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval, a revised plan after a D62 return, a failure the hook stopped the run for, to send it to dev or plan (review, qa or qa-integration), a config that differs from HEAD (plan), a config changed since plan (qa), a qa rerun after the environment was fixed (qa), e2e configured but Aside unavailable (qa or qa-integration), a halted integration qa, a failed aside check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's or 2-plan.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
+        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval (with a config that differs from HEAD), build once rein:worker wrote agent/deviations.md, a failure the hook stopped the run for at the hidden cap, to send it to build (review, qa or qa-integration), a config changed since build (qa), a qa rerun after the environment was fixed (qa), e2e configured but Aside unavailable (qa or qa-integration), a halted integration qa, a failed aside check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
       inputSchema: {
         type: "object",
         properties: {
@@ -5800,7 +5758,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "goto",
       description:
-        "Moves the Rein run of this session to any stage, on your own judgment or the user's: back to plan to revise the design, on to land to accept the evidence as it is, qa-integration to run the integration entry again (from a halt, the checks that passed stay passed; refused while an integration check is still open), and so on. The stage starts as entering it would: past plan from the design as it passed, or as the hook reads 2-plan.md now when it changed since (refused when it does not pass); from review on, from the files dev hands on as they are now; qa-integration with its entry, run at once (the qa commands are skipped); land with the repositories whose planned files changed and their HEAD (refused when none changed). What the stages found or approved goes. The commit in land still needs the user's approval.",
+        "Moves the Rein run of this session to any stage, on your own judgment or the user's: back to build to fix the code or the design, back to spec when the spec itself is wrong, on to land to accept the evidence as it is, qa-integration to run the integration entry again (from a halt, the checks that passed stay passed; refused while an integration check is still open), and so on. The stage starts as entering it would: past build from the design as it passed, or as the hook reads agent/plan.md now when it changed since (refused when it cannot); from review on, from the files build hands on as they are now; qa-integration with its entry, run at once (the qa commands are skipped); land with the repositories whose planned files changed and their HEAD (refused when none changed). What the stages found or approved goes. The commit in land still needs the user's approval.",
       inputSchema: {
         type: "object",
         properties: {
@@ -5808,38 +5766,6 @@ export const register: Register = (on) => {
           said: { type: "string", description: "The user's own words, when they asked for it; kept in the run's trace." },
         },
         required: ["stage"],
-      },
-    })
-    await $.tool.register({
-      name: "plan_review",
-      description:
-        "Gives the design review's verdict on 2-plan.md in the plan stage of a Rein run. Only the rein:reviewer the hook spawned for that review calls it, once, as its task says; the main session never does. The hook checks the form and records the verdict with the 2-plan.md it judged.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          rules: {
-            type: "array",
-            description: "One entry per rule file the task lists, and no others; [] when it lists none.",
-            items: {
-              type: "object",
-              properties: { file: { type: "string", description: "The rule file's name as the task lists it." }, verdict: { type: "string", enum: ["통과", "실패"] }, why: { type: "string", description: "On 실패: where in 2-plan.md and which rule sentence it breaks." } },
-              required: ["file", "verdict"],
-            },
-          },
-          impact: {
-            type: "object",
-            description: "Whether the design keeps every `유지` reason of 2-plan.md's ## 영향 범위.",
-            properties: { verdict: { type: "string", enum: ["통과", "실패"] }, why: { type: "string", description: "On 실패: which line and how the design breaks its reason." } },
-            required: ["verdict"],
-          },
-          spec: {
-            type: "object",
-            description: "Whether every requirement of 1-spec.md has a design item that carries it out.",
-            properties: { verdict: { type: "string", enum: ["통과", "실패"] }, why: { type: "string", description: "On 실패: each requirement no item answers." } },
-            required: ["verdict"],
-          },
-        },
-        required: ["rules", "impact", "spec"],
       },
     })
     await $.tool.register({
@@ -5871,7 +5797,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "resume",
       description:
-        "Continues an earlier Rein run of this project in this session: a deferred run, an active one another session left open, or a resumable run on the hub (another PC's; a run past plan starts again from dev there, D222). Called without answer, it changes nothing and says what it takes; decide with the user or on your own, then call again with answer set to the label of the decision and the user's own words, when there are any, in said. Refused while this session has a run open (park it first). mcp__rein__status with no run open lists the candidates; the result names the rein skill to invoke next.",
+        "Continues an earlier Rein run of this project in this session: a deferred run, an active one another session left open, or a resumable run on the hub (another PC's; a run past spec starts build again there, D222). Called without answer, it changes nothing and says what it takes; decide with the user or on your own, then call again with answer set to the label of the decision and the user's own words, when there are any, in said. Refused while this session has a run open (park it first). mcp__rein__status with no run open lists the candidates; the result names the rein skill to invoke next.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6037,15 +5963,11 @@ export const register: Register = (on) => {
     if (run?.stage === "review" && (e.subagentType === SPLITTER || e.subagentType === "rein:reviewer") && precheckPending(run)) return { deny: PRECHECK_FIRST }
     // a split review's splitter and its reviewers, one per group.
     if (run?.stage === "review" && (e.subagentType === SPLITTER || (e.subagentType === "rein:reviewer" && splits(run)))) return spawnSplitReview($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
-    // the design review of 2-plan.md.
-    if (run?.stage === "plan" && e.subagentType === "rein:reviewer") return spawnPlanReviewer($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
-    if (run?.stage === "plan" && (e.subagentType === "rein:planner" || e.subagentType === "rein:test-planner")) return spawnRedesigner($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
-    const row = run && (run.stage === "dev" && e.subagentType === WORKER.type ? WORKER : JUDGES[run.stage])
+    // build's planner and worker.
+    if (run?.stage === "build" && e.subagentType === "rein:planner") return spawnPlanner($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
+    if (run?.stage === "build" && e.subagentType === WORKER.type) return spawnWorker($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
+    const row = run && JUDGES[run.stage]
     if (!run || !row || e.subagentType !== row.type) return next(e)
-    // G3: one arbiter verdict per plan pass.
-    if (row.field === "arbiter" && run.deviation) {
-      return { deny: `D22: the arbiter already ruled ${run.deviation.verdict} in this dev pass (${run.deviation.file}); another one cannot be asked until plan passes again.` }
-    }
     const refusal = run.stage === "spec" ? await graderRefusal($, run) : undefined
     if (refusal !== undefined) return { deny: refusal }
     const c = await ctxOf($, run)
@@ -6056,10 +5978,7 @@ export const register: Register = (on) => {
       const problem = await removeFile($, `${c.dir}/agent/grade.md`)
       if (problem !== undefined) return { deny: `The last grade.md could not be removed for the new grader, so it could not write its grade: ${problem}. Remove ${c.dir}/agent/grade.md, then spawn rein:grader again.` }
     }
-    const worker = row.field === "worker"
-    const prompt = worker ? await withKnowledge($, devTask(c.run, c.dir, c.root, await toBeShots($, c.dir, run.layouts ?? [])), WORKER_USE, run)
-      : run.stage === "dev" ? await withKnowledge($, await judgeTask($, c, e.prompt), ARBITER_USE, run)
-        : await judgeTask($, c, e.prompt)
+    const prompt = await judgeTask($, c)
     const result = await next({ ...e, prompt, background: false })
     if (result.deny !== undefined || result.agentId === undefined) return result
     const agentId = result.agentId
@@ -6141,7 +6060,7 @@ export const register: Register = (on) => {
 
   on("tool.call", async ($, e, next) => {
     const { tool, tool_use_id, consent, agentId, ...input } = e as typeof e & Record<string, unknown>
-    const isOwn = [OPEN_RUN, ADVANCE, STATUS, PARK, RESUME, GOTO, PLAN_REVIEW, COMMENT].includes(tool as string)
+    const isOwn = [OPEN_RUN, ADVANCE, STATUS, PARK, RESUME, GOTO, COMMENT].includes(tool as string)
     // the run's decisions are the main session's to make.
     if (typeof agentId === "string" && [ADVANCE, PARK, RESUME, GOTO].includes(tool as string)) {
       return { deny: `D146: ${tool as string} is called only by the main session, not by a subagent. Report to the main session and stop.` }
@@ -6266,12 +6185,12 @@ export const register: Register = (on) => {
           return { deny }
         }
         // counted before it runs, so a parallel write cannot slip past
-        // dev-items.md. The main session's count only for planned files: the
-        // rest is its environment, which dev does not answer for.
+        // build's pass. The main session's count only for planned files: the
+        // rest is its environment, which build does not answer for.
         const counted = !scope.main || (c.run.planFiles ?? []).some(f => path !== undefined && same(f, path))
-        if (c.run.stage === "dev" && path !== undefined && counted && !under(path, c.dir)) {
+        if (c.run.stage === "build" && path !== undefined && counted && !under(path, c.dir)) {
           recorded = await recordWrite($, c, path)
-          if (recorded === "left") return { deny: "D49: the run left dev while this write was on its way; it is refused." }
+          if (recorded === "left") return { deny: "D49: the run left build while this write was on its way; it is refused." }
         }
       } catch (err) {
         return failClosed($, run, tool, err)
@@ -6300,14 +6219,6 @@ export const register: Register = (on) => {
         // a repository outside the session root runs hardened too.
         const hardened = scope.main ? undefined : (gitRewrite(command, base.root) ?? (run.outside ?? []).map(r => gitRewrite(command, r)).find(h => h !== undefined))
         if (hardened !== undefined) call = { ...e, command: hardened } as typeof e
-        // a removed planned file is a write of the run, counted before it runs.
-        if (base.run.stage === "dev") {
-          const checked = checkChain(command)
-          const removed = "words" in checked ? devCommand(checked.words, base.run, base.root) : []
-          for (const p of Array.isArray(removed) ? removed : []) {
-            if ((await recordWrite($, base, p)) === "left") return { deny: "D49: the run left dev while this command was on its way; it is refused." }
-          }
-        }
         // a runner's aside call for its open check (runnerRow judged its
         // form), one at a time, marked before it starts.
         // a driver's round, judged against the run as it starts; a

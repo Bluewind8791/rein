@@ -32,7 +32,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
 
 ## 1. Stage (a run without worktrees)
 
-For each land repository, see which planned files (the file list of `2-plan.md`) changed: `git -C <repository> status --porcelain`. Stage exactly those, by name: `git -C <repository> add -- <path>...`. No `-A`, no `.`, no `-u`, no globs, no directories, no other files. Unstage a file the user staged before only with their consent.
+For each land repository, see which files of the run (the files `mcp__rein__status` counts under planFiles: the design's and every file written in build) changed: `git -C <repository> status --porcelain`. Stage exactly those, by name: `git -C <repository> add -- <path>...`. No `-A`, no `.`, no `-u`, no globs, no directories, no other files. Unstage a file the user staged before only with their consent.
 
 ## 2. Write 6-land.md
 
@@ -96,7 +96,7 @@ Call `mcp__rein__advance` without `answer`. The hook checks that `6-land.md` exi
 
 ## Moving the run
 
-`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `plan` to revise the design, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it.
+`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it.
 
 ## Stopping the run
 

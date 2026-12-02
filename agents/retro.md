@@ -20,7 +20,7 @@ The project folder is the run folder's grandparent. Its `rules/<domain>/` and `k
 ## What to read
 
 - **The readers' notes**: `agent/retro-read/1.md`, `2.md`, … in the run folder, every one, whole. Readers went through the trace, `agent/e2e.md`, `agent/fails.md` and what the user said in the transcripts (`agent/retro-read/user.md`) to the end, a part each, and wrote down every episode that went other than plainly forward, with its time and `<file>:<line>`. They are your map of the whole run, its first days as much as its last: go through every episode in them. Each either goes into an item or is left out by the rules below.
-- **The run's files**: `1-spec.md`, `5-checklist.md`, `6-land.md`, and the agents' files in its `agent/` (`grade.md`, `dev-items.md`, `deviation.md`, `review.md`, `review-<n>.md`, `qa.md`, `knowledge-drift.md`), whichever exist. `knowledge-drift.md` holds the lines of the domain knowledge that the run's agents found the code says otherwise. `2-plan.md`, `agent/test-plan.md` and `agent/dev-diff.md` can be large: read the part an episode points to.
+- **The run's files**: `1-spec.md`, `5-checklist.md`, `6-land.md`, and the agents' files in its `agent/` (`grade.md`, `plan.md`, `deviations.md`, `review.md`, `review-<n>.md`, `qa.md`, `knowledge-drift.md`), whichever exist. `knowledge-drift.md` holds the lines of the domain knowledge that the run's agents found the code says otherwise. `2-plan.md`, `agent/test-plan.md` and `agent/dev-diff.md` can be large: read the part an episode points to.
 - **The records themselves**, for the detail of an episode a note points to: go to its line, never read them whole. When `agent/retro-read/` holds no notes (the readers could not run), Grep them yourself, every trace file and every transcript, without a `head_limit`:
   - **`agent/trace.jsonl`**, then `agent/trace-2.jsonl`, `agent/trace-3.jsonl`, … when it grew past 3 MiB: the hook's decisions, one JSON object per line. Look at `"decision":"deny"` lines (what the hook refused, and the `rule`), `"ev":"exit"` lines with `"result":"fail"` or `"pass":false`, `"ev":"stage"` lines that go back (`to` an earlier stage) and why, `halt`, `deviation`, `park` and the `answer` and `said` fields (the user's words).
   - **The transcripts**: one JSON object per line, and a line can be very long. Never Read a whole transcript. Use Grep with `-o` and a pattern that stops after a bounded piece:
@@ -78,7 +78,7 @@ Write `<run folder>/7-retro.md` once, whole, with `Write`, in Korean. No front m
 
 종류: 하네스
 상태: 후보
-근거: dev에서 worker의 쓰기가 같은 이유로 세 번 거부됨 (trace 41, 47, 52행). 세 번째에 worker가 dev-items.md를 먼저 쓰고서야 통과함
+근거: build에서 worker의 Bash가 같은 이유로 세 번 거부됨 (trace 41, 47, 52행). 세 번째에 worker가 git checkout 대신 git restore를 쓰고서야 통과함
 문제: 훅이 바라는 순서를 worker가 거부 메시지로 알아냄. 쓰기 세 번과 그 사이 재시도가 헛돎
 
 ## 주문 상세 화면의 메뉴 위치

@@ -1,7 +1,7 @@
 import { describe, expect } from "claude-code/testing"
 import { parseGroups, pendingGroups, planRanges, SPLIT_AT } from "../hooks/stages/review.ts"
 import type { Run } from "../hooks/lib/state.ts"
-import { COVER, DIR, REIN, reviewed, spawned, SPEC_TEXT, store, world, test } from "./world.ts"
+import { built, DIR, PLAN_FILE, REIN, spawned, SPEC_TEXT, store, world, test } from "./world.ts"
 
 // A change of SPLIT_AT or more files is reviewed in groups: a
 // rein:review-splitter writes review-groups.md, one rein:reviewer per group
@@ -30,15 +30,12 @@ const PLAN = [
   "",
   "없음",
   "",
-  "## 변경 전 실패",
-  "",
-  "- src/a.ts — 지금: 0 → 바뀐 뒤: 1",
-  "",
 ].join("\n")
 const RUN = { v: 2, stage: "review", runId: "login-fix", rules: RULES, planFiles: FILES, repos: ["E:/proj"], writes: FILES, retries: 0 }
 const GROUPS = `## 묶음 1: 서버\n\n${SRC.map(f => `- ${f}`).join("\n")}\n\n## 묶음 2: 화면\n\n${WEB.map(f => `- ${f}`).join("\n")}\n`
-const md = (design: string, rules: string[], cause?: string) =>
-  `## 설계 대조\n\n판정: ${design}\n\n## 룰 체크\n\n${rules.map(r => `- \`${r}\` — 판정: 통과`).join("\n")}\n\n## 정확성\n\n판정: 통과\n${cause ? `\n## 실패 원인\n\n원인: ${cause}\n\n이유.\n` : ""}`
+// a group's review file; spec: the verdict of `## spec 대조`, which group 1 has.
+const md = (design: string, rules: string[], spec?: string) =>
+  `## 설계 대조\n\n판정: ${design}\n\n## 룰 체크\n\n${rules.map(r => `- \`${r}\` — 판정: 통과`).join("\n")}\n\n## 정확성\n\n판정: 통과\n${spec ? `\n## spec 대조\n\n판정: ${spec}\n` : ""}`
 const SPLITTER = "agent-rein:review-splitter"
 const R1 = "agent-rein:reviewer"
 const R2 = "agent-rein:reviewer-2"
@@ -50,7 +47,10 @@ const context = (r: unknown) => (r as { context?: string[] }).context?.join("\n"
 const refused = (text: string) => expect.objectContaining({ deny: expect.stringContaining(text) })
 const status = async ($: { tool: { call: (e: never) => Promise<unknown> } }) => ((await $.tool.call(STATUS)) as { result: string }).result
 
-const start = (files: Record<string, string>, run: Record<string, unknown> = RUN) => ({ files: { [`${DIR}/2-plan.md`]: PLAN, ...files } as Record<string, string>, run })
+const start = (files: Record<string, string>, run: Record<string, unknown> = RUN) => ({ files: { [PLAN_FILE]: PLAN, ...files } as Record<string, string>, run })
+// the changed files and a repository build can run in, for a run that comes from build.
+const REPO = { ...Object.fromEntries(FILES.map(f => [f, "x"])), "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"] }), [`${DIR}/1-spec.md`]: SPEC_TEXT }
+const IN_BUILD = { ...RUN, stage: "build" }
 
 describe("split review", () => {
   test(`from ${SPLIT_AT} changed files the splitter comes first; a reviewer before it is refused`, async ($, on) => {
@@ -61,7 +61,7 @@ describe("split review", () => {
     await $.agent.spawn(spawn("rein:review-splitter"))
     const task = spawned.at(-1)!.prompt!
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:review-splitter", background: false }))
-    expect(task).toContain("- E:/proj/src/a.ts (2-plan.md lines 9–13: ### src/a.ts)")
+    expect(task).toContain("- E:/proj/src/a.ts (design lines 9–13: ### src/a.ts)")
     expect(task).toContain(`Write ${DIR}/agent/review-groups.md, whole, once, with Write`)
     expect(await status($)).toContain(`review splitter: ${SPLITTER}`)
   })
@@ -92,7 +92,7 @@ describe("split review", () => {
     expect(s).not.toContain("review splitter:")
   })
 
-  test("each group's reviewer gets its files, their lines in 2-plan.md, its rules and assertions, and writes only its file", async ($, on) => {
+  test("each group's reviewer gets its files, their lines in the design and its rules, group 1 the spec check, and writes only its file", async ($, on) => {
     const { files, run } = start({})
     world(on, files, undefined, run)
     await $.agent.spawn(spawn("rein:review-splitter"))
@@ -105,10 +105,11 @@ describe("split review", () => {
     expect(one).not.toContain("web/a.js")
     expect(one).toContain("- api.md: ")
     expect(one).not.toContain("- web.md: ")
-    expect(one).toContain("- src/a.ts — 지금: 0 → 바뀐 뒤: 1")
+    expect(one).toContain("You are group 1, so you also judge the whole change, every group's files, against the spec, under `## spec 대조`")
+    expect(one).toContain("## spec 대조\n\n판정: 통과")
     expect(one).toContain(`Write ${DIR}/agent/review-1.md, whole, once`)
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    expect(spawned.at(-1)!.prompt).toContain("leave `## 변경 전 실패` out")
+    expect(spawned.at(-1)!.prompt).not.toContain("spec 대조")
     expect(await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R1))).toEqual(refused("only the rein:reviewer spawned for group 2"))
     expect(await status($)).toContain(`review group 2 (화면, 5 files): rein:reviewer ${R2} on it`)
   })
@@ -120,7 +121,7 @@ describe("split review", () => {
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    const first = await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
+    const first = await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"], "통과"), R1))
     expect(context(first)).toContain("Group 1 passed; the run stays in review")
     expect(await status($)).toContain("stage: review")
     const last = await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R2))
@@ -129,19 +130,16 @@ describe("split review", () => {
     expect(files[`${DIR}/agent/review.md`]).toBeUndefined()
   })
 
-  test("a failed group sends the run to dev with a review.md of the failed groups; the retry reviews only it", async ($, on) => {
-    const src = Object.fromEntries(FILES.map(f => [f, "x"]))
-    const { files } = start(src)
-    world(on, files, undefined, { ...RUN, stage: "dev" })
-    const devItems = FILES.map(f => `- [x] ${f.slice("E:/proj/".length)}`).join("\n") + "\n"
-    await $.agent.spawn(spawn("rein:worker"))
-    expect(context(await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker")))).toContain("spawn rein:review-splitter first")
+  test("a failed group sends the run to build with a review.md of the failed groups; the retry reviews only it", async ($, on) => {
+    const { files } = start(REPO)
+    world(on, files, undefined, IN_BUILD)
+    expect(await built($, PLAN)).toContain("spawn rein:review-splitter first")
     await $.agent.spawn(spawn("rein:review-splitter"))
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
-    const failed = md("실패", ["web.md", "all.md"], "구현").replace("판정: 실패\n", "판정: 실패\n\nweb/a.js:3 설계와 다름\n")
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"], "통과"), R1))
+    const failed = md("실패", ["web.md", "all.md"]).replace("판정: 실패\n", "판정: 실패\n\nweb/a.js:3 설계와 다름\n")
     const r = await $.tool.call(write(`${DIR}/agent/review-2.md`, failed, R2))
     expect(context(r)).toContain(`Groups 2 failed; the hook wrote ${DIR}/agent/review.md from them.`)
     expect(await status($)).toContain(`failFile: ${DIR}/agent/review.md`)
@@ -151,9 +149,7 @@ describe("split review", () => {
     expect(joined).toContain("# 묶음 2: 화면\n\n## 설계 대조\n\n판정: 실패\n\nweb/a.js:3 설계와 다름")
 
     // the retry changes a file of group 2 only: group 1 stays passed.
-    await $.agent.spawn(spawn("rein:worker"))
-    await $.tool.call(write(WEB[0]!, "y", "agent-rein:worker-2"))
-    await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker-2"))
+    await built($, PLAN, { writes: { [WEB[0]!]: "y" } })
     const s = await status($)
     expect(s).toContain("stage: review")
     expect(s).toContain("review group 1 (서버, 5 files): 통과")
@@ -162,32 +158,22 @@ describe("split review", () => {
     expect(await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))).toEqual(refused("one of those still to judge"))
   })
 
-  test("after the run went back through plan, review judges again only the groups whose files changed", async ($, on) => {
-    const src = Object.fromEntries(FILES.map(f => [f, "x"]))
-    const plan = `${PLAN}${COVER}`
-    const repo = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"] }), [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    const { files } = start({ ...src, ...repo, [`${DIR}/2-plan.md`]: plan })
-    world(on, files, () => "승인", { ...RUN, stage: "dev", frozen: { spec: SPEC_TEXT, plan } })
-    const devItems = FILES.map(f => `- [x] ${f.slice("E:/proj/".length)}`).join("\n") + "\n"
-    await $.agent.spawn(spawn("rein:worker"))
-    await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker"))
+  test("after the run went back to build with a revised design, review judges again only the groups whose files changed", async ($, on) => {
+    const { files } = start(REPO)
+    world(on, files, undefined, IN_BUILD)
+    await built($, PLAN)
     await $.agent.spawn(spawn("rein:review-splitter"))
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"], "통과"), R1))
     await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R2))
     expect(await status($)).toContain("stage: qa")
 
-    // integration qa sends the run to plan; the revised design passes and dev changes one screen file.
+    // integration qa sends the run to build; the planner revises the design and the worker changes one screen file.
     const key = "runs:proj/login-fix"
-    store.set(key, { ...(store.get(key) as object), stage: "plan", d62: true, failFile: `${DIR}/5-checklist.md` })
-    await $.tool.call(write(`${DIR}/2-plan.md`, plan.replace("나눠서", "나눠서, 여백도")))
-    await reviewed($)
-    expect(context(await $.tool.call({ tool: "mcp__rein__advance", answer: "승인" } as never))).toContain("now in the dev stage")
-    await $.agent.spawn(spawn("rein:worker"))
-    await $.tool.call(write(WEB[0]!, "y", "agent-rein:worker-2"))
-    expect(context(await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker-2")))).toContain("Groups to review: 2.")
+    store.set(key, { ...(store.get(key) as object), stage: "build", failFile: `${DIR}/5-checklist.md` })
+    expect(await built($, PLAN.replace("나눠서", "나눠서, 여백도"), { writes: { [WEB[0]!]: "y" } })).toContain("Groups to review: 2.")
     const s = await status($)
     expect(s).toContain("review group 1 (서버, 5 files): 통과")
     expect(s).toContain("review group 2 (화면, 5 files): 통과")
@@ -195,37 +181,30 @@ describe("split review", () => {
     expect(await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))).toEqual(refused("one of those still to judge"))
   })
 
-  test("a dev pass with no file changed since every group passed has every group reviewed again", async ($, on) => {
-    const src = Object.fromEntries(FILES.map(f => [f, "x"]))
-    const { files } = start(src)
-    world(on, files, undefined, { ...RUN, stage: "dev" })
-    const devItems = FILES.map(f => `- [x] ${f.slice("E:/proj/".length)}`).join("\n") + "\n"
-    await $.agent.spawn(spawn("rein:worker"))
-    await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker"))
+  test("a build pass with no file changed since every group passed has every group reviewed again", async ($, on) => {
+    const { files } = start(REPO)
+    world(on, files, undefined, IN_BUILD)
+    await built($, PLAN)
     await $.agent.spawn(spawn("rein:review-splitter"))
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"], "통과"), R1))
     await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R2))
     const key = "runs:proj/login-fix"
-    store.set(key, { ...(store.get(key) as object), stage: "dev" })
-    await $.agent.spawn(spawn("rein:worker"))
-    expect(context(await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker-2")))).toContain("Groups to review: 1, 2.")
+    store.set(key, { ...(store.get(key) as object), stage: "build" })
+    expect(await built($, PLAN)).toContain("Groups to review: 1, 2.")
   })
 
   test("goto review after a file changed past every pass reviews only the groups holding it", async ($, on) => {
-    const src = Object.fromEntries(FILES.map(f => [f, "x"]))
-    const { files } = start(src)
-    world(on, files, undefined, { ...RUN, stage: "dev" })
-    const devItems = FILES.map(f => `- [x] ${f.slice("E:/proj/".length)}`).join("\n") + "\n"
-    await $.agent.spawn(spawn("rein:worker"))
-    await $.tool.call(write(`${DIR}/agent/dev-items.md`, devItems, "agent-rein:worker"))
+    const { files } = start(REPO)
+    world(on, files, undefined, IN_BUILD)
+    await built($, PLAN)
     await $.agent.spawn(spawn("rein:review-splitter"))
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"]), R1))
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("통과", ["api.md", "all.md"], "통과"), R1))
     await $.tool.call(write(`${DIR}/agent/review-2.md`, md("통과", ["web.md", "all.md"]), R2))
     expect(await status($)).toContain("stage: qa")
 
@@ -245,36 +224,18 @@ describe("split review", () => {
     expect(context(await $.tool.call({ tool: "mcp__rein__goto", stage: "review" } as never))).toContain("Groups to review: 1, 2.")
   })
 
-  test("a failed group without a 원인 line is refused; the groups that failed for 구현 only send the run to dev", async ($, on) => {
+  test("group 1's file alone needs `## spec 대조`; failed groups send the run to build, with no 원인 line", async ($, on) => {
     const { files, run } = start({})
     world(on, files, undefined, run)
     await $.agent.spawn(spawn("rein:review-splitter"))
     await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
     await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    expect(await $.tool.call(write(`${DIR}/agent/review-1.md`, md("실패", ["api.md", "all.md"]), R1))).toEqual(refused("a failure needs a `## 실패 원인` section"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("실패", ["api.md", "all.md"], "구현"), R1))
-    await $.tool.call(write(`${DIR}/agent/review-2.md`, md("실패", ["web.md", "all.md"], "구현"), R2))
+    expect(await $.tool.call(write(`${DIR}/agent/review-1.md`, md("실패", ["api.md", "all.md"]), R1))).toEqual(refused("review.md needs `## spec 대조` too."))
+    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("실패", ["api.md", "all.md"], "통과"), R1))
+    await $.tool.call(write(`${DIR}/agent/review-2.md`, md("실패", ["web.md", "all.md"]), R2))
     const s = await status($)
-    expect(s).toContain("stage: dev")
-    expect(s).toContain(`failFile: ${DIR}/agent/review.md`)
-    expect(s).not.toContain("d62:")
-  })
-
-  test("one failed group judged 설계 sends the run to plan, whatever the others judged", async ($, on) => {
-    const { files, run } = start({})
-    world(on, files, undefined, run)
-    await $.agent.spawn(spawn("rein:review-splitter"))
-    await $.tool.call(write(`${DIR}/agent/review-groups.md`, GROUPS, SPLITTER))
-    await $.agent.spawn(spawn("rein:reviewer", "묶음 1"))
-    await $.agent.spawn(spawn("rein:reviewer", "묶음 2"))
-    await $.tool.call(write(`${DIR}/agent/review-1.md`, md("실패", ["api.md", "all.md"], "구현"), R1))
-    const r = await $.tool.call(write(`${DIR}/agent/review-2.md`, md("실패", ["web.md", "all.md"], "설계"), R2))
-    expect(context(r)).toContain(`Groups 1, 2 failed; the hook wrote ${DIR}/agent/review.md from them.`)
-    expect(context(r)).toContain("D62")
-    const s = await status($)
-    expect(s).toContain("stage: plan")
-    expect(s).toContain("d62: the revised 2-plan.md waits for approval")
+    expect(s).toContain("stage: build")
     expect(s).toContain(`failFile: ${DIR}/agent/review.md`)
   })
 })

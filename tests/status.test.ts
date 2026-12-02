@@ -27,9 +27,9 @@ describe("status", () => {
 
   test("a failure-route stop shows its reason and file", async ($, on) => {
     const file = `${DIR}/agent/review.md`
-    world(on, {}, undefined, { v: 2, stage: "review", runId: "login-fix", rules: [], writes: [], retries: 5, halt: { rule: "failure-route", reason: `implementation failure 5 since the design last passed; the failure is in ${file}`, file } })
+    world(on, {}, undefined, { v: 2, stage: "review", runId: "login-fix", rules: [], writes: [], retries: 5, halt: { rule: "failure-route", reason: `failure 5 since the run entered build; the failure is in ${file}`, file } })
     const shown = ((await $.tool.call(STATUS)) as { result: string }).result
-    expect(shown).toContain(`halt: failure-route: implementation failure 5 since the design last passed; the failure is in ${file}`)
+    expect(shown).toContain(`halt: failure-route: failure 5 since the run entered build; the failure is in ${file}`)
     expect(shown).not.toContain("retries:")
   })
 
@@ -37,7 +37,7 @@ describe("status", () => {
     const files: Record<string, string> = {}
     world(on, files, undefined, {
       v: 2,
-      stage: "dev",
+      stage: "build",
       runId: "login-fix",
       rules: [
         { name: "api", path: RULE, hash: "h", paths: ["src/api/**"] },
@@ -64,9 +64,9 @@ describe("status", () => {
     expect(text).toBe(
       [
         "runId: login-fix",
-        "stage: dev",
+        "stage: build",
         `failFile: ${DIR}/agent/review.md`,
-        "planFiles: 1 file (2-plan.md lists them)",
+        "planFiles: 1 file (agent/plan.md lists them)",
         "repos:",
         "- E:/proj",
         "writes: the same files as planFiles",
@@ -99,7 +99,7 @@ describe("status", () => {
   })
 
   test("writes are shown against planFiles, only where they differ", async ($, on) => {
-    const run = { v: 2, stage: "dev", runId: "login-fix", rules: [], repos: ["E:/proj"], retries: 0 }
+    const run = { v: 2, stage: "build", runId: "login-fix", rules: [], repos: ["E:/proj"], retries: 0 }
     world(on, {}, undefined, run)
     const record = store.get("runs:proj/login-fix") as Record<string, unknown>
     const shown = async (planFiles: string[] | undefined, writes: string[]) => {
@@ -129,9 +129,9 @@ describe("status", () => {
     world(on, files, () => "승인", { stage: "spec", runId: "login-fix" }, { writeFails: p => p.endsWith("/trace.jsonl") })
     await grade($)
     const r = await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     const text = ((await $.tool.call(STATUS)) as { result: string }).result
-    expect(text).toContain("stage: plan")
+    expect(text).toContain("stage: build")
     expect(text).toContain("trace broken (D109): a write to trace.jsonl failed at ")
     expect(text).toContain("); the trace misses lines from then, so it is an incomplete record")
     const at = (store.get("runs:proj/login-fix") as { traceBroken?: { at: string } }).traceBroken?.at

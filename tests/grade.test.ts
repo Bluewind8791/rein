@@ -227,7 +227,7 @@ describe("approval with the grade (D175)", () => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT }, q => (questions.push(q), "승인"))
     await grade($)
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(questions[0]).toContain("모호도 0.1 (기준 0.25 이하).")
   })
 
@@ -240,16 +240,16 @@ describe("approval with the grade (D175)", () => {
     expect(questions[0]).toContain("주의: 모호도 0.38, 기준 0.25 초과. 약한 차원: 경계 조건 0.3, 완료 판정 0.5.")
     // The user says it is enough: approving with the warning moves on.
     answer = "승인"
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
   })
 
-  test("the questions the user left open are listed before approval, with what plan does with them", async ($, on) => {
+  test("the questions the user left open are listed before approval, with what build does with them", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: `${SPEC_TEXT}\n## 미해결 질문\n\n- 관리자도 잠기는가\n` }, q => (questions.push(q), undefined))
     await grade($)
     await relay($, ADVANCE)
     expect(questions[0]).toContain("모호도 0.1 (기준 0.25 이하).")
-    expect(questions[0]).toContain("열어 둔 질문 1개 — 이대로 승인하면 plan이 각각의 가정을 2-plan.md의 결정 사항에 적고 설계합니다:\n```text\n> - 관리자도 잠기는가\n```")
+    expect(questions[0]).toContain("열어 둔 질문 1개 — 이대로 승인하면 build의 planner가 각각의 가정을 설계의 결정 사항에 적고 설계합니다:\n```text\n> - 관리자도 잠기는가\n```")
   })
 
   test("an undecided ## 범위 row fails the grade under the threshold: the summary and the question say so", async ($, on) => {

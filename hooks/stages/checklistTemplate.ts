@@ -1,12 +1,12 @@
 // The form of 5-checklist.md, the integration test the person runs by hand
-// from 2-plan.md's `## e2e 확인` and `## 배치 대조`. Edit the markdown below to
+// from the design's `## e2e 확인` and `## 배치 대조`. Edit the markdown below to
 // change what the file looks like.
 //
 // `{{name}}` is a value the hook fills; a line that is only `{{name}}` goes
 // when its value is empty. `<!-- page -->` … `<!-- /page -->` repeats once
 // per page the checks look at, `<!-- check -->` … `<!-- /check -->` once per
 // check on that page. `<!-- layouts -->` … `<!-- /layouts -->` is there only
-// when 2-plan.md names screens in `## 배치 대조`, `<!-- layout -->` …
+// when the design names screens in `## 배치 대조`, `<!-- layout -->` …
 // `<!-- /layout -->` once per screen. On a page whose checks all log in as
 // one account, the account is the page's `{{pageAccount}}` line; otherwise
 // each check's `{{account}}` line. `{{note}}` is the app's note from config.
@@ -24,7 +24,7 @@ export const CHECKLIST_TEMPLATE = `# 통합 테스트 체크리스트 — {{titl
 
 - 직접 확인했으면: 모든 칸을 체크한 뒤 \`/rein:land\`
 {{e2e}}
-- 문제가 있으면: 메인 세션에 말하세요. dev로 되돌릴 수 있습니다
+- 문제가 있으면: 메인 세션에 말하세요. build로 되돌릴 수 있습니다
 
 <!-- page -->
 ## {{page}}

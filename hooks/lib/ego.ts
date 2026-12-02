@@ -114,7 +114,7 @@ export function resolveProfiles(e2e: E2e, checks: Check[], listed: Profile[]): {
 // a check whose driver is on it: claimed or spawned, not yet done.
 export const driving = (k: CheckRun) => isOpen(k) && k.runner !== undefined && !k.ego?.driven
 
-// the checks a driver may take now, in 2-plan.md's order: the first open
+// the checks a driver may take now, in the design's order: the first open
 // checks with no driver, while they fit beside the checks drivers have, up
 // to AT_ONCE drivers. A check that saves runs alone; checks in one profile
 // run together only as one account; the first that does not fit waits, and
@@ -293,7 +293,7 @@ export function onlyLayoutFailed(k: CheckRun): boolean {
 }
 
 // the task the hook gives the rein:ego-driver it spawns for check k: the
-// check as 2-plan.md gives it, the app's url, login and note, the round form the
+// check as the design gives it, the app's url, login and note, the round form the
 // hook accepts, the harness and what each of its functions records.
 export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, guide: string | undefined, limitMs: number, last?: string): string {
   const app = e2e.apps[check.app]

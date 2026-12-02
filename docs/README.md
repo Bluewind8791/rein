@@ -29,8 +29,7 @@ Claude Code **2.1.287 이상**이 필요합니다.
 
 | 명령 | 언제 | 하는 일 |
 |---|---|---|
-| `/rein:plan [slug]` | spec이 끝났을 때 | `1-spec.md`를 승인하고 plan으로 넘어갑니다. |
-| `/rein:dev [slug]` | plan이 끝났을 때 | `2-plan.md`를 승인하고 dev로 넘어갑니다. |
+| `/rein:build [slug]` | spec이 끝났을 때 | `1-spec.md`를 승인하고 build로 넘어갑니다. 설계와 구현은 승인 없이 이어서 진행합니다. |
 | `/rein:e2e [slug]` | 작업 qa 통과 뒤 통합 qa가 기다릴 때 | 통합 테스트를 aside나 ego 브라우저에 맡깁니다. |
 | `/rein:land [slug]` | 체크리스트를 직접 테스트했을 때 | 모든 칸이 체크됐는지 확인하고 land로 넘어갑니다. |
 
@@ -59,8 +58,7 @@ review, qa, retro 단계는 훅이 알아서 진행하므로 입력할 명령이
 | 단계 | 문서 | 에이전트 지시 |
 |---|---|---|
 | 1 기획 (`spec`) | [1-spec.md](./stages/1-spec.md) | [skills/spec](../skills/spec/SKILL.md) |
-| 2 설계 (`plan`) | [2-plan.md](./stages/2-plan.md) | [skills/plan](../skills/plan/SKILL.md) |
-| 3 개발 (`dev`) | [3-dev.md](./stages/3-dev.md) | [skills/dev](../skills/dev/SKILL.md) |
+| 2 설계와 구현 (`build`) | [2-build.md](./stages/2-build.md) | [skills/build](../skills/build/SKILL.md) |
 | 4 리뷰 (`review`) | [4-review.md](./stages/4-review.md) | [skills/review](../skills/review/SKILL.md) |
 | 5 QA (`qa`, `qa-integration`) | [5-qa.md](./stages/5-qa.md) | [skills/qa](../skills/qa/SKILL.md), [skills/e2e](../skills/e2e/SKILL.md) |
 | 6 후처리 (`land`) | [6-land.md](./stages/6-land.md) | [skills/land](../skills/land/SKILL.md), [skills/retro](../skills/retro/SKILL.md) |

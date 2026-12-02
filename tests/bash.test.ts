@@ -1,7 +1,6 @@
 import { describe, expect } from "claude-code/testing"
 import { checkChain, commitMessage, gitCommits, gitRewrite } from "../hooks/lib/bash.ts"
-import { dev } from "../hooks/stages/dev.ts"
-import { planReviewer } from "../hooks/stages/plan.ts"
+import { build } from "../hooks/stages/build.ts"
 import { qaIntegration } from "../hooks/stages/qaIntegration.ts"
 import { review } from "../hooks/stages/review.ts"
 import { store, world, test } from "./world.ts"
@@ -133,17 +132,15 @@ describe("bash policy", () => {
     for (const cmd of ["cat x | grep y > z", "| head", "cat x |", "cat x |& head"]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
   })
 
-  test("the plan reviewer, dev and an agent whose part is over read the same way (D117, D161)", () => {
-    const reviewer = (cmd: string) => planReviewer.bash!(cmd, c, {})
-    expect(reviewer("grep -rn foo E:/proj/src | head")).toBeUndefined()
-    expect(reviewer("rm E:/proj/a.ts")).toContain("D117")
-    const dc = { run: { v: 2, stage: "dev", runId: "r", rules: [], writes: [], retries: 0, repos: ["E:/proj"], planFiles: ["E:/proj/a.ts"] }, root: "E:/proj", dir: "C:/u/.rein/proj/r" } as never
-    const inDev = (cmd: string) => dev.bash!(cmd, dc, {})
-    expect(inDev("ls E:/proj/src")).toBeUndefined()
-    expect(inDev("rm E:/proj/a.ts")).toBeUndefined()
-    expect(inDev("git -C E:/proj diff")).toBeUndefined()
-    expect(inDev("rm E:/proj/b.ts")).toContain("D161")
-    expect(inDev("npm test")).toContain("D161")
+  test("build runs anything but a git that writes history or branches (D161)", () => {
+    const bc = { run: { v: 2, stage: "build", runId: "r", rules: [], writes: [], retries: 0, repos: ["E:/proj"], planFiles: ["E:/proj/a.ts"] }, root: "E:/proj", dir: "C:/u/.rein/proj/r" } as never
+    const inBuild = (cmd: string) => build.bash!(cmd, bc, {})
+    expect(inBuild("ls E:/proj/src")).toBeUndefined()
+    expect(inBuild("rm E:/proj/a.ts")).toBeUndefined()
+    expect(inBuild("rm E:/proj/b.ts")).toBeUndefined()
+    expect(inBuild("git -C E:/proj diff")).toBeUndefined()
+    expect(inBuild("npm test")).toBeUndefined()
+    expect(inBuild("git -C E:/proj commit -m x")).toContain("D161: git commit is refused in build")
   })
 
   test("braces, globs and tilde expand into unchecked words, so they are refused (D94)", () => {
@@ -229,7 +226,7 @@ describe("tools beside Bash", () => {
   }
 
   // the main session runs what it likes, as written, in every stage.
-  for (const stage of ["spec", "plan", "dev", "review", "qa", "qa-integration", "land"]) {
+  for (const stage of ["spec", "build", "review", "qa", "qa-integration", "land"]) {
     test(`the main session's tools and commands are not limited in ${stage}`, async ($, on) => {
       const seen: string[] = []
       world(on, {}, undefined, { ...RUN, stage }, { bash: c => (seen.push(c), undefined) })
@@ -254,50 +251,48 @@ describe("tools beside Bash", () => {
   })
 })
 
-// the worker runs nothing, so its Bash is read-only git or rm of
-// planned files, spelled absolute; a removed file counts as a write.
-// Nothing inside .git may be written.
-describe("dev Bash", () => {
-  const DEV_RUN = {
-    v: 2, stage: "dev", runId: "login-fix", rules: [], retries: 0, repos: ["E:/proj"],
+// the worker runs tests, compiles and any other command, but no git that
+// writes history or branches: land commits. Nothing inside .git may be written.
+describe("build Bash", () => {
+  const BUILD_RUN = {
+    v: 2, stage: "build", runId: "login-fix", rules: [], retries: 0, repos: ["E:/proj"],
     planFiles: ["E:/proj/src/old.ts", "E:/proj/src/a.ts"], writes: ["E:/proj/src/a.ts"], worker: "w",
   }
   const writes = () => (store.get("runs:proj/login-fix") as { writes: string[] }).writes
 
-  test("read-only git and rm of planned files run; a removed file is a write", async ($, on) => {
-    world(on, {}, undefined, DEV_RUN)
-    for (const cmd of ["git -C E:/proj diff", "git status", "rm E:/proj/src/old.ts", "rm -f -- /e/proj/src/a.ts"]) {
+  test("tests, compiles, read-only git and file commands run", async ($, on) => {
+    world(on, {}, undefined, BUILD_RUN)
+    for (const cmd of ["git -C E:/proj diff", "git status", "git -C E:/other log", "npm test", "rm E:/proj/src/old.ts", "echo hi > E:/proj/src/a.ts"]) {
       expect([cmd, await $.tool.call({ tool: "Bash", command: cmd, agentId: "w" } as never)]).toEqual([cmd, expect.objectContaining({ result: "ok" })])
     }
-    expect(writes()).toEqual(["E:/proj/src/a.ts", "E:/proj/src/old.ts"])
   })
 
-  test("anything else is refused", async ($, on) => {
-    world(on, {}, undefined, DEV_RUN)
-    for (const [cmd, rule] of [
-      ["npm test", "D161"],
-      ["echo hi > E:/proj/src/a.ts", "D94"],
-      ["rm src/old.ts", "D161"],
-      ["rm -r E:/proj/src", "D161"],
-      ["rm E:/proj/src/b.ts", "D161"],
-      ["rm E:/proj/src/../src/old.ts", "D161"],
-      ["rm", "D161"],
-      ["git -C E:/other log", "D117"],
-      ["git config filter.x.clean evil", "D117"],
+  test("a git that writes history or branches is refused, wherever it stands in the command", async ($, on) => {
+    world(on, {}, undefined, BUILD_RUN)
+    for (const [cmd, sub] of [
+      ["git commit -m x", "commit"],
+      ["cd E:/proj && git commit -m x", "commit"],
+      ["git -C E:/proj -c a=b commit -F m.md", "commit"],
+      ["npm test\ngit push", "push"],
+      ["git switch main", "switch"],
+      ["git worktree add ../x", "worktree"],
+      ["git cherry-pick abc", "cherry-pick"],
+      ["git update-ref refs/heads/main abc", "update-ref"],
     ]) {
-      expect([cmd, await $.tool.call({ tool: "Bash", command: cmd, agentId: "w" } as never)]).toEqual([cmd, expect.objectContaining({ deny: expect.stringContaining(`${rule}:`) })])
+      expect([cmd, await $.tool.call({ tool: "Bash", command: cmd, agentId: "w" } as never)]).toEqual([cmd, expect.objectContaining({ deny: expect.stringContaining(`D161: git ${sub} is refused in build`) })])
     }
     expect(writes()).toEqual(["E:/proj/src/a.ts"])
   })
 
   test("the built-in runners are refused; other MCP tools are not", async ($, on) => {
-    world(on, {}, undefined, DEV_RUN)
-    expect(await $.tool.call({ tool: "PowerShell", command: "Get-ChildItem", agentId: "w" } as never)).toEqual(expect.objectContaining({ deny: expect.stringContaining("D161: in the dev stage PowerShell is refused") }))
+    world(on, {}, undefined, BUILD_RUN)
+    expect(await $.tool.call({ tool: "PowerShell", command: "Get-ChildItem", agentId: "w" } as never)).toEqual(expect.objectContaining({ deny: expect.stringContaining("D161: in the build stage PowerShell is refused") }))
     expect(await $.tool.call({ tool: "mcp__atlassian__getJiraIssue", agentId: "w" } as never)).toEqual(expect.objectContaining({ result: "ok" }))
   })
 
   test("nothing inside .git may be written", async ($, on) => {
-    world(on, {}, undefined, DEV_RUN)
+    world(on, {}, undefined, BUILD_RUN)
+
     for (const path of ["E:/proj/.git/config", "E:/proj/.GIT/hooks/pre-commit", "E:/proj/sub/.git"]) {
       expect([path, await $.tool.call({ tool: "Write", file_path: path, content: "x", agentId: "w" } as never)]).toEqual([path, expect.objectContaining({ deny: expect.stringContaining("D161: nothing inside .git") })])
     }

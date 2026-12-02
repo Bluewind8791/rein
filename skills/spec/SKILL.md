@@ -25,7 +25,7 @@ If `mcp__rein__status` is not available, not even as a deferred tool, the hook m
    - If it refuses because the session root's repository has not been set up for Rein, invoke the `rein:setup` skill for the repository it names, then call `open_run` again with the same runId.
    - If it refuses because the run's git worktree could not be made, no run was opened. Tell the user what git said (a branch `rein/<slug>` or a folder left from before is theirs to remove), and stop.
    - If the result lists deferred runs and the request continues one of them, ask the user. To resume it, call `mcp__rein__park` for the new run with their `폐기`, then `mcp__rein__resume` with their `이어서 진행`.
-4. When plan passes, the run gets its own git worktree of each repository 2-plan.md names, the session root's too: `<repository>/.claude/worktrees/<slug>`, made from HEAD on branch `rein/<slug>`. Changes in the main working tree that are not committed will not be in it; when the request is about them, tell the user. The session stays in the main working tree: never call `EnterWorktree` for a run, since Claude Code then refuses writes to the run's other worktrees.
+4. When the user approves the spec, the run gets its own git worktree of the session root's repository and of each repository a path of `## 영향 범위` lies in, and later of each one the design names: `<repository>/.claude/worktrees/<slug>`, made from HEAD on branch `rein/<slug>`. Changes in the main working tree that are not committed will not be in it; when the request is about them, tell the user. The session stays in the main working tree: never call `EnterWorktree` for a run, since Claude Code then refuses writes to the run's other worktrees.
 5. The result gives the absolute path of `1-spec.md`. In this stage write only that file; `rein:as-is` and `rein:sketcher` draw `1-mockup.html` beside it (see Visuals). The hook does not refuse other writes or commands, but the stage's work is the spec; the code comes in dev. Investigate with `Read`, `Grep`, `Glob`, read-only git and other tools (an issue tracker, for one). If `mcp__rein__status` names a domain knowledge list, read it and look there first for the files of a screen or a feature, before you search the code. Every question to the user in this stage, from the first premise question on, goes through `AskUserQuestion` with one question per call; the hook refuses a call with more. When you have several, ask the one the others depend on first.
 
 ## Output
@@ -50,7 +50,7 @@ It opens with a front matter block, before the title:
 7. **Scope** (`## 범위`): which parts of the system the work reaches, beyond the code it touches. A request that names one screen in detail easily hides the API, the batch job or the permission setting it also needs. The table has one row per part, the rows of `template.md` always, and the rows a domain's knowledge adds (see below). Each row's 상태 is `대상` or `제외 (<why>)`, with its ground in `근거`: a `path:line`, or what you searched. Settle a row from the code where the work plainly does not reach that part; where the request leaves it open, mark it `[?]` and ask the user. A row not yet `대상` or `제외` fails the grade.
    - When the domain knowledge list `mcp__rein__status` names has a scope catalog for `## 범위`, read it and add its rows below the template's.
 
-A file the user applies by hand outside the repositories (a DB script, a manual setting) is not a repository file: `plan` names it under `## 넘길 것` and `dev` writes it in the run folder's `handoff/`. When the completion check or the impact names such a file, say it lives in the run's `handoff/`; never give it a repository path such as `sql/`.
+A file the user applies by hand outside the repositories (a DB script, a manual setting) is not a repository file: the build stage's design names it under `## 넘길 것` and its worker writes it in the run folder's `handoff/`. When the completion check or the impact names such a file, say it lives in the run's `handoff/`; never give it a repository path such as `sql/`.
 
 And the **reference**: the external issue or ticket number, which goes into the commit message in `land`. It goes in `참조:` of the front matter, in double quotes (`#42` unquoted is a YAML comment).
 
@@ -151,7 +151,7 @@ How to work with them:
 - The sketcher's answer lists the anchors, `#<id>` per screen. When a question is about a region of a screen, cite its anchor, for example `1-mockup.html#order0101`, and point at what is there instead of describing it in code terms. Without a picture, name the screen, the region and the label in words.
 - The picture never blocks the spec. If an agent fails or answers `not drawn`, go on, and tell the user what is missing.
 - Do not write `1-mockup.html`, `agent/asis.html` or `agent/tobe.html` yourself. The hook does not refuse it, but advance then tells the user the picture is older than `1-spec.md`.
-- `1-spec.md` stays the spec. The hook checks only `1-spec.md`, `plan` works from it, and `qa` checks only the completion line. A picture adds no requirement: if the target shows something that must hold when the work is done, say it in the completion line.
+- `1-spec.md` stays the spec. The hook checks only `1-spec.md`, build designs from it, and `qa` checks only the completion line. A picture adds no requirement: if the target shows something that must hold when the work is done, say it in the completion line.
 
 ### The user's comments
 
@@ -176,7 +176,7 @@ The user's decisions often rest on one another: whether a limit on rows matters 
   - `정리됨: <why>`: an answer made it unneeded.
   - `미룸 (사용자, YYYY-MM-DD)`: the user left it open.
 - Keep a closed line: change its status, never delete it.
-- The tree only records. Write each answer into the section `위치:` names, as before (the `[?]` there settled). The grader does not score the tree, and `plan` designs from the other sections.
+- The tree only records. Write each answer into the section `위치:` names, as before (the `[?]` there settled). The grader does not score the tree, and build designs from the other sections.
 - **The frontier** is the set of `열림` lines whose every `선행` line is `결정`. Ask only from it, the line on the weakest dimension of the last grade first.
 - After each answer, update the tree before the next question: mark the line answered, mark `정리됨` each line the answer made unneeded, add each decision the answer opened with its `선행`, then take the frontier again.
 - When a line becomes `정리됨`, look at each line that rests on it: mark it `정리됨` too, or, when it still needs an answer, take the number out of its `선행` (`없음` when none is left). Otherwise it never reaches the frontier.
@@ -211,7 +211,7 @@ A grader that sees only `1-spec.md` scores it, and you close its gaps one questi
 
 ## Moving the run
 
-`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `plan` to revise the design, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it. The commit in land still needs the user's approval.
+`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it. The commit in land still needs the user's approval.
 
 ## Stopping the run
 
@@ -219,19 +219,19 @@ If the user wants to stop, put aside or abandon the run, at any point, call `mcp
 
 ## Do not
 
-- Propose or design a solution unless the user asks you to. That is `plan`'s job.
+- Propose or design a solution unless the user asks you to. That is build's job.
 - Split scope into "in / out" lists. Three exceptions: the rows of `## 범위`, one per part of the system, the `보류` and `제외` lines of `## 요구사항`, the user's own decisions about a requirement, and the `제외` lines of the results in `## 문제`, the user's own decisions about the request.
 - Turn the completion check into a list of acceptance criteria. It is one line, even when it names edge cases.
-- Edit source code unless the user asks you to. The worker writes it in dev.
+- Edit source code unless the user asks you to. The worker writes it in build.
 
 Keep this stage light. Investigate first, then write the problem and the completion check on top of what you found.
 
 ## End
 
-**Human approval is required**. The run stops once `1-spec.md` is ready, and the user approves it by typing `/rein:plan`: the `rein:plan` skill passes their answer to `mcp__rein__advance`. You do not ask for the approval, and you never pass `승인` yourself; the hook cannot tell. (`mcp__rein__goto` can move the run past spec without it; use it only when the user asks for that.) The one exception is an autopilot run (`/rein:autopilot`, status shows `autopilot: on`): when advance's result in step 3 says `autopilot run`, pass `승인` with `said` set to `autopilot` as it says, tell the user in one line, and go on with the skill the result names instead of steps 4 and 5.
+**Human approval is required**. The run stops once `1-spec.md` is ready, and the user approves it by typing `/rein:build`: the `rein:build` skill passes their answer to `mcp__rein__advance`. It is the only approval before the code is written: build designs and writes the change with no one asked, and the reviewer holds it to this spec. You do not ask for the approval, and you never pass `승인` yourself; the hook cannot tell. (`mcp__rein__goto` can move the run past spec without it; use it only when the user asks for that.) The one exception is an autopilot run (`/rein:autopilot`, status shows `autopilot: on`): when advance's result in step 3 says `autopilot run`, pass `승인` with `said` set to `autopilot` as it says, tell the user in one line, and go on with the skill the result names instead of steps 4 and 5.
 
 1. Make sure the reference is filled in (see above). With a planning document, spawn `rein:collator` again if `1-spec.md` changed since it last ran (see Planning document).
 2. Make sure the last grade is of `1-spec.md` as it is now. If you changed it after the grade, spawn `rein:grader` again; advance refuses otherwise. If the change gets a picture and `1-spec.md` changed since the last drawing, draw it again now, in the foreground (see Visuals).
 3. Call `mcp__rein__advance` without `answer`. The hook first checks that `1-spec.md` has a line under `## 완료 판정`, a filled `참조:` in the front matter and a `## 영향 범위` section with at least one `- <path> — ...` line or `없음`; if one is missing it refuses, so add it and call again. While a comment of the user on `1-mockup.html` is not marked, it refuses too, handing over the ones they saved since their last message: handle them (see The user's comments), grade again and call again. When the drawing was not compared with its planning-document picture yet, it refuses too and says what to spawn: do it, then call again (see Visuals). Then it answers that the run waits for the user, with what it knows: the ambiguity, `1-mockup.html` if there is one, with a warning when it is older than `1-spec.md`, the lines of `## 미해결 질문` if any, and, when the run came back to spec, what changed since the user approved it. If `1-mockup.html` is older, spawn `rein:sketcher` in the foreground and call advance again; if that fails, keep the warning for the user.
-4. Tell the user in a few lines what the spec says, with the absolute path of `1-spec.md`, and of `1-mockup.html` if there is one, and everything step 3 gave. List apart, under `문서와 다르게 정한 것`, each `변경` line of `## 요구사항`: the document's own words beside what the user chose, and say that approving takes these too. Tell them how to go on: they type `/rein:plan` to approve it, here or in a new session (`/rein:plan <slug>` there, the slug being this run's runId); or they tell you what to change; when the grade does not pass, they may also want more questions. Then stop.
+4. Tell the user in a few lines what the spec says, with the absolute path of `1-spec.md`, and of `1-mockup.html` if there is one, and everything step 3 gave. List apart, under `문서와 다르게 정한 것`, each `변경` line of `## 요구사항`: the document's own words beside what the user chose, and say that approving takes these too. Tell them how to go on: they type `/rein:build` to approve it, here or in a new session (`/rein:build <slug>` there, the slug being this run's runId); or they tell you what to change; when the grade does not pass, they may also want more questions. Then stop.
 5. When the user tells you what to change, revise `1-spec.md` as they said, grade it again and come back to step 3. When they want more questions, go back to Grading and questions.

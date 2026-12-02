@@ -15,8 +15,8 @@ export type End = "ok" | "error" | "deny"
 export type Activity = { tool: string; count: number; running: boolean; end: End; rule?: string; since: number; until?: number }
 export type Acts = ReadonlyMap<string, Activity>
 
-// The main session's key in Acts. It has no agent card of its own: in spec,
-// plan and qa it is the only thing working, so its chip rides beside the run's
+// The main session's key in Acts. It has no agent card of its own: in spec
+// and qa it is the only thing working, so its chip rides beside the run's
 // name, where the stages stay the run's own state.
 export const MAIN = "main"
 
@@ -47,11 +47,11 @@ export const chip = (a: Activity): string => {
   return `⚒ ${a.tool}${count}${took}${mark}`
 }
 
-const CHAIN: Stage[] = ["spec", "plan", "dev", "review", "qa", "qa-integration", "land"]
+const CHAIN: Stage[] = ["spec", "build", "review", "qa", "qa-integration", "land"]
 const SHORT: Partial<Record<Stage, string>> = { "qa-integration": "e2e" }
 
 // a stage as the chain shows it: passed, the one the run is in, the one it is
-// in while halted or with a design problem, or still to come.
+// in while halted, or still to come.
 export type Tone = "done" | "now" | "bad" | "wait"
 
 // one agent's pill: the role, whether its glyph breathes (an agent is alive,
@@ -61,8 +61,8 @@ export type Pill = { id: string; name: string; pulse: boolean; chip?: string; en
 
 export type ProgressView = { runId: string; stages: { name: string; tone: Tone }[]; pills: Pill[]; marks: string[] }
 
-// the run's state as the frame's dot and icon show it: halted (or a design
-// problem), waiting for the person, or going on.
+// the run's state as the frame's dot and icon show it: halted, waiting for
+// the person, or going on.
 export type FrameState = "run" | "ask" | "halt"
 
 // where the run works: each worktree's repository (its main working tree),
@@ -94,7 +94,6 @@ function agentsOf(run: Run): { role: string; id: string }[] {
   const rows: [string, string | undefined][] = [
     ["rein:grader", run.grader],
     ["rein:worker", run.worker],
-    ["rein:arbiter", run.arbiter],
     ["rein:reviewer", run.reviewer ?? run.verifier],
   ]
   return rows.flatMap(([role, id]) => (id === undefined ? [] : [{ role, id }]))
@@ -103,11 +102,9 @@ function agentsOf(run: Run): { role: string; id: string }[] {
 // what the run already knows, in its own words.
 function marksOf(run: Run): string[] {
   const out: string[] = []
-  if (run.deviation) out.push(`이탈 ${run.deviation.verdict}`)
   if (run.failFile) out.push(`실패 기록 ${run.failFile}`)
   if (run.qaVisit?.failed) out.push("qa 실패")
   if (run.halt) out.push(`멈춤 ${run.halt.rule}`)
-  if (run.d62) out.push("설계 문제")
   return out
 }
 
@@ -120,7 +117,7 @@ function pillOf(id: string, name: string, pulse: boolean, act: Activity | undefi
 // first), and what the run already knows.
 export function progressView(run: Run, acts: Acts): ProgressView {
   const now = CHAIN.indexOf(run.stage as Stage)
-  const trouble = run.halt !== undefined || run.d62 === true
+  const trouble = run.halt !== undefined
   const tone = (i: number): Tone => (now < 0 || i > now ? "wait" : i < now ? "done" : trouble ? "bad" : "now")
   const main = acts.get(MAIN)
   return {
@@ -134,12 +131,12 @@ export function progressView(run: Run, acts: Acts): ProgressView {
   }
 }
 
-// halted while the run says so; waiting for the person while spec or plan
+// halted while the run says so; waiting for the person while spec
 // stopped for their approval (the file's hash is the hook's to check),
 // integration qa waits for their hand test or /rein:e2e, an ego check is in
 // their hands, or the main session's question to them is open; else going on.
 export function frameState(run: Run, acts: Acts): FrameState {
-  if (run.halt !== undefined || run.d62 === true) return "halt"
+  if (run.halt !== undefined) return "halt"
   if (run.waits !== undefined && run.waits.stage === run.stage) return "ask"
   if (run.stage === "qa-integration" && run.e2e?.path === "wait") return "ask"
   if (run.stage === "qa-integration" && run.e2e?.checks?.some(k => isOpen(k) && k.ego?.handoff !== undefined && !k.ego.resumed)) return "ask"

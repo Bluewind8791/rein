@@ -48,29 +48,29 @@ sequenceDiagram
 |---|---|---|
 | `load` | run 시작 | 훅 버전, 세션 ID, `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` 값, Claude Code 버전 |
 | `tool` | `tool.call`마다 | 단계, 도구, 경로 또는 명령, `allow`·`deny`, 근거 규칙(`D46`·`D64`·`D94`·`D99` 등). `Write`·`Edit`·`NotebookEdit`의 파일 내용은 `{length, sha256}`만 |
-| `exit` | 종료 판정마다 | 단계, 규칙(`D39`·`D49`·`D56`·`D79`·`D95` 등), **조건별 참·거짓**, 결과(`pass`·`stay`·`fail`). `fail`은 `review`·`qa`·`qa-integration` 실패로 `stage`를 되돌림 — 판정(`## 실패 원인`)이나 결정대로 `dev` 또는 `plan`으로 (`D116`, `D62`), 판정자가 없거나 구현 실패가 반복되면 멈춤(`failure-route`) |
+| `exit` | 종료 판정마다 | 단계, 규칙(`D39`·`D49`·`D56`·`D79`·`D95` 등), **조건별 참·거짓**, 결과(`pass`·`stay`·`fail`). `fail`은 `review`·`qa`·`qa-integration` 실패로 `stage`를 되돌림 — 언제나 `build`로 (`D116`), 숨은 상한에 닿으면 멈춤(`failure-route`). `build`의 `pass`에는 `files`·`repos`·`writes`, 워크트리를 새로 만들었으면 `worktrees`. build 이전 run의 trace에는 `plan`·`dev`의 `exit`과 `plan→dev` 전이가 남아 있음 |
 | `stage` | 전이 | `from`, `to`. 되돌림(`D55`·`D116`)이면 사유 |
 | `request` | 프레임에서 쓴 요청으로 run을 열 때 | 요청 번호(`id`). 요청을 run 폴더로 옮기지 못했으면 `error` |
 | `capture` | 훅이 값을 붙잡을 때 | 러너의 aside 호출에서 세션 ID와 `판정:` 줄, 쓴 시간, 상한을 넘겨 멈춘 세션, `D95`의 `HEAD`와 `land` 저장소 집합(`D129`) |
 | `result` | 러너의 결과 파일이나 ego judge의 `judge.md`를 받을 때 | 항목, 판정, 항목 폴더의 스크린샷(`shots`, `D177`). ego judge가 `데이터 없음`으로 판정했으면 `noData: true` |
 | `error` | 훅 자체의 예외 | 어느 훅, 메시지 |
-| `write` | `dev` 중 소스 쓰기를 기록할 때 | 경로. 쓰기가 안 들어가 기록을 되돌리면 `dropped` (`D49` ③) |
+| `write` | `build` 중 소스 쓰기를 기록할 때 | 경로. 쓰기가 안 들어가 기록을 되돌리면 `dropped` (`D49` ③) |
 | `spawn` | 판정 에이전트를 띄울 때 | 단계, 에이전트 종류, 기록한 `agentId` (`D116`, `D123`, `D130`, `D175`). 나눈 review의 reviewer는 `group` |
 | `groups` | splitter의 `review-groups.md`가 들어올 때 | 묶음마다 제목과 파일 수 |
-| `deviation` | 중재 판정이 들어올 때 | `합당`·`부당`, `agentId` (`D123`) |
+| `deviations` | build에서 `agent/deviations.md`가 형식대로 들어올 때 | 단계, worker가 썼으면 `agentId`. 이 줄 뒤에야 `advance`가 build를 review로 옮김. build 이전 run의 trace에는 중재 판정 `deviation` 줄이 남아 있음 |
 | `grade` | 채점이 들어올 때 | 훅이 낸 모호도, 그때까지의 질문 수, 차원마다 점수·깎임·빈칸, `agentId` (`D175`) |
 | `as-is` | `rein:as-is`의 `agent/asis.html`이 들어올 때 | `agentId`, 그 파일이 그린 화면 `id` 목록. 띄울 때의 `spawn` 줄에는 이번에 그릴 화면(`screens`) |
 | `sketch` | sketcher의 `agent/tobe.html`을 as-is와 합쳐 `1-mockup.html`을 쓸 때 | `agentId`. 합치지 못하면 대신 `sketch-join`과 이유(`problem`: 표식 없는 `.compare`, as-is에 없는 `id`) |
 | `ask` | `spec`에서 메인 세션의 질문이 답을 받을 때 | 지금까지의 질문 수 (`D175`). 거부된 질문은 `tool` `deny` 줄에 `rule: D175` |
 | `rerun` | 훅이 `advance`에서 `qa` 명령을 돌린 뒤 — 첫 실행 포함 | 저장소·명령·exit code (`D56`, `D153`). 묻지 않고 돌렸으면 `rule: D153`, 실패 뒤 사람에게 물어 돌렸으면 `rule: D143`과 답. 명령이 config를 고쳤으면 `configRewritten` (`D120`) |
-| `precheck` | 훅이 review의 `advance`에서 config의 `precheck` 명령을 돌린 뒤 | 저장소·명령·exit code. 실패면 뒤따르는 `stage` 줄(`to: dev`, `cause: 구현`)이나 상한에 닿은 `halt` 줄 |
+| `precheck` | 훅이 review의 `advance`에서 config의 `precheck` 명령을 돌린 뒤 | 저장소·명령·exit code. 실패면 뒤따르는 `stage` 줄(`to: build`)이나 상한에 닿은 `halt` 줄 |
 | `release` | 멈춘 run을 사람이 풀 때 | 단계, 멈춘 이유, 답 (`D132`, `D141`) |
 | `halt` | e2e가 설정됐는데 aside를 못 써 멈출 때 | 단계(`qa` 또는 `qa-integration`), 멈춘 이유 (`D141`) |
 | `park` | 사람이 `park` 질문에 `보류`·`폐기`로 답할 때 | 단계, 답, 에이전트가 전한 이유, 옮겨 간 `state`. `defer/`·`drop/`의 새 위치에 씀 (`D146`) |
-| `resume` | 사람이 이어받기를 확인할 때 | 단계, 이전 상태(`defer`·`active`), 새 세션 ID, 훅 버전, 답 (`D147`). 보류된 동안 저장소가 바뀌었으면 뒤따르는 줄에 `rule: D150`, `added`(쓰기 기록에 더한 경로), `changed` — `review` 이후면 `stage`(`to: dev` 또는 `to: review`), `plan`·`dev`면 `write`. 폴더 없이 이어받았으면 `folder: missing` |
+| `resume` | 사람이 이어받기를 확인할 때 | 단계, 이전 상태(`defer`·`active`), 새 세션 ID, 훅 버전, 답 (`D147`). 보류된 동안 저장소가 바뀌었으면 뒤따르는 줄에 `rule: D150`, `added`(쓰기 기록에 더한 경로), `changed` — `review` 이후면 `stage`(`to: build` 또는 `to: review`), `build`면 `write`. 폴더 없이 이어받았으면 `folder: missing` |
 | `migrate` | 이전 배치의 run을 옮길 때 | 옛 키, 옮겨 간 `state`, 세션 ID (`D149`) |
 
-`D120`의 추가 줄 — `plan`이 커밋본과 다른 config로 멈추면 `exit`에 `held: D120`. 통합 `qa`가 `land` 직전에 config 변경을 찾으면 `exit`에 `rule: D120`과 `configRewritten`. aside 결과를 붙잡을 때 찾으면 `capture` 줄의 `halt`가 `D120`.
+`D120`의 추가 줄 — spec 승인 질문이 커밋본과 다른 config를 보이면 그 `tool` 줄의 `rule`이 `D120`. 통합 `qa`가 `land` 직전에 config 변경을 찾으면 `exit`에 `rule: D120`과 `configRewritten`. aside 결과를 붙잡을 때 찾으면 `capture` 줄의 `halt`가 `D120`.
 | `freeze` | 사람의 답으로 config 해시를 새로 박을 때 | 단계, 저장소마다 해시 (`D120`, `D132`) |
 
 착수 5번 구현의 `exit` 줄은 조건별 배열(`cond`) 대신 `pass`(참·거짓)와 `rule`·`reason`을
@@ -80,8 +80,8 @@ sequenceDiagram
 ```
 {"t":"..","ev":"load","ver":"0.1.0","session":"abc","hooksEnv":"1","cc":"2.x"}
 {"t":"..","ev":"tool","stage":"spec","tool":"Write","path":"src/a.ts","decision":"deny","rule":"D46"}
-{"t":"..","ev":"exit","stage":"dev","rule":"D49","cond":[true,true,false],"result":"stay"}
-{"t":"..","ev":"stage","from":"dev","to":"review"}
+{"t":"..","ev":"exit","stage":"build","pass":true,"files":["E:/proj/src/a.ts"],"repos":["E:/proj"],"writes":["E:/proj/src/a.ts"]}
+{"t":"..","ev":"stage","from":"build","to":"review"}
 ```
 
 `allow`도 적습니다. "막았어야 하는데 통과시킨" 고장은 `allow` 줄이 있어야 보입니다.
@@ -173,12 +173,12 @@ worktree 세션의 `<project>`는 원래 저장소의 폴더명입니다(`D162`)
 | `qa` 중 config의 `qa` 명령(`npm test`) | `tool` `deny` `D117` (`D153`) |
 | `qa` 중 `npm test && rm x` | `tool` `deny` `D94` |
 | `qa` 중 훅의 실행이 실패하기 전에 `qa.md`를 씀 | `tool` `deny` `D153` |
-| `dev`가 설계 목록 밖 파일을 씀 | `exit` `D49` ③ 거짓, `stay` |
+| worker가 설계 목록 밖 파일을 씀 | 막지 않음. `write` 줄로 기록되고 build 통과 때 run의 파일에 들어감 |
 | `review` 중 메인 세션이 `review.md`를 씀 | `tool` `deny` `D116` |
 | `review` 중 `git diff --output=x` | `tool` `deny` `D119` |
 | `review` 중 `PowerShell` | `tool` `deny` `D117` (`D127`) |
 | `review` 중 `git diff` | `tool` `allow`, `ran`에 훅이 고친 명령 (`D128`) |
-| `dev` 중 메인 세션이 `deviation.md`를 씀 | `tool` `deny` `D22` (`D123`) |
+| worker가 git 이력·브랜치를 바꾸는 명령을 돌림 | `tool` `deny` `D161` |
 
 늘 확인하는 것:
 
@@ -188,8 +188,8 @@ worktree 세션의 `<project>`는 원래 저장소의 폴더명입니다(`D162`)
   `exit` `fail`이 있다. 예외는 둘 — run을 여는 첫 `stage`(`from: null`, `D111`)와 사람
   승인으로 넘어가는 `stage`(`answer`가 붙음, `D112`)
 - 착수 5번에서 예외가 늘었습니다 — `qa`의 `stage`는 `exit` 대신 `rerun` 줄 뒤에 오고
-  (`qa.md` 쓰기로 `dev`에 가는 `stage`는 `rule: D153`을 달고 그 방문의 실패한 `rerun` 뒤에),
-  중재로 가는 `plan`은 `deviation` 줄 뒤에, 사람 답(`D122`·`D133`)은 `answer`가 붙은
+  (`qa.md` 쓰기로 `build`에 가는 `stage`는 `rule: D153`을 달고 그 방문의 실패한 `rerun` 뒤에),
+  사람 답(`D122`·`D133`)은 `answer`가 붙은
   `stage`로, 멈춤 해제는 `release` 줄로 옵니다
 - `review.md` 형태가 틀린 쓰기는 `exit`이 아니라 `tool` `deny` `D116`으로 찍힌다
 - `allow`된 쓰기 경로가 그 단계의 `D46` 목록 안에 있다
@@ -207,7 +207,7 @@ run 개념이 붙기 전이므로 `<runId>` 자리에 `probe-<세션 ID>`를 씁
 | `hooks/hooks.json` 등록 형태 | 같음 — 틀리면 `load` 줄이 없음 |
 | `-p`에서 함수 훅이 도는가 (`U60`) | headless run에서 `load` 줄이 찍히는지. 안 찍히면 `D105`를 다시 봄 |
 | `$.fs`의 쓰기 범위·덧붙이기 (`U59`) | trace가 `~/.rein/`에 생기는지. 덧붙이기 API가 타입 선언에 있는지 |
-| `$.store` 4 MiB | 넘겨 보지 않고 한계로 둠. store에는 run 기록만 있고 `complete`·`drop`이면 지워짐(`D145`·`D148`). 기록 하나에 승인된 `1-spec.md`·`2-plan.md` 전문(`D160`)이 들어 수십 KB라, `U44`의 닫힌 세션 기록이 100개 안팎 쌓이면 닿음. 3 MiB부터의 경고는 `claude plugin test`가 단언 |
+| `$.store` 4 MiB | 넘겨 보지 않고 한계로 둠. store에는 run 기록만 있고 `complete`·`drop`이면 지워짐(`D145`·`D148`). 기록 하나에 승인된 `1-spec.md`와 build가 통과한 `agent/plan.md` 전문(`D160`)이 들어 수십 KB라, `U44`의 닫힌 세션 기록이 100개 안팎 쌓이면 닿음. 3 MiB부터의 경고는 `claude plugin test`가 단언 |
 | 에이전트 `Write`의 `~/.rein` 권한 (`U56`) | headless run에서 `~/.rein/.../x.md` `Write`를 시켜 stream-json에 권한 거부가 찍히는지 |
 | `tool.call`이 `Bash` stdout을 받는가 (`U58`) | `tool` 줄에 `next()` 뒤의 출력을 적어 봄 |
 | `aside exec`의 동작 (`U58`) | 훅 없이 터미널에서 `aside exec`를 직접 — 끝날 때까지 기다리는지, stdout 형식, 강제로 끊은 뒤 `aside session list`·`stop` |

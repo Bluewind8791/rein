@@ -5,11 +5,11 @@ description: Rein의 함수 훅이 로드되지 않았으면 원인(Claude Code 
 
 # setup
 
-Prepare the commands `qa` runs in one repository. They belong to the repository, not to a run, so the file stays in the repository. Rein neither commits it nor ignores it; committing it is the repository's choice, and when it is committed `plan` compares it with `HEAD`.
+Prepare the commands `qa` runs in one repository. They belong to the repository, not to a run, so the file stays in the repository. Rein neither commits it nor ignores it; committing it is the repository's choice, and when it is committed the spec's approval compares it with `HEAD`.
 
-This works outside a run and in any stage of one: the hook does not refuse the main session's writes. In `plan` the file is frozen when plan passes. After plan, a changed config is never used unseen: in `qa` and in a halted integration qa, `mcp__rein__advance` shows the user the change and asks them to approve the config as it is.
+This works outside a run and in any stage of one: the hook does not refuse the main session's writes. The spec's approval puts the file into the run's worktree, and it is frozen when build passes. After that, a changed config is never used unseen: in `qa` and in a halted integration qa, `mcp__rein__advance` shows the user the change and asks them to approve the config as it is.
 
-The plan stage accepts the file only when it is a JSON object whose `qa` is a non-empty array of commands.
+The spec's approval and the build stage accept the file only when it is a JSON object whose `qa` is a non-empty array of commands.
 
 ## 0. Function hooks
 
@@ -21,7 +21,7 @@ Otherwise run `claude --version` with `Bash`. If it is older than 2.1.287, tell 
 
 ## 1. Find the repository
 
-The repository root is the directory holding `.git`. Use the path the user gave, or the repository roots a Rein plan named, or else the nearest `.git` ancestor of the working directory. One repository at a time; repeat for each.
+The repository root is the directory holding `.git`. Use the path the user gave, or the repository roots a Rein run named, or else the nearest `.git` ancestor of the working directory. One repository at a time; repeat for each.
 
 If `<repository root>/.rein/config.json` already exists, read it and check it against the rules the hook applies:
 
@@ -58,14 +58,14 @@ A failure does not block anything. It may be the environment, and the call is th
 Ask with `AskUserQuestion`, the candidates as options. **Never write the file without the user's confirmation.**
 
 - `qa`: fast commands such as typecheck and unit tests. Required.
-- `precheck`: only compile or type checks that finish in tens of seconds (`npm run typecheck`, say). The hook runs them in each worktree before review, so that code that does not compile goes back to dev without a review; a failure counts as one implementation failure. Tests stay in `qa`. May be left out; then review starts as before. Ask whether to add it.
+- `precheck`: only compile or type checks that finish in tens of seconds (`npm run typecheck`, say). The hook runs them in each worktree before review, so that code that does not compile goes back to build without a review; a failure counts as one failure toward the hook's limit. Tests stay in `qa`. May be left out; then review starts as before. Ask whether to add it.
 - `e2e`: what the e2e agent needs to drive the apps. Leave it out if the user says there is no app to drive. When present:
-  - `apps`, required: one entry per app, `"<name>": {"url": "...", "login": "..."}`. The name is what `2-plan.md`'s checks say under `- 앱:` (a short word: `admin`, `mobile`). `url` is the address to drive; never offer a production address as a candidate. `login`, optional, is one free sentence: the account, its password, and how to log in (for example "tester / test-pass, log in with the id and password form"). When every test account shares one password, the sentence can give only the way in and that password ("id and password form; the password is test-pass for every account"): each check in `2-plan.md` then names its account under `- 계정:`, so runs that test as different accounts need no config change. Tell the user the login goes into every aside command and stays in Rein's trace and in the Aside session, so it must be a test account. `note`, optional, is one free sentence of what every check of the app must mind, for example "after login a welcome tour opens; press Skip, since finishing it changes the account's settings". The hook puts it into every aside and ego command and once per page into `5-checklist.md`, so checks do not repeat it in their steps. Ask whether the app has such a thing; never put a password in it, since the person reads it.
+  - `apps`, required: one entry per app, `"<name>": {"url": "...", "login": "..."}`. The name is what the design's checks say under `- 앱:` (a short word: `admin`, `mobile`). `url` is the address to drive; never offer a production address as a candidate. `login`, optional, is one free sentence: the account, its password, and how to log in (for example "tester / test-pass, log in with the id and password form"). When every test account shares one password, the sentence can give only the way in and that password ("id and password form; the password is test-pass for every account"): each check in `2-plan.md` then names its account under `- 계정:`, so runs that test as different accounts need no config change. Tell the user the login goes into every aside command and stays in Rein's trace and in the Aside session, so it must be a test account. `note`, optional, is one free sentence of what every check of the app must mind, for example "after login a welcome tour opens; press Skip, since finishing it changes the account's settings". The hook puts it into every aside and ego command and once per page into `5-checklist.md`, so checks do not repeat it in their steps. Ask whether the app has such a thing; never put a password in it, since the person reads it.
   - `production`, required: the list of production hosts, `[]` if none. **Always ask for it**: the hook checks each app's `url` and every `backends` host against it and blocks e2e on production. The match is by host only (case, port, user info and a trailing dot ignored): `app.example.com` matches that host exactly, and `*.example.com` matches every host under `example.com` (not `example.com` itself; list it too if it is production).
   - `backends`, required: the hosts the apps send requests to, from step 2. `[]` only when the app calls no backend. **Always ask for it**: show what you found and where, and let the user correct it. If a backend is a production host, warn the user that e2e would act on production through the app, and offer to leave `e2e` out (or to point the app at a local backend first). Never offer a production backend as a safe candidate. The hook trusts this list; it cannot see where the app really sends requests.
-  - The plan stage refuses a config whose `e2e` has no app with an http(s) `url`, no `production` array, no `backends` array, or a `timeout` that is not a whole number from 1 to 60.
+  - The hook refuses a config whose `e2e` has no app with an http(s) `url`, no `production` array, no `backends` array, or a `timeout` that is not a whole number from 1 to 60.
   - `profile` and `profiles`, per app, optional: the ego profiles the checks run in when the user chooses Ego at `/rein:e2e`. Ask whether they will use Ego; if not, leave both out. If they will, see "Ego profiles" below.
-  - `timeout`, optional: minutes one e2e check may take, default 30, at most 60. A single check can set its own in `2-plan.md`.
+  - `timeout`, optional: minutes one e2e check may take, default 30, at most 60. A single check can set its own in the design (`agent/plan.md`).
   - `model`, `effort`, optional: passed to the e2e agent; without them the user's own settings apply.
 - `worktree.setup`: commands the hook runs once in each git worktree it makes for a run (`<repository>/.claude/worktrees/<slug>`, from HEAD), before the run works there. A worktree holds only what git tracks (`.rein/config.json` itself is copied from the main working tree when git does not track it), so dependencies (`node_modules`) and ignored files (`.env`) are missing: offer the install command step 2 found (`npm ci`, say) and a copy of an ignored file the commands need. May be left out. A failure is told to the user, and the run goes on. Each command runs from the worktree's root with at most 10 minutes. Ask whether to add it.
 
@@ -102,7 +102,7 @@ On the Ego path each check runs in an ego profile, so accounts keep their cookie
 4. Check the names with `ego-browser nodejs`, a script on stdin: `console.log(JSON.stringify(await profiles()))`. With Bash, write the one line to a file and run `ego-browser nodejs < <file>`. Show the user the names ego lists; a name the config gives must be one of them, exactly.
 5. Write the app's default profile as `"profile": "<name>"` (the profile of the app's own login account; required on the Ego path) and each other account's as `"profiles": { "<account>": "<name>" }`, the account spelled as the `- 계정:` lines spell it.
 
-If `ego-browser` is not found, ego lite is not installed or Claude Code started before ego put it on the PATH: tell the user to install or start ego lite and restart Claude Code. If a Rein run is in `plan`, `2-plan.md` has to be written again for the hook to judge it with the new file.
+If `ego-browser` is not found, ego lite is not installed or Claude Code started before ego put it on the PATH: tell the user to install or start ego lite and restart Claude Code. If a Rein run is in `build`, the hook reads the design with the new file when the worker is spawned or build passes.
 
 ## 6. Domains
 

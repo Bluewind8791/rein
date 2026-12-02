@@ -405,14 +405,14 @@ describe("running checks in ego", () => {
     const run = store.get("runs:proj/login-fix") as { halt?: { rule: string } }
     expect(run.halt?.rule).toBe("D173")
     expect(files[QAI]).toContain("(증거 부족이 두 번째라 실패로 봄)")
-    // the user sends it to dev: the run's spaces are closed as it leaves
+    // the user sends it to build: the run's spaces are closed as it leaves
     ran.length = 0
-    await $.tool.call(answer("dev로 보냄"))
+    await $.tool.call(answer("build로 보냄"))
     expect(ran.filter(r => r.argv[0] === "ego-browser")).toHaveLength(1)
   })
 
   test("a check whose only failed part is 레이아웃 still covers its parts of the completion line (D173)", async ($, on) => {
-    const files = { ...filesWith(), [`${DIR}/2-plan.md`]: '## 완료 판정 덮기\n\n- "우수회원만 체크" — e2e: detail\n' }
+    const files = { ...filesWith(), [`${DIR}/agent/plan.md`]: '## 완료 판정 덮기\n\n- "우수회원만 체크" — e2e: detail\n' }
     const questions: string[] = []
     world(on, files, q => (questions.push(q), "그대로 멈춤"), RUN, host(files, [doneRound(files), doneRound(files)]))
     await toEgo($)

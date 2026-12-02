@@ -69,8 +69,8 @@ describe("rein:as-is", () => {
   })
 
   test("is refused past spec", async ($, on) => {
-    world(on, { [SPEC]: WITH_SCREENS }, () => undefined, { stage: "plan", runId: "login-fix" })
-    expect(await $.agent.spawn(spawn("as-is", "rein:as-is"))).toEqual(refused("rein:as-is draws the as-is of 1-mockup.html in the spec stage only; the run is in plan."))
+    world(on, { [SPEC]: WITH_SCREENS }, () => undefined, { stage: "build", runId: "login-fix" })
+    expect(await $.agent.spawn(spawn("as-is", "rein:as-is"))).toEqual(refused("rein:as-is draws the as-is of 1-mockup.html in the spec stage only; the run is in build."))
   })
 
   test("draws in the foreground the screens agent/asis.html lacks, from `## 화면` alone and the domain knowledge", async ($, on) => {
@@ -149,8 +149,8 @@ describe("the sketcher", () => {
   })
 
   test("is refused past spec", async ($, on) => {
-    world(on, { [SPEC]: SPEC_TEXT }, () => undefined, { stage: "plan", runId: "login-fix" })
-    expect(await $.agent.spawn(spawn("to-be"))).toEqual(refused("rein:sketcher draws 1-mockup.html in the spec stage only; the run is in plan."))
+    world(on, { [SPEC]: SPEC_TEXT }, () => undefined, { stage: "build", runId: "login-fix" })
+    expect(await $.agent.spawn(spawn("to-be"))).toEqual(refused("rein:sketcher draws 1-mockup.html in the spec stage only; the run is in build."))
   })
 
   test("draws first in the foreground on the hook's task: the to-be, on the as-is, no code", async ($, on) => {

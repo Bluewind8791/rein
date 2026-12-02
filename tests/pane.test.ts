@@ -15,7 +15,7 @@ const URL = "http://127.0.0.1:7357/"
 
 const status = (files: Record<string, string>): FrameStatus => JSON.parse(files[FRAME]!) as FrameStatus
 
-const RUN = (over: Partial<Run> = {}): Run => ({ v: 2, stage: "dev", runId: "login-fix", rules: [], writes: [], retries: 0, ...over }) as Run
+const RUN = (over: Partial<Run> = {}): Run => ({ v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0, ...over }) as Run
 
 const ACT = (over = {}) => ({ tool: "Bash", count: 1, running: false, end: "ok" as const, since: 0, until: 1234, ...over })
 
@@ -37,7 +37,7 @@ describe("the run's status for the frame", () => {
     const s = status(files)
     expect(s).toMatchObject({ runId: "login-fix", stage: "spec", state: "run" })
     expect(typeof s.updated).toBe("number")
-    expect(s.view.stages.slice(0, 2)).toEqual([{ name: "spec", tone: "now" }, { name: "plan", tone: "wait" }])
+    expect(s.view.stages.slice(0, 2)).toEqual([{ name: "spec", tone: "now" }, { name: "build", tone: "wait" }])
   })
 
   test("a change to the run rewrites frame.json", async ($, on) => {
@@ -56,8 +56,8 @@ describe("the run's status for the frame", () => {
     world(on, files, () => undefined, null)
     await open($)
     files[`${DIR}/1-spec.md`] = SPEC_TEXT
-    await $.tool.call({ tool: "mcp__rein__goto", stage: "plan" } as never)
-    expect(status(files)).toMatchObject({ stage: "plan", state: "run" })
+    await $.tool.call({ tool: "mcp__rein__goto", stage: "build" } as never)
+    expect(status(files)).toMatchObject({ stage: "build", state: "run" })
   })
 
   test("the main session's question to the person is written as waiting for them", async ($, on) => {
@@ -87,11 +87,11 @@ describe("the run's status for the frame", () => {
   test("resume writes frame.json again", async ($, on) => {
     const files: Record<string, string> = { [`${REIN}/defer/old-run/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "이어서 진행", null, {
-      store: { "runs:proj/old-run": { v: 2, stage: "dev", runId: "old-run", status: "defer", rules: [], writes: [], retries: 0 } },
+      store: { "runs:proj/old-run": { v: 2, stage: "build", runId: "old-run", status: "defer", rules: [], writes: [], retries: 0 } },
     })
     await relay($, { tool: "mcp__rein__resume", runId: "old-run" } as never)
     const s = JSON.parse(files[`${REIN}/active/old-run/agent/frame.json`]!) as FrameStatus
-    expect(s).toMatchObject({ runId: "old-run", stage: "dev", state: "run" })
+    expect(s).toMatchObject({ runId: "old-run", stage: "build", state: "run" })
   })
 })
 
@@ -111,7 +111,7 @@ describe("the frame server", () => {
     expect(ensures()).toHaveLength(1)
     expect(r.result).toContain(URL)
     files[`${DIR}/1-spec.md`] = SPEC_TEXT
-    const moved = (await $.tool.call({ tool: "mcp__rein__goto", stage: "plan" } as never)) as { result: string }
+    const moved = (await $.tool.call({ tool: "mcp__rein__goto", stage: "build" } as never)) as { result: string }
     expect(ensures()).toHaveLength(2)
     expect(moved.result).not.toContain(URL)
   })
@@ -136,7 +136,7 @@ describe("the frame server", () => {
     await $.tool.call({ tool: "Read", file_path: `${DIR}/1-spec.md` } as never)
     await $.tool.call({ tool: "mcp__rein__status" } as never)
     expect(ensures()).toHaveLength(1)
-    await $.tool.call({ tool: "mcp__rein__goto", stage: "plan" } as never)
+    await $.tool.call({ tool: "mcp__rein__goto", stage: "build" } as never)
     expect(ensures()).toHaveLength(2)
   })
 
@@ -149,7 +149,7 @@ describe("the frame server", () => {
     await open($)
     files[`${DIR}/1-spec.md`] = SPEC_TEXT
     started = true
-    const r = (await $.tool.call({ tool: "mcp__rein__goto", stage: "plan" } as never)) as { result: string }
+    const r = (await $.tool.call({ tool: "mcp__rein__goto", stage: "build" } as never)) as { result: string }
     expect(r.result).toContain(URL)
     const again = (await $.tool.call({ tool: "mcp__rein__status" } as never)) as { result: string }
     expect(again.result).not.toContain(URL)
@@ -158,11 +158,11 @@ describe("the frame server", () => {
   // claude --resume of a session that holds its run: no tool opens it again.
   test("a session starting with its run open takes the frame up again, and a server it started is told with the next Rein result", async ($, on) => {
     const files: Record<string, string> = {}
-    world(on, files, () => undefined, { v: 2, stage: "dev", runId: "login-fix", rules: [], writes: [], retries: 0 }, server(true))
+    world(on, files, () => undefined, { v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0 }, server(true))
     on("session.start", async (_$, e) => ({ cwd: e.cwd }))
     on("tool.register", async (_$, e) => ({ value: { tool: `mcp__rein__${e.name}` } }))
     await $.session.start({ cwd: "D:/proj", surface: null, isInteractive: true })
-    expect(status(files)).toMatchObject({ runId: "login-fix", stage: "dev", state: "run" })
+    expect(status(files)).toMatchObject({ runId: "login-fix", stage: "build", state: "run" })
     expect(ensures()).toHaveLength(1)
     const r = (await $.tool.call({ tool: "mcp__rein__status" } as never)) as { result: string }
     expect(r.result).toContain(URL)
@@ -183,7 +183,7 @@ describe("the frame server", () => {
     const files: Record<string, string> = { [`${REIN}/defer/old-run/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "이어서 진행", null, {
       ...server(true),
-      store: { "runs:proj/old-run": { v: 2, stage: "dev", runId: "old-run", status: "defer", rules: [], writes: [], retries: 0 } },
+      store: { "runs:proj/old-run": { v: 2, stage: "build", runId: "old-run", status: "defer", rules: [], writes: [], retries: 0 } },
     })
     const r = (await relay($, { tool: "mcp__rein__resume", runId: "old-run" } as never)) as { result: string }
     expect(ensures()).toHaveLength(1)
@@ -283,8 +283,7 @@ describe("what the frame shows", () => {
     expect(v.runId).toBe("login-fix")
     expect(v.stages).toEqual([
       { name: "spec", tone: "done" },
-      { name: "plan", tone: "done" },
-      { name: "dev", tone: "now" },
+      { name: "build", tone: "now" },
       { name: "review", tone: "wait" },
       { name: "qa", tone: "wait" },
       { name: "e2e", tone: "wait" },
@@ -294,12 +293,12 @@ describe("what the frame shows", () => {
 
   test("a halted run marks the stage it is in, and says so", async () => {
     const v = progressView(RUN({ stage: "qa-integration", halt: { rule: "D173", reason: "x" } }), new Map())
-    expect(v.stages[5]).toEqual({ name: "e2e", tone: "bad" })
+    expect(v.stages[4]).toEqual({ name: "e2e", tone: "bad" })
     expect(v.marks).toEqual(["멈춤 D173"])
   })
 
   test("what the run already knows, in its own words", async () => {
-    expect(progressView(RUN({ retries: 2, d62: true }), new Map()).marks).toEqual(["설계 문제"])
+    expect(progressView(RUN({ retries: 2, failFile: `${DIR}/agent/review.md` }), new Map()).marks).toEqual([`실패 기록 ${DIR}/agent/review.md`])
   })
 
   test("a run stopped for the main session's decision shows the stop, and no count", async () => {
@@ -338,15 +337,14 @@ describe("the run's worktrees", () => {
 })
 
 describe("the run's state", () => {
-  test("halted while it is halted or has a design problem", async () => {
+  test("halted while it is halted", async () => {
     expect(frameState(RUN({ halt: { rule: "D173", reason: "x" } }), new Map())).toBe("halt")
-    expect(frameState(RUN({ d62: true }), new Map())).toBe("halt")
   })
 
-  test("waiting for the person while spec or plan stopped for their approval", async () => {
-    expect(frameState(RUN({ stage: "plan", waits: { stage: "plan", hash: "h" } }), new Map())).toBe("ask")
+  test("waiting for the person while spec stopped for their approval", async () => {
+    expect(frameState(RUN({ stage: "spec", waits: { stage: "spec", hash: "h" } }), new Map())).toBe("ask")
     // a mark left from a stage the run has left is no wait.
-    expect(frameState(RUN({ waits: { stage: "plan", hash: "h" } }), new Map())).toBe("run")
+    expect(frameState(RUN({ waits: { stage: "spec", hash: "h" } }), new Map())).toBe("run")
   })
 
   test("waiting for the person while integration qa waits for their test, or an ego check is in their hands", async () => {

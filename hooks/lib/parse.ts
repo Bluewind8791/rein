@@ -2,56 +2,22 @@ import { resolve, same } from "./paths.ts"
 
 export type PlanParse = { ok: true; files: string[]; handoff: string[] } | { ok: false; rule: string; reason: string }
 
-// 2-plan.md has `## 접근 방법` and `## 상세 설계`, the design has at
-// least one `### <path>` item, every item carries `테스트:` or
-// `테스트 면제:`, and every path a `테스트:` line names is an item too.
-// Only the form is judged. Fenced code is skipped, so a
-// sample inside it counts for nothing. Item paths resolve against root.
+// the files of agent/plan.md's `## 상세 설계`, one per `### <path>` item
+// (a heading that names no single path is left out), and the names of its
+// `## 넘길 것`. Only `## 넘길 것` is judged, since build writes what it
+// names; the rest of the design is the reviewer's to judge. Fenced code is
+// skipped. Item paths resolve against root.
 export function parsePlan(text: string, root: string): PlanParse {
   const lines = unfenced(text)
-  const h2 = (title: string) => lines.findIndex(l => new RegExp(`^##\\s+${title}\\s*$`).test(l))
-  if (h2("접근 방법") < 0) return { ok: false, rule: "D45", reason: "2-plan.md has no `## 접근 방법` section." }
-  const start = h2("상세 설계")
-  if (start < 0) return { ok: false, rule: "D45", reason: "2-plan.md has no `## 상세 설계` section." }
-  const end = lines.findIndex((l, i) => i > start && /^##\s/.test(l))
-  const design = lines.slice(start + 1, end < 0 ? undefined : end)
-
-  const items: { heading: string; path: string | undefined; body: string[] }[] = []
-  for (const line of design) {
-    const head = /^###\s+(.*)$/.exec(line)
-    if (head) items.push({ heading: head[1]!.trim(), path: itemPath(head[1]!), body: [] })
-    else items.at(-1)?.body.push(line)
-  }
-  if (items.length === 0) {
-    return { ok: false, rule: "D45", reason: "`## 상세 설계` has no `### <file path>` item." }
-  }
-  const unnamed = items.filter(item => item.path === undefined).map(item => `\`### ${item.heading}\``)
-  if (unnamed.length > 0) {
-    const reason = `these item headings are not one file path, optionally followed by \`— 새 파일\`: ${unnamed.join(", ")}. Put a path with spaces in backticks.`
-    return { ok: false, rule: "D45", reason }
-  }
-  const untested = items.filter(item => !item.body.some(l => /^\s*(?:[-*]\s+)?테스트(?: 면제)?\s*:\s*\S/.test(l)))
-  if (untested.length > 0) {
-    const names = untested.map(item => item.path).join(", ")
-    return { ok: false, rule: "D68", reason: `these items have neither \`테스트:\` nor \`테스트 면제:\`: ${names}.` }
-  }
+  const start = lines.findIndex(l => /^##\s+상세 설계\s*$/.test(l))
+  const end = start < 0 ? -1 : lines.findIndex((l, i) => i > start && /^##\s/.test(l))
   const files: string[] = []
-  for (const item of items) {
-    const path = resolve(item.path!, root)
+  for (const line of start < 0 ? [] : lines.slice(start + 1, end < 0 ? undefined : end)) {
+    const head = /^###\s+(.*)$/.exec(line)
+    const named = head ? itemPath(head[1]!) : undefined
+    if (named === undefined) continue
+    const path = resolve(named, root)
     if (!files.some(f => same(f, path))) files.push(path)
-  }
-  // dev writes every test a `테스트:` line names, an existing one too,
-  // so each must be a file of the design, with an item of its own.
-  const orphans: string[] = []
-  for (const line of items.flatMap(item => item.body)) {
-    const value = /^\s*(?:[-*]\s+)?테스트\s*:\s*(\S.*?)\s*$/.exec(line)?.[1]
-    if (value === undefined) continue
-    const named = itemPath(value) ?? value.replace(/`/g, "").split(/\s+/)[0]!
-    if (!files.some(f => same(f, resolve(named, root))) && !orphans.includes(named)) orphans.push(named)
-  }
-  if (orphans.length > 0) {
-    const reason = `these test files named on a \`테스트:\` line have no \`### <path>\` item of their own: ${orphans.join(", ")}. dev writes them, so list each as an item (an existing test file too; a new one with \`— 새 파일\`) whose line is \`테스트: <itself>\`.`
-    return { ok: false, rule: "D68", reason }
   }
   const handoff = parseHandoff(lines)
   if ("reason" in handoff) return { ok: false, rule: "D163", reason: handoff.reason }
@@ -61,7 +27,7 @@ export function parsePlan(text: string, root: string): PlanParse {
 // a handoff file is one plain file name in the run's handoff/ folder.
 export const handoffName = (name: string) => /^[^\\/:*?"<>|\s.][^\\/:*?"<>|\r\n]*$/.test(name) && !/[. ]$/.test(name)
 
-// the optional `## 넘길 것` section, what dev writes for the person to
+// the optional `## 넘길 것` section, what build writes for the person to
 // apply outside the repositories (a DB script, say): `### <file name>`
 // items, each with a line saying what the person does with it.
 function parseHandoff(lines: string[]): { names: string[] } | { reason: string } {
@@ -89,7 +55,7 @@ function parseHandoff(lines: string[]): { names: string[] } | { reason: string }
 
 export type Impacts = { items: { path: string; rest: string }[]; none: boolean }
 
-// the `## 영향 범위` section of 1-spec.md or 2-plan.md. Each bullet is
+// the `## 영향 범위` section of 1-spec.md or agent/plan.md. Each bullet is
 // `- <path> — <text>`, the path backticked or the first token, a `:line`
 // suffix dropped; none when a line says 없음. undefined when the section is
 // absent.
@@ -113,7 +79,7 @@ export function parseImpacts(text: string): Impacts | undefined {
   return impacts
 }
 
-// one aside check of 2-plan.md's `## e2e 확인`, as it runs: its title and
+// one aside check of the design's `## e2e 확인`, as it runs: its title and
 // kind for the person (absent in a plan from before they were asked for),
 // the app of config `e2e.apps` it opens, the page it looks at and the menus
 // that reach it (absent in a plan from before they were asked for), what to
@@ -160,7 +126,7 @@ const checkName = (name: string) => name.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)
 // forms), `- 참고: <why this data>`,
 // `- 시간: <minutes, 1 to 60>`,
 // `- 계정: <account>`, `- 파일: <file>[, <file>...]` (on one line or
-// more, the files as 2-plan.md names them) and `- 증거: <kind> — <what>` (on
+// more, the files as the design names them) and `- 증거: <kind> — <what>` (on
 // any number of lines); or the line `없음` alone, nothing to check. undefined when the section is absent.
 export function parseChecks(text: string): { checks: Check[] } | { reason: string } | undefined {
   const lines = unfenced(text)
@@ -237,7 +203,7 @@ function evidenceOf(value: string): Evidence | undefined {
   return kind && m ? { kind, text: m[2]!.trim() } : undefined
 }
 
-// one screen of 2-plan.md's `## 배치 대조`: the `.screen` id of its to-be
+// one screen of the design's `## 배치 대조`: the `.screen` id of its to-be
 // in 1-mockup.html, the page and the menus that reach it, and what in it to
 // compare. The person compares it by hand in integration qa. saves, when
 // the to-be shows only with saved data: 경로 makes that data and puts it back.
@@ -330,28 +296,6 @@ export function parseCover(text: string): { cover: Cover[] } | { reason: string 
   return { cover }
 }
 
-// every part is a substring of the completion line, every e2e check
-// is one of `## e2e 확인`, every test file is a design item or a file that
-// exists (present), and every 확인 불가 gives a reason. The reason, or
-// undefined when it holds.
-export function judgeCover(cover: Cover[], completion: string, checks: string[], files: string[], present: string[], root: string): string | undefined {
-  const wrong: string[] = []
-  for (const c of cover) {
-    if (!completion.includes(c.part)) wrong.push(`"${c.part}" is not part of the completion line`)
-    if (c.by === "e2e") {
-      const unknown = c.checks.filter(n => !checks.includes(n))
-      if (c.checks.length === 0) wrong.push(`"${c.part}" says e2e but names no check`)
-      else if (unknown.length > 0) wrong.push(`"${c.part}" names ${unknown.join(", ")}, not a check of \`## e2e 확인\``)
-    } else if (c.by === "테스트") {
-      const known = [...files, ...present].some(f => same(f, resolve(c.file, root)))
-      if (c.file === "") wrong.push(`"${c.part}" says 테스트 but names no file`)
-      else if (!known) wrong.push(`"${c.part}" names the test ${c.file}, which is neither a \`### <path>\` item of \`## 상세 설계\` nor an existing file`)
-    } else if (c.reason === "") wrong.push(`"${c.part}" says 확인 불가 but gives no reason`)
-  }
-  if (wrong.length === 0) return undefined
-  return `in \`## 완료 판정 덮기\`: ${wrong.join("; ")}. Each part is copied from the spec's completion line (\`${completion}\`), character for character.`
-}
-
 // The path an item names: the backticked span if there is one, else the
 // first token without spaces. Only a new-file note may follow it
 // (`— 새 파일` or `(새 파일)`); anything else leaves no path.
@@ -378,60 +322,17 @@ function unfenced(text: string): string[] {
   })
 }
 
-export type DevItem = { path: string; checked: boolean }
-
-// dev-items.md's checklist, `- [x] <path>` or `- [ ] <path>`, the path as
-// 2-plan.md wrote it (backticks and `— 새 파일` dropped), resolved against root.
-export function parseDev(text: string, root: string): DevItem[] {
-  const items: DevItem[] = []
-  for (const line of unfenced(text)) {
-    const m = /^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$/.exec(line)
-    if (m) items.push({ path: resolve(itemPath(m[2]!) ?? m[2]!, root), checked: m[1] !== " " })
-  }
-  return items
-}
-
-// ① the checklist is 2-plan.md's file list ② every item is checked ③ every
-// write the hook recorded is on the list. Every offending file is named.
-// Writes are never forgotten, so a write off the list is settled only by the
-// arbiter sending the design back to plan, once per plan pass.
-export function judgeDev(items: DevItem[], planFiles: string[], writes: string[], arbiterRuled: boolean): string | undefined {
-  const has = (list: string[], p: string) => list.some(x => same(x, p))
-  const listed = items.map(i => i.path)
-  const missing = planFiles.filter(f => !has(listed, f))
-  const extra = listed.filter(p => !has(planFiles, p))
-  const unchecked = items.filter(i => !i.checked).map(i => i.path)
-  const outside = writes.filter(w => !has(planFiles, w))
-  const reasons: string[] = []
-  if (missing.length > 0) reasons.push(`2-plan.md lists files the checklist lacks: ${missing.join(", ")}.`)
-  if (extra.length > 0) reasons.push(`the checklist has files 2-plan.md does not list: ${extra.join(", ")}.`)
-  if (unchecked.length > 0) reasons.push(`unchecked items: ${unchecked.join(", ")}.`)
-  if (outside.length > 0) {
-    const next = arbiterRuled
-      ? "The arbiter already ruled in this dev pass, so the run cannot leave dev: stop and tell the user (U43)."
-      : "The hook keeps every write, so undoing the change does not help: spawn rein:arbiter so plan can list the file (D22)."
-    reasons.push(`files written outside the design: ${outside.join(", ")}. ${next}`)
-  }
-  return reasons.length > 0 ? reasons.join(" ") : undefined
-}
-
-export type DeviationParse = { ok: true; verdict: "합당" | "부당" } | { ok: false; reason: string }
-
-// G3: deviation.md holds exactly one `판정: 합당` or `판정: 부당` line and a
-// `## 사유` section with text under it.
-export function parseDeviation(text: string): DeviationParse {
-  const lines = text.split(/\r?\n/)
-  const verdicts = lines.filter(l => /^\s*판정\s*:/.test(l))
-  const verdict = verdicts.length === 1 ? /^\s*판정:\s*(합당|부당)\s*$/.exec(verdicts[0]!)?.[1] : undefined
-  if (verdict !== "합당" && verdict !== "부당") {
-    return { ok: false, reason: "deviation.md needs exactly one line `판정: 합당` or `판정: 부당`." }
-  }
-  const at = lines.findIndex(l => /^##\s+사유\s*$/.test(l))
-  if (at < 0) return { ok: false, reason: "deviation.md has no `## 사유` section." }
-  const end = lines.findIndex((l, i) => i > at && /^##?\s/.test(l))
-  const body = lines.slice(at + 1, end < 0 ? undefined : end)
-  if (!body.some(l => l.trim() !== "")) return { ok: false, reason: "the `## 사유` section of deviation.md is empty." }
-  return { ok: true, verdict }
+// agent/deviations.md, which the worker writes last: a `# 이탈 기록`
+// heading, then one `- <path>: <what differs from the design> — <why>` line
+// per deviation, or the one line `없음`. Lines in a fence do not count;
+// blank lines and the heading are free.
+export function parseDeviations(text: string): { ok: true } | { ok: false; reason: string } {
+  const lines = unfenced(text).map(l => l.trim()).filter(l => l !== "" && !/^#\s/.test(l))
+  if (lines.length === 1 && lines[0] === "없음") return { ok: true }
+  if (lines.length === 0) return { ok: false, reason: "agent/deviations.md has no line; write `없음` when the code follows the design." }
+  const wrong = lines.filter(l => !/^[-*]\s+(?:`[^`]+`|[^\s:`]+(?::\d+)?)\s*:\s*\S/.test(l))
+  if (wrong.length > 0) return { ok: false, reason: `these lines of agent/deviations.md are not \`- <path>: <what differs> — <why>\`${lines.includes("없음") ? " (`없음` stands alone)" : ""}: ${wrong.join(" | ")}` }
+  return { ok: true }
 }
 
 // G9: what qa needs from <repository root>/.rein/config.json: a JSON
@@ -502,32 +403,15 @@ export function checkConfig(text: string): string | undefined {
   return undefined
 }
 
-export type ReviewParse = { ok: true; pass: true } | { ok: true; pass: false; cause: Cause } | { ok: false; reason: string }
-
-// whether the code or the design must change for a failure, as the
-// reviewer or the triage judged it.
-export type Cause = "구현" | "설계"
-
-// a failure file's (review.md, qa.md) `## 실패 원인` section: its lines
-// that start `원인: 구현` or `원인: 설계` name one cause; anything after it on
-// that line, and the other lines there, are the reason. Lines in a fence do
-// not count.
-export function parseCause(text: string): { ok: true; cause: Cause } | { ok: false; reason: string } {
-  const lines = unfenced(text)
-  const at = lines.findIndex(l => /^##\s+실패 원인\s*$/.test(l))
-  const end = at < 0 ? -1 : lines.findIndex((l, i) => i > at && /^##?\s/.test(l))
-  const body = at < 0 ? [] : lines.slice(at + 1, end < 0 ? undefined : end)
-  const said = new Set(body.flatMap(l => /^\s*(?:[-*]\s+)?원인\s*:\s*(구현|설계)(?![가-힣A-Za-z0-9])/.exec(l)?.[1] ?? []))
-  if (said.size !== 1) return { ok: false, reason: "a failure needs a `## 실패 원인` section with the line `원인: 구현` or `원인: 설계`, naming one cause." }
-  return { ok: true, cause: [...said][0] as Cause }
-}
+export type ReviewParse = { ok: true; pass: boolean } | { ok: false; reason: string }
 
 // review.md has `## 설계 대조` and `## 정확성`, each with one `판정:`
-// line that is exactly 통과 or 실패, and `## 룰 체크`. Each section heading
-// appears once. The hook reads `## 룰 체크` only for a failed rule (a line
-// with 판정 실패); its rule list and line form are the reviewer's task. pass is
-// true when no verdict is 실패.
-export function parseReview(text: string): ReviewParse {
+// line that is exactly 통과 or 실패, and `## 룰 체크`; with spec, also
+// `## spec 대조` with its `판정:` line (the whole change's reviewer, or a
+// split review's group 1). Each section heading appears once. The hook reads
+// `## 룰 체크` only for a failed rule (a line with 판정 실패); its rule list
+// and line form are the reviewer's task. pass is true when no verdict is 실패.
+export function parseReview(text: string, spec = false): ReviewParse {
   const lines = unfenced(text)
   const heads = lines.map(l => /^##\s+(.+?)\s*$/.exec(l)?.[1]).filter((h): h is string => h !== undefined)
   const twice = heads.find((h, i) => heads.indexOf(h) !== i)
@@ -541,11 +425,14 @@ export function parseReview(text: string): ReviewParse {
   const design = section("설계 대조")
   const check = section("룰 체크")
   const correct = section("정확성")
+  const against = section("spec 대조")
   if (!design || !check || !correct) return { ok: false, reason: "review.md needs `## 설계 대조`, `## 룰 체크` and `## 정확성`." }
+  if (spec && !against) return { ok: false, reason: "review.md needs `## spec 대조` too." }
 
   const verdictish = (l: string) => /^\s*(?:[-*]\s+)?판정/.test(l)
   const verdicts: string[] = []
-  for (const [title, body] of [["설계 대조", design], ["정확성", correct]] as const) {
+  const judged: [string, string[]][] = [["설계 대조", design], ["정확성", correct], ...(against ? [["spec 대조", against] as [string, string[]]] : [])]
+  for (const [title, body] of judged) {
     const said = body.filter(verdictish)
     const verdict = said.length === 1 ? /^\s*판정:\s*(통과|실패)\s*$/.exec(said[0]!)?.[1] : undefined
     if (!verdict) return { ok: false, reason: `\`## ${title}\` needs exactly one line \`판정: 통과\` or \`판정: 실패\`, and no other line starting with 판정.` }
@@ -553,9 +440,7 @@ export function parseReview(text: string): ReviewParse {
   }
 
   if (check.some(l => /판정\s*:?\s*실패/.test(l))) verdicts.push("실패")
-  if (verdicts.every(v => v === "통과")) return { ok: true, pass: true }
-  const cause = parseCause(text)
-  return cause.ok ? { ok: true, pass: false, cause: cause.cause } : { ok: false, reason: `review.md: ${cause.reason}` }
+  return { ok: true, pass: verdicts.every(v => v === "통과") }
 }
 
 // one dimension of the grader's grade.md: its score, the quotes it

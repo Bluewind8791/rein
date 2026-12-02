@@ -12,7 +12,7 @@ export const treePath = (repo: string, runId: string) => `${repo}/${WORKTREES}/$
 
 // the repository a session root in some run's worktree belongs to
 // (<repo>/.claude/worktrees/<name>), else undefined. Only runs from before
-// plan made every worktree had the session in one.
+// Rein made every worktree itself had the session in one.
 export const treeOwner = (root: string) => /^(.+)\/\.claude\/worktrees\/[^/]+$/.exec(root)?.[1]
 
 const inside = (path: string, dir: string) => same(path, dir) || under(path, dir)
@@ -26,11 +26,11 @@ export function inTree(trees: Tree[], path: string): string {
   return t ? `${t.path}${path.slice(t.repo.length)}` : path
 }
 
-// dev's table of the repositories whose files 2-plan.md names in their
-// main tree while the run writes them in its worktree; "" for none.
+// the table of the repositories the run works on in its own worktrees,
+// for the planner and the worker; "" for none.
 export function treeTable(trees: Tree[]): string {
   if (trees.length === 0) return ""
-  return ` 2-plan.md names these repositories' files in their main working tree, but the run works in its own worktree of each, from its HEAD: read and write each file at its path in the worktree (원래 경로 → 워크트리 경로): ${trees.map(t => `${t.repo} → ${t.path}`).join(", ")}.`
+  return ` the run works in its own worktree of each of these repositories, from its HEAD: a file the design names in the main working tree is read and written at its path in the worktree (원래 경로 → 워크트리 경로): ${trees.map(t => `${t.repo} → ${t.path}`).join(", ")}.`
 }
 
 // the commit message of 6-land.md: the fenced block under

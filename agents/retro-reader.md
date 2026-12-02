@@ -22,7 +22,7 @@ What the files are:
 
 - `agent/retro-read/trace.txt`: the hook's trace without the tool calls it let through. Each line is `<trace file>:<line>` and a tab, then one JSON event with its time `t`, its kind `ev` and the `stage`. Tool calls left are the ones refused (`"decision":"deny"`, with the `rule` and the message) or asked about.
 - `agent/e2e.md`: the integration qa's checks, each check's rounds and verdicts, and the completion check.
-- `agent/fails.md`: the failures dev read, one block per dev pass.
+- `agent/fails.md`: the failures build read, one block per build pass (dev in a run from before build).
 - `agent/retro-read/user.md`: what the user said in the run's main sessions, one `### <transcript>:<line> <time>` block each: what they typed, their answers to the questions put to them (`질문:`, `답:`), and what they said when refusing a tool call.
 
 ## Write down
@@ -43,8 +43,8 @@ Write the notes once, whole, with `Write`, in Korean. No front matter. Start wit
 ```markdown
 범위: agent/retro-read/trace.txt 405-1155
 
-- 2026-11-19 03:12 trace-3.jsonl:220~241 (dev) worker의 Write가 같은 이유로 4번 거부됨(D116, "dev-items.md를 먼저 써라")
-- 2026-11-19 04:40 trace-3.jsonl:388 review 실패로 dev로 돌아감. 이유: 합계 계산이 화면 값을 그대로 씀
+- 2026-11-19 03:12 trace-3.jsonl:220~241 (build) worker의 Bash가 같은 이유로 4번 거부됨(D161, "git checkout is refused in build")
+- 2026-11-19 04:40 trace-3.jsonl:388 review 실패로 build로 돌아감. 이유: 합계 계산이 화면 값을 그대로 씀
 - 2026-11-19 05:02 s1.jsonl:812 사용자: "왜 테스트를 또 돌려?" 직전 qa가 통과했는데 rerun이 일어남
 ```
 

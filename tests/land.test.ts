@@ -141,7 +141,7 @@ describe("land gate", () => {
   test("the end names the handoff files where the folder moved them (D163)", async ($, on) => {
     world(on, { [LAND]: MESSAGE }, undefined, { ...RUN, handoff: ["01.sql"] }, gitHost(staged()))
     const r = await relay($, ADVANCE)
-    expect(context(r)).toContain(`The user still has to apply the handoff files by hand, as 2-plan.md's \`## 넘길 것\` says (${COMPLETE}/2-plan.md): ${COMPLETE}/handoff/01.sql.`)
+    expect(context(r)).toContain(`The user still has to apply the handoff files by hand, as the design's \`## 넘길 것\` says (${COMPLETE}/agent/plan.md): ${COMPLETE}/handoff/01.sql.`)
   })
 
   test("a folder that cannot move keeps the run in land until advance finishes it (D148, D144)", async ($, on) => {

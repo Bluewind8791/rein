@@ -113,7 +113,7 @@ describe("hub (D219-D222)", () => {
   test("without a server in ~/.rein/sync.json nothing asks the hub, no record.json is written and no server is kicked", async ($, on) => {
     reset()
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "보류", { stage: "dev", runId: "login-fix" }, { fetch: fakeHub, run: host(files) })
+    world(on, files, () => "보류", { stage: "build", runId: "login-fix" }, { fetch: fakeHub, run: host(files) })
     on("session.start", async (_$, e) => ({ cwd: e.cwd }))
     on("tool.register", async (_$, e) => ({ value: { tool: `mcp__rein__${e.name}` } }))
     await $.session.start({ cwd: "E:/proj", surface: null, isInteractive: true })
@@ -128,13 +128,13 @@ describe("hub (D219-D222)", () => {
   test("보류 writes the run's record.json with its paths relative and no owner, asking the hub nothing", async ($, on) => {
     reset()
     const files: Record<string, string> = { ...syncFile(), [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    const run = { stage: "dev", runId: "login-fix", uid: "u1", planFiles: ["E:/proj/src/a.ts"], rules: [{ name: "r", path: `${REIN}/rules/r.md`, hash: "h", paths: null }] }
+    const run = { stage: "build", runId: "login-fix", uid: "u1", planFiles: ["E:/proj/src/a.ts"], rules: [{ name: "r", path: `${REIN}/rules/r.md`, hash: "h", paths: null }] }
     world(on, files, () => "보류", run, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     const r = (await relay($, PARK)) as { result: string }
     expect(r.result).toContain("The local frame server sends it to the hub; before moving to another PC, mcp__rein__status shows whether anything is unsent.")
     expect(r.result).not.toContain("D219")
     const info = JSON.parse(files[`${REIN}/defer/login-fix/agent/record.json`]!) as HubInfo & Record<string, unknown>
-    expect(info).toEqual(expect.objectContaining({ v: 1, uid: "u1", project: "proj", runId: "login-fix", stage: "dev", title: "spec", event: "park", portable: true }))
+    expect(info).toEqual(expect.objectContaining({ v: 1, uid: "u1", project: "proj", runId: "login-fix", stage: "build", title: "spec", event: "park", portable: true }))
     expect(info.run?.planFiles).toEqual(["{root}/src/a.ts"])
     expect(info.run?.rules[0]?.path).toBe("{rein}/rules/r.md")
     expect(info.run?.owner).toBeUndefined()
@@ -161,18 +161,18 @@ describe("hub (D219-D222)", () => {
     const files: Record<string, string> = { ...syncFile(), [`${DIR}/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "승인", { stage: "spec", runId: "login-fix", uid: "u1" }, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     await grade($)
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
   })
 
-  test("a hub that refuses does not hold the approval up, and the run's record.json follows it into plan", async ($, on) => {
+  test("a hub that refuses does not hold the approval up, and the run's record.json follows it into build", async ($, on) => {
     reset()
     hub.online = false
     const files: Record<string, string> = { ...syncFile(), [`${DIR}/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "승인", { stage: "spec", runId: "login-fix" }, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     await grade($)
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(hub.calls.map(c => c.path)).toEqual(["/api/runs/proj/login-fix"])
-    expect(JSON.parse(files[`${DIR}/agent/record.json`]!)).toEqual(expect.objectContaining({ stage: "plan", event: "spec" }))
+    expect(JSON.parse(files[`${DIR}/agent/record.json`]!)).toEqual(expect.objectContaining({ stage: "build", event: "spec" }))
   })
 
   test("a hub that hangs is given up on after HUB_MS", async ($, on) => {
@@ -184,7 +184,7 @@ describe("hub (D219-D222)", () => {
     const pending = relay($, ADVANCE)
     await clock.settle()
     await clock.advance(2500)
-    expect(await pending).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+    expect(await pending).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(hub.calls.map(c => c.path)).toEqual(["/api/runs/proj/login-fix"])
   })
 
@@ -206,8 +206,8 @@ describe("hub (D219-D222)", () => {
     const files: Record<string, string> = { ...syncFile(), [`${DIR}/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "승인", { stage: "spec", runId: "login-fix" }, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     await grade($)
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
-    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "plan" }))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "build" }))
   })
 
   test("without COMPUTERNAME or HOSTNAME a Mac names itself to the hub by its LocalHostName", async ($, on) => {
@@ -223,7 +223,8 @@ describe("hub (D219-D222)", () => {
   test("status with no run lists this project's hub runs with their links, resumable or view only (D214); offline, D221", async ($, on) => {
     reset()
     onHub({ runId: "login-fix", pc: "PC-B", state: "defer", at: "2026-11-18T09:00:00.000Z" }, { stage: "review", title: "로그인 잠금", run: B_RUN as never })
-    onHub({ runId: "far-away", pc: "PC-B", state: "active", at: "2026-11-18T10:00:00.000Z" }, { stage: "plan", title: "바깥 저장소", portable: false })
+    // a PC on an earlier version still names the plan stage.
+    onHub({ runId: "far-away", pc: "PC-B", state: "active", at: "2026-11-18T10:00:00.000Z" }, { stage: "plan" as never, title: "바깥 저장소", portable: false })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => undefined, null, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     const before = Object.keys(files).length
@@ -253,7 +254,7 @@ describe("hub (D219-D222)", () => {
     expect(hub.calls.map(c => c.path)).toEqual(["/api/runs/proj/login-fix/docs"])
   })
 
-  test("another PC's run is taken over from the hub: asked, claimed by its gen, downloaded, and from right after plan (D222)", async ($, on) => {
+  test("another PC's run is taken over from the hub: asked, claimed by its gen, downloaded, and from the start of build (D222)", async ($, on) => {
     reset()
     onHub({ pc: "PC-B", state: "defer", gen: 3, uid: "u1" }, { stage: "review", title: "spec", run: B_RUN as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
@@ -262,21 +263,21 @@ describe("hub (D219-D222)", () => {
     const r = (await relay($, RESUME)) as { result: string }
     expect(questions[0]).toContain("이 run을 서버에서 받아 이 세션에서 이어서 진행할까요?")
     expect(questions[0]).toContain("단계: review (PC PC-B에서 보류됨, 2026-11-18T09:00:00.000Z에 올림)")
-    expect(questions[0]).toContain("plan 통과 직후로 되돌려 dev부터 다시 합니다(D222)")
+    expect(questions[0]).toContain("이 PC에는 이 run의 코드 변경이 없으므로 build 처음으로 되돌려 다시 합니다(D222)")
     expect(hub.calls.filter(c => c.method === "POST")).toEqual([{ method: "POST", path: "/api/runs/proj/login-fix/claim", pc: "PC-A", body: { gen: 3 } }])
     expect(pulls().map(p => p.argv.slice(2))).toEqual([["pull-run", "--server", SERVER, "--pc", "PC-A", "proj", "login-fix", DIR]])
-    expect(r.result).toContain("Resumed login-fix in this session. The run is in the dev stage")
-    expect(r.result).toContain("it went back to right after plan passed: the dev stage (D222)")
-    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "dev", status: "active", owner: "s1", uid: "u1", writes: [], retries: 0, planFiles: ["E:/proj/src/a.ts"] }))
+    expect(r.result).toContain("Resumed login-fix in this session. The run is in the build stage")
+    expect(r.result).toContain("This PC has none of its code, so it went back to the start of the build stage (D222).")
+    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "build", status: "active", owner: "s1", uid: "u1", writes: [], retries: 0, planFiles: ["E:/proj/src/a.ts"] }))
     expect(files[`${DIR}/agent/dev-diff.md`]).toBe("# dev\n")
-    expect(JSON.parse(files[`${DIR}/agent/record.json`]!)).toEqual(expect.objectContaining({ uid: "u1", stage: "dev", event: "resume" }))
+    expect(JSON.parse(files[`${DIR}/agent/record.json`]!)).toEqual(expect.objectContaining({ uid: "u1", stage: "build", event: "resume" }))
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"resume","stage":"review","from":"hub","pc":"PC-B"`)
   })
 
   test("D220: a claim the hub refuses as changed takes nothing up, its worktree removed", async ($, on) => {
     reset()
     hub.claim = 409
-    onHub({ pc: "PC-B", state: "active" }, { stage: "plan", run: { ...B_RUN, stage: "plan", trees: [{ repo: "{root}", path: "{root}", branch: "rein/login-fix", start: "develop", root: true }] } as never })
+    onHub({ pc: "PC-B", state: "active" }, { stage: "build", run: { ...B_RUN, stage: "build", trees: [{ repo: "{root}", path: "{root}", branch: "rein/login-fix", start: "develop", root: true }] } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}), "E:/proj/.git/HEAD": "" }
     const git: string[][] = []
     const other: Host["run"] = (argv, cwd) => {
@@ -313,7 +314,7 @@ describe("hub (D219-D222)", () => {
     expect(r.result).toContain(`Its worktrees were made anew on this PC from HEAD: ${TREE} (from main).`)
     expect(files[`${TREE}/.rein/config.json`]).toBe(config)
     expect(r.result).not.toContain("EnterWorktree")
-    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "dev", planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main", root: true }] }))
+    expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "build", planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main", root: true }] }))
   })
 
   test("status shows the hub as status.json says; a stale one means the local server is not running, and it is kicked", async ($, on) => {
@@ -345,9 +346,9 @@ describe("hub (D219-D222)", () => {
 
   test("resuming this PC's deferred copy of a run another PC took over asks about the hub's, and changes nothing until it is taken up", async ($, on) => {
     reset()
-    onHub({ pc: "PC-B", state: "active", uid: "u1" }, { stage: "plan", title: "spec", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "active", uid: "u1" }, { stage: "build", title: "spec", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}), [`${REIN}/defer/login-fix/1-spec.md`]: "# A's spec\n" }
-    const stored = { v: 2, stage: "plan", runId: "login-fix", uid: "u1", status: "defer", rules: [], writes: [], retries: 0 }
+    const stored = { v: 2, stage: "build", runId: "login-fix", uid: "u1", status: "defer", rules: [], writes: [], retries: 0 }
     let said: string | undefined
     // what lay in this PC's state folders when the claim reached the hub.
     let atClaim: string[] | undefined
@@ -378,7 +379,7 @@ describe("hub (D219-D222)", () => {
 
   test("A to B and back to A: this PC's stale drop/ and complete/ copies go to .lost/ before the claim, only once taken up", async ($, on) => {
     reset()
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}), [`${REIN}/drop/login-fix/1-spec.md`]: "# old\n", [`${REIN}/complete/login-fix/1-spec.md`]: "# older\n" }
     let said: string | undefined
     let atClaim: string[] | undefined
@@ -403,7 +404,7 @@ describe("hub (D219-D222)", () => {
   test("a claim whose files cannot be downloaded leaves the run this PC's on the hub; resuming again downloads it without another claim", async ($, on) => {
     reset()
     hub.pullError = "ECONNRESET"
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files, { "1-spec.md": SPEC_TEXT }), env: { COMPUTERNAME: "PC-A" } })
     const r = (await relay($, RESUME)) as { deny: string }
@@ -420,7 +421,7 @@ describe("hub (D219-D222)", () => {
   test("a claim that hangs is looked up once more: the hub naming this PC, the run is downloaded", async ($, on) => {
     reset()
     hub.claim = "hang"
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files, { "1-spec.md": SPEC_TEXT }), env: { COMPUTERNAME: "PC-A" } })
     const pending = relay($, RESUME)
@@ -435,7 +436,7 @@ describe("hub (D219-D222)", () => {
   test("a claim that is not answered, the hub still naming another PC, takes nothing up and says the claim may not have reached it", async ($, on) => {
     reset()
     hub.claim = "refused"
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     const r = (await relay($, RESUME)) as { deny: string }
@@ -448,7 +449,7 @@ describe("hub (D219-D222)", () => {
   test("a claim of a run closed on the hub meanwhile (422) takes nothing up", async ($, on) => {
     reset()
     hub.claim = 422
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     expect(await relay($, RESUME)).toEqual({ deny: "the hub refused to hand login-fix over (it was closed there meanwhile). Nothing changed here; tell the user." })
@@ -458,7 +459,7 @@ describe("hub (D219-D222)", () => {
 
   test("a hub run using a repository outside the session root is not taken up (D214)", async ($, on) => {
     reset()
-    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "plan", portable: false })
+    onHub({ pc: "PC-B", state: "defer", uid: "u1" }, { stage: "build", portable: false })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({}) }
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
     const r = (await relay($, RESUME)) as { deny: string }
@@ -474,7 +475,7 @@ describe("hub (D219-D222)", () => {
       const files: Record<string, string> = { ...syncFile(), [`${DIR}/1-spec.md`]: SPEC_TEXT }
       world(on, files, () => "승인", { stage: "spec", runId: "login-fix", uid: runUid }, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
       await grade($)
-      expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the plan stage." }))
+      expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
       expect(files[`${DIR}/1-spec.md`]).toBe(SPEC_TEXT)
     })
   }
@@ -497,11 +498,11 @@ describe("hub (D219-D222)", () => {
   test("with the hub offline, resuming a run status.json found lost asks the hub once", async ($, on) => {
     reset()
     hub.online = false
-    onHub({ pc: "PC-B", state: "active", uid: "u1" }, { stage: "plan", run: { ...B_RUN, stage: "plan" } as never })
+    onHub({ pc: "PC-B", state: "active", uid: "u1" }, { stage: "build", run: { ...B_RUN, stage: "build" } as never })
     const files: Record<string, string> = { ...syncFile(), ...statusFile({ lost: [{ project: "proj", runId: "login-fix", pc: "PC-B", local: "defer", at: new Date(clock.now()).toISOString() }] }), [`${REIN}/defer/login-fix/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => "이어서 진행", null, {
       fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" },
-      store: { "runs:proj/login-fix": { v: 2, stage: "plan", runId: "login-fix", uid: "u1", status: "defer", rules: [], writes: [], retries: 0 } },
+      store: { "runs:proj/login-fix": { v: 2, stage: "build", runId: "login-fix", uid: "u1", status: "defer", rules: [], writes: [], retries: 0 } },
     })
     const r = (await relay($, RESUME)) as { deny: string }
     expect(r.deny).toMatch(/^D221: taking a run over from another PC needs the hub/)

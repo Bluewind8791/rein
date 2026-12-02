@@ -1,6 +1,6 @@
 import { describe, expect } from "claude-code/testing"
 import { knowledgeDescription, knowledgeDomains, knowledgeIndex } from "../hooks/lib/knowledge.ts"
-import { relay, DIR, grade, REIN, SPEC_TEXT, spawned, world, test } from "./world.ts"
+import { relay, DIR, grade, PLAN_FILE, REIN, SPEC_TEXT, spawned, world, test } from "./world.ts"
 
 // Domain rules in a folder under rules/ and domain knowledge under
 // knowledge/<domain>/, listed for the agents that get it.
@@ -11,8 +11,10 @@ const FILES = ["E:/proj/src/login.ts"]
 const OPEN = { tool: "mcp__rein__open_run", runId: "login-fix" } as never
 const ADVANCE = { tool: "mcp__rein__advance" } as never
 const STATUS = { tool: "mcp__rein__status" } as never
-const DEV_RUN = { v: 2, stage: "dev", runId: "login-fix", rules: [], planFiles: FILES, repos: ["E:/proj"], writes: [], retries: 0 }
-const REVIEW_RUN = { ...DEV_RUN, stage: "review", writes: FILES }
+const BUILD_RUN = { v: 2, stage: "build", runId: "login-fix", rules: [], planFiles: FILES, repos: ["E:/proj"], writes: [], retries: 0 }
+const REVIEW_RUN = { ...BUILD_RUN, stage: "review", writes: FILES }
+// the repository and the design the worker builds from.
+const DESIGNED = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"] }), [PLAN_FILE]: "## 상세 설계\n\n### src/login.ts\n- 잠근다\n" }
 const KNOWLEDGE = {
   [`${KNOW}/spring/tx.md`]: "---\ndescription: \"트랜잭션 경계\"\n---\n# tx\n",
   [`${KNOW}/spring/plain.md`]: "# no front matter\n",
@@ -27,6 +29,11 @@ const write = (file_path: string, content: string, agentId?: string) => ({ tool:
 const read = (file_path: string) => ({ tool: "Read", input: { file_path } }) as never
 const spawn = (subagentType: string) => ({ tool_use_id: "t", prompt: "reason", description: subagentType, subagentType }) as never
 const context = (r: unknown) => (r as { context?: string[] }).context?.join("\n") ?? ""
+// the main session's rein:planner in build; the task the hook gave it.
+async function plannerTask($: { agent: { spawn: (e: never) => Promise<unknown> } }): Promise<string> {
+  await $.agent.spawn(spawn("rein:planner"))
+  return spawned.at(-1)!.prompt ?? ""
+}
 
 async function status($: { tool: { call: (e: never) => Promise<unknown> } }): Promise<string> {
   return ((await $.tool.call(STATUS)) as { result: string }).result
@@ -52,7 +59,8 @@ describe("rules in a domain folder (D210)", () => {
 
     await $.tool.call(write(`${DIR}/1-spec.md`, SPEC_TEXT))
     await grade($)
-    expect(context(await relay($, ADVANCE))).toContain(`- ${RULES}/spring/naming.md (paths: src/**)`)
+    expect(context(await relay($, ADVANCE))).toContain("now in the build stage")
+    expect(await plannerTask($)).toContain(`- ${RULES}/spring/naming.md (paths: src/**)`)
   })
 
   test("open_run freezes the shared rules of ~/.rein/rules too, named rules:<name>", async ($, on) => {
@@ -71,9 +79,10 @@ describe("rules in a domain folder (D210)", () => {
 
     await $.tool.call(write(`${DIR}/1-spec.md`, SPEC_TEXT))
     await grade($)
-    const entry = context(await relay($, ADVANCE))
-    expect(entry).toContain(`- ${SHARED}/api.md (shared, every repository of the run; paths: src/**)`)
-    expect(entry).toContain(`- ${RULES}/api.md (no paths: list, always applies)`)
+    expect(context(await relay($, ADVANCE))).toContain("now in the build stage")
+    const task = await plannerTask($)
+    expect(task).toContain(`- ${SHARED}/api.md (shared, every repository of the run; paths: src/**)`)
+    expect(task).toContain(`- ${RULES}/api.md (no paths: list, always applies)`)
   })
 
   test("review names a folder rule by its path under rules/", async ($, on) => {
@@ -82,22 +91,24 @@ describe("rules in a domain folder (D210)", () => {
     expect(await status($)).toContain(`- spring/naming.md: ${RULES}/spring/naming.md`)
     await $.agent.spawn(spawn("rein:reviewer"))
     expect(spawned[0]!.prompt).toContain("`spring/naming.md`")
-    const review = "## 설계 대조\n\n판정: 통과\n\n## 룰 체크\n\n- `spring/naming.md` — 판정: 통과\n\n## 정확성\n\n판정: 통과\n"
+    const review = "## 설계 대조\n\n판정: 통과\n\n## 룰 체크\n\n- `spring/naming.md` — 판정: 통과\n\n## 정확성\n\n판정: 통과\n\n## spec 대조\n\n판정: 통과\n"
     await $.tool.call(write(`${DIR}/agent/review.md`, review, "agent-rein:reviewer"))
     expect(await status($)).toContain("stage: qa")
   })
 })
 
 describe("domain knowledge (D211)", () => {
-  test("the plan entry and status's index file list each domain's files and folders, not loose files or what a folder holds", async ($, on) => {
+  test("the planner's task and status's index file list each domain's files and folders, not loose files or what a folder holds", async ($, on) => {
     const files: Record<string, string> = { ...KNOWLEDGE }
     world(on, files, () => "승인", null)
     await $.tool.call(OPEN)
     await $.tool.call(write(`${DIR}/1-spec.md`, SPEC_TEXT))
     await grade($)
-    const entry = context(await relay($, ADVANCE))
+    // the approval gives no index; the planner gets it.
+    expect(context(await relay($, ADVANCE))).not.toContain("Domain knowledge")
+    const entry = await plannerTask($)
     expect(entry).toContain("Domain knowledge (D211)")
-    expect(entry).toContain("give this list to rein:test-planner")
+    expect(entry).toContain("Use it for the design: where things go")
     expect(entry).toContain(INDEX)
     expect(entry).not.toContain("flat.md")
     expect(entry).toContain("A path ending in / is a folder (D212)")
@@ -108,21 +119,18 @@ describe("domain knowledge (D211)", () => {
     expect(shown).not.toContain(INDEX)
     expect(shown).toContain(`Domain knowledge (D211): 4 files and folders, each with its description, listed in ${DIR}/agent/knowledge.md.`)
     expect(files[`${DIR}/agent/knowledge.md`]).toContain(INDEX)
-    expect(files[`${DIR}/agent/knowledge.md`]).toContain("The main session, rein:as-is, rein:worker, rein:arbiter and rein:test-planner use it.")
+    expect(files[`${DIR}/agent/knowledge.md`]).toContain("The main session, rein:as-is, rein:planner and rein:worker use it.")
     // a knowledge file added later reaches the index at the next status.
     files[`${KNOW}/spring/new.md`] = "---\ndescription: 새 지식\n---\n"
     expect(await status($)).toContain("5 files and folders")
     expect(files[`${DIR}/agent/knowledge.md`]).toContain(`- ${KNOW}/spring/new.md: 새 지식`)
   })
 
-  test("the worker and the arbiter get the index", async ($, on) => {
-    world(on, { ...KNOWLEDGE }, undefined, DEV_RUN)
+  test("the worker gets the index", async ($, on) => {
+    world(on, { ...KNOWLEDGE, ...DESIGNED }, undefined, BUILD_RUN)
     await $.agent.spawn(spawn("rein:worker"))
-    await $.agent.spawn(spawn("rein:arbiter"))
     expect(spawned[0]!.prompt).toContain("it never widens the design")
     expect(spawned[0]!.prompt).toContain(INDEX)
-    expect(spawned[1]!.prompt).toContain("what the domain (a framework, a library) allows")
-    expect(spawned[1]!.prompt).toContain(INDEX)
   })
 
   test("the reviewer does not get the index", async ($, on) => {
@@ -132,14 +140,16 @@ describe("domain knowledge (D211)", () => {
   })
 
   test("no knowledge folder, no index", async ($, on) => {
-    world(on, {}, undefined, DEV_RUN)
+    world(on, { ...DESIGNED }, undefined, BUILD_RUN)
     await $.agent.spawn(spawn("rein:worker"))
+    expect(spawned[0]!.prompt).toContain("Write the code of a Rein run")
     expect(spawned[0]!.prompt).not.toContain("Domain knowledge")
+    expect(await plannerTask($)).not.toContain("Domain knowledge")
     expect(await status($)).not.toContain("Domain knowledge")
   })
 
   test("knowledge reads without a prompt while a run is open", async ($, on) => {
-    world(on, { ...KNOWLEDGE }, undefined, DEV_RUN)
+    world(on, { ...KNOWLEDGE }, undefined, BUILD_RUN)
     const allow = expect.objectContaining({ decision: "allow" })
     expect(await $.tool.check(read(`${KNOW}/spring/tx.md`))).toEqual(allow)
     expect(await $.tool.check(read(`${KNOW}/spring/pages/order/order0103/index.md`))).toEqual(allow)
@@ -217,8 +227,9 @@ describe("domain knowledge in every session", () => {
   })
 
   test("in a run too, pointing at the run's own index", async ($, on) => {
-    world(on, { ...KNOWLEDGE }, undefined, DEV_RUN)
+    world(on, { ...KNOWLEDGE }, undefined, BUILD_RUN)
     const text = (await submit($, on as never))?.join("\n") ?? ""
+
     expect(text).toContain("follow the knowledge index that mcp__rein__status names instead")
   })
 

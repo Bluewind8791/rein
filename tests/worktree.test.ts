@@ -4,16 +4,18 @@ import type { Land } from "../hooks/lib/pane.ts"
 import type { Rule, Run } from "../hooks/lib/state.ts"
 import { fromPortable, toPortable } from "../hooks/lib/sync.ts"
 import { inTree, landMessage, treeTable } from "../hooks/lib/trees.ts"
-import { at, COVER, DIR, gitSub, planned, ran, REIN, relay, SPEC_TEXT, store, world, type Host, test } from "./world.ts"
+import { at, built, COVER, DIR, gitSub, grade, PLAN_FILE, ran, REIN, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
-// Every run works in its own git worktree of each repository its plan
-// names, <repository>/.claude/worktrees/<runId> on branch rein/<runId>, made
-// from HEAD when plan passes, the session root's repository too. The session
+// Every run works in its own git worktree of each repository it touches,
+// <repository>/.claude/worktrees/<runId> on branch rein/<runId>, made from
+// HEAD when 1-spec.md is approved (the session root's repository and those
+// its `## 영향 범위` names), or when the worker is spawned on a design naming
+// a repository that has none yet. The session
 // stays in the main tree: in a worktree Claude Code would refuse its writes
 // to the run's other worktrees. Land commits in each worktree on the
 // person's approval, cherry-picks the commit into the main tree's branch
 // and removes the worktree. A run from before worktrees (no trees in its
-// record) goes on as it did; one from before plan made them all (the
+// record) goes on as it did; one from before spec made them all (the
 // session root's made at open_run, marked root) goes on from the main tree.
 
 const TREE = "E:/proj/.claude/worktrees/login-fix"
@@ -137,85 +139,92 @@ const PLAN = (file: string) => `# 로그인
 - 테스트 면제: 예시
 ${COVER}`
 
-describe("plan in worktrees", () => {
-  test("the session root's repository gets its worktree from HEAD, kept out of git status, with the main tree's config and its worktree.setup; the files move into it", async ($, on) => {
+describe("worktrees at spec's approval and in build", () => {
+  test("approval gives the session root's repository its worktree from HEAD, kept out of git status, with the main tree's config and its worktree.setup; build's files move into it", async ($, on) => {
     const config = JSON.stringify({ qa: ["npm test"], worktree: { setup: ["npm ci"] } })
     const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": config, [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const log: string[][] = []
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main", untracked: true } }, log))
-    const r = await planned($, PLAN("src/login.ts"))
-    expect(r).toContain("now in the dev stage")
-    expect(r).toContain("The design's files: 1, listed in 2-plan.md.")
-    expect(r).toContain(`(원래 경로 → 워크트리 경로): E:/proj → ${TREE}`)
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main", untracked: true } }, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("Approved. The run is now in the build stage.")
     expect(log).toContainEqual(["E:/proj", "worktree", "add", "-b", BRANCH, TREE, "HEAD"])
     expect(files["E:/proj/.git/info/exclude"]).toBe("/.claude/worktrees/\n")
     expect(files[`${TREE}/.rein/config.json`]).toBe(config)
     expect(ran).toContainEqual({ argv: ["C:/Program Files/Git/bin/bash.exe", "-c", "npm ci"], cwd: TREE })
+    expect(record()).toEqual(expect.objectContaining({ stage: "build", trees: [HOME] }))
+    expect(await built($, PLAN("src/login.ts"))).toContain("Build passed")
+    expect(spawned.find(s => s.type === "rein:worker")!.prompt).toContain(`(원래 경로 → 워크트리 경로): E:/proj → ${TREE}`)
     expect(record()).toEqual(expect.objectContaining({ planFiles: [`${TREE}/src/login.ts`], repos: [TREE], trees: [HOME] }))
   })
 
-  test("a repository inside the session root's gets its own worktree: each file goes into the worktree of its innermost repository, and both are written from the main tree", async ($, on) => {
+  test("a repository inside the session root's that the design names first gets its own worktree at the worker's spawn: each file goes into the worktree of its innermost repository, and both are written from the main tree", async ($, on) => {
     const WEB = "E:/proj/web"
     const WT = `${WEB}/.claude/worktrees/login-fix`
-    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${WEB}/.git/HEAD`]: "", [`${WEB}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${TREE}/.git`]: GITFILE, [`${TREE}/.rein/config.json`]: QA, [`${WEB}/.git/HEAD`]: "", [`${WEB}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const log: string[][] = []
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main" }, [WEB]: { branch: "develop" } }, log))
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [HOME] }, gitHost(files, { "E:/proj": { branch: "main" }, [WEB]: { branch: "develop" } }, log))
     const plan = `# 로그인\n\n## 접근 방법\n\n로그인을 고친다.\n\n## 상세 설계\n\n### src/login.ts\n- 잠금을 더한다\n- 테스트 면제: 예시\n\n### web/src/a.ts\n- 잠금을 보인다\n- 테스트 면제: 예시\n${COVER}`
-    expect(await planned($, plan)).toContain("now in the dev stage")
-    expect(log).toContainEqual(["E:/proj", "worktree", "add", "-b", BRANCH, TREE, "HEAD"])
-    expect(log).toContainEqual([WEB, "worktree", "add", "-b", BRANCH, WT, "HEAD"])
+    await $.tool.call({ tool: "Write", file_path: PLAN_FILE, content: plan } as never)
+    await $.agent.spawn({ tool_use_id: "w", prompt: "구현", description: "build", subagentType: "rein:worker" } as never)
+    expect(log.filter(l => l[1] === "worktree")).toEqual([[WEB, "worktree", "add", "-b", BRANCH, WT, "HEAD"]])
     expect(record()).toEqual(expect.objectContaining({ planFiles: [`${TREE}/src/login.ts`, `${WT}/src/a.ts`], trees: [HOME, { repo: WEB, path: WT, branch: BRANCH, start: "develop" }] }))
+    expect(files[`${WT}/.rein/config.json`]).toBe(QA)
     expect(await $.tool.call(write(`${TREE}/src/login.ts`))).toEqual(expect.objectContaining({ result: "ok" }))
     expect(await $.tool.call(write(`${WT}/src/a.ts`))).toEqual(expect.objectContaining({ result: "ok" }))
   })
 
-  test("a worktree git cannot make keeps the run in plan", async ($, on) => {
+  test("a worktree git cannot make keeps the run in spec", async ($, on) => {
     const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const repos = { "E:/proj": { branch: "main", fail: { worktree: "fatal: a branch named 'rein/login-fix' already exists" } } }
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [] }, gitHost(files, repos, []))
-    expect(await planned($, PLAN("src/login.ts"))).toContain("the run's git worktree could not be made, so the run stays in plan: `git worktree add -b rein/login-fix E:/proj/.claude/worktrees/login-fix HEAD` failed in E:/proj: fatal: a branch named 'rein/login-fix' already exists.")
-    expect(record()?.stage).toBe("plan")
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, repos, []))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("the run's git worktree could not be made, so the run stays in spec: `git worktree add -b rein/login-fix E:/proj/.claude/worktrees/login-fix HEAD` failed in E:/proj: fatal: a branch named 'rein/login-fix' already exists.")
+    expect(record()?.stage).toBe("spec")
   })
 
   test("a failed worktree.setup is told and the run goes on", async ($, on) => {
     const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"], worktree: { setup: ["npm ci"] } }), [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main" } }, [], { run: () => ({ exitCode: 1, stderr: "npm ERR! missing lockfile" }) }))
-    const r = await planned($, PLAN("src/login.ts"))
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main" } }, [], { run: () => ({ exitCode: 1, stderr: "npm ERR! missing lockfile" }) }))
+    await grade($)
+    const r = text(await relay($, ADVANCE))
     expect(r).toContain(`worktree.setup failed, so the worktree may lack what it needs (dependencies, say); the run goes on.`)
     expect(r).toContain(`\`npm ci\` (in ${TREE}) exited 1:`)
-    expect(record()?.stage).toBe("dev")
+    expect(record()?.stage).toBe("build")
   })
 
-  test("a run from before, in the worktree open_run made, goes on from the main tree: its writes are not held, and plan moves a main-tree path into that worktree", async ($, on) => {
+  test("a run from before, in the worktree open_run made, goes on from the main tree: build moves a main-tree path into that worktree and makes none", async ($, on) => {
     const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${TREE}/.git`]: GITFILE, [`${TREE}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const log: string[][] = []
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [LEGACY] }, gitHost(files, {}, log))
-    expect(await planned($, PLAN("src/login.ts"))).toContain("now in the dev stage")
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [LEGACY] }, gitHost(files, {}, log))
+    expect(await built($, PLAN("src/login.ts"))).toContain("Build passed")
     expect(record()).toEqual(expect.objectContaining({ planFiles: [`${TREE}/src/login.ts`], repos: [TREE], trees: [LEGACY] }))
     expect(log.some(l => l[1] === "worktree")).toBe(false)
   })
 
-  test("with a session root that is no repository, each repository named gets its worktree and the files move into it", async ($, on) => {
+  test("with a session root that is no repository, approval gives each repository the spec names its worktree and build's files move into it", async ($, on) => {
     const WEB = "E:/proj/web"
     const WT = `${WEB}/.claude/worktrees/login-fix`
-    const files: Record<string, string> = { [`${WEB}/.git/HEAD`]: "", [`${WEB}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    const spec = SPEC_TEXT.replace("## 영향 범위\n\n없음\n", "## 영향 범위\n\n- `web/src/a.ts` — 잠금을 보인다\n")
+    const files: Record<string, string> = { [`${WEB}/.git/HEAD`]: "", [`${WEB}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: spec }
     const log: string[][] = []
-    world(on, files, undefined, { stage: "plan", runId: "login-fix", trees: [] }, gitHost(files, { [WEB]: { branch: "develop" } }, log))
-    const r = await planned($, PLAN("web/src/a.ts"))
-    expect(r).toContain("now in the dev stage")
-    expect(r).toContain("The design's files: 1, listed in 2-plan.md.")
-    expect(r).toContain(`(원래 경로 → 워크트리 경로): ${WEB} → ${WT}`)
-    expect(log).toContainEqual([WEB, "worktree", "add", "-b", BRANCH, WT, "HEAD"])
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { [WEB]: { branch: "develop" } }, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("Approved. The run is now in the build stage.")
+    expect(log.filter(l => l[1] === "worktree")).toEqual([[WEB, "worktree", "add", "-b", BRANCH, WT, "HEAD"]])
+    expect(files[`${WT}/.rein/config.json`]).toBe(QA)
+    expect(await built($, PLAN("web/src/a.ts"))).toContain("Build passed")
+    expect(spawned.find(s => s.type === "rein:worker")!.prompt).toContain(`(원래 경로 → 워크트리 경로): ${WEB} → ${WT}`)
     expect(record()).toEqual(expect.objectContaining({ planFiles: [`${WT}/src/a.ts`], repos: [WT], trees: [{ repo: WEB, path: WT, branch: BRANCH, start: "develop" }] }))
     expect(Object.keys(record()!.configHashes as object)).toEqual([WT])
-    expect(files[`${WT}/.rein/config.json`]).toBe(QA)
   })
 
-  test("a run from before worktrees passes plan as it did", async ($, on) => {
+  test("a run from before worktrees is approved and passes build as it did", async ($, on) => {
     const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const log: string[][] = []
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" }, gitHost(files, {}, log))
-    expect(await planned($, PLAN("src/login.ts"))).toContain("now in the dev stage")
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix" }, gitHost(files, {}, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("Approved. The run is now in the build stage.")
+    expect(await built($, PLAN("src/login.ts"))).toContain("Build passed")
     expect(record()).toEqual(expect.objectContaining({ planFiles: ["E:/proj/src/login.ts"], repos: ["E:/proj"] }))
     expect(record()?.trees).toBeUndefined()
     expect(log.some(l => l[1] === "worktree")).toBe(false)
@@ -422,7 +431,7 @@ describe("park and resume in worktrees", () => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT, [`${TREE}/.git`]: GITFILE }
     const log: string[][] = []
     const questions: string[] = []
-    world(on, files, q => (questions.push(q), "폐기"), { stage: "dev", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
+    world(on, files, q => (questions.push(q), "폐기"), { stage: "build", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
     const r = await relay($, PARK)
     expect(questions[0]).toContain(`이 run의 워크트리: ${TREE}. 폐기하면 워크트리와 브랜치 ${BRANCH}를 지웁니다`)
     expect(text(r)).toContain(`Its worktrees and branch ${BRANCH} were removed. This session has no run now.`)
@@ -432,30 +441,30 @@ describe("park and resume in worktrees", () => {
   test("폐기 from inside the worktree is refused until the session leaves it", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT, [`${TREE}/.git`]: GITFILE }
     const log: string[][] = []
-    world(on, files, () => "폐기", { stage: "dev", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
+    world(on, files, () => "폐기", { stage: "build", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
     at.root = TREE
     expect(text(await relay($, PARK))).toContain(`D146: this session is in the run's worktree ${TREE}, which 폐기 removes`)
-    expect(record()?.stage).toBe("dev")
+    expect(record()?.stage).toBe("build")
     expect(log.some(l => l[1] === "worktree")).toBe(false)
   })
 
   test("보류 keeps the worktree", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
     const log: string[][] = []
-    world(on, files, () => "보류", { stage: "dev", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
+    world(on, files, () => "보류", { stage: "build", runId: "login-fix", trees: [HOME] }, gitHost(files, {}, log))
     expect(text(await relay($, PARK))).toContain(`Its worktrees stay: ${TREE}.`)
     expect(log.some(l => l[1] === "worktree")).toBe(false)
   })
 
   test("resume goes on from the main tree, and refuses while a worktree is gone", async ($, on) => {
     const files: Record<string, string> = { [`${REIN}/defer/login-fix/1-spec.md`]: SPEC_TEXT }
-    const stored = { v: 2, stage: "dev", runId: "login-fix", rules: [], writes: [], retries: 0, status: "defer", trees: [HOME] }
+    const stored = { v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0, status: "defer", trees: [HOME] }
     world(on, files, () => "이어서 진행", null, { store: { "runs:proj/login-fix": stored } })
     const RESUME = { tool: "mcp__rein__resume", runId: "login-fix" } as never
     expect(text(await relay($, RESUME))).toContain(`D147: login-fix works in git worktrees that are gone: ${TREE}, so it cannot go on. Tell the user: while its branch ${BRANCH} is still there, \`git -C E:/proj worktree add ${TREE} ${BRANCH}\` brings the worktree back`)
     files[`${TREE}/.git`] = GITFILE
     const r = text(await relay($, RESUME))
-    expect(r).toContain(`Resumed login-fix in this session. The run is in the dev stage; its folder is ${DIR}.`)
+    expect(r).toContain(`Resumed login-fix in this session. The run is in the build stage; its folder is ${DIR}.`)
     expect(r).not.toContain("EnterWorktree")
   })
 })
@@ -490,7 +499,7 @@ describe("the worktree pieces", () => {
   })
 
   test("a run in the session root's worktree goes to the sync remote relative to the session root", () => {
-    const run = { v: 2, stage: "dev", runId: "login-fix", rules: [], writes: [], retries: 0, planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ ...HOME, commit: "c1" }] } as Run
+    const run = { v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0, planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ ...HOME, commit: "c1" }] } as Run
     const out = toPortable(run, "E:/proj", REIN)
     expect(out.portable).toBe(true)
     expect(out.run.planFiles).toEqual(["{root}/.claude/worktrees/login-fix/src/a.ts"])
@@ -498,7 +507,7 @@ describe("the worktree pieces", () => {
   })
 
   test("a run from before, in the worktree open_run made, goes to the sync remote relative to that worktree, wherever the session is", () => {
-    const run = { v: 2, stage: "dev", runId: "login-fix", rules: [], writes: [], retries: 0, planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ ...LEGACY, commit: "c1" }] } as Run
+    const run = { v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0, planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ ...LEGACY, commit: "c1" }] } as Run
     const out = toPortable(run, "E:/proj", REIN)
     expect(out.portable).toBe(true)
     expect(out.run.planFiles).toEqual(["{root}/src/a.ts"])
@@ -507,7 +516,7 @@ describe("the worktree pieces", () => {
 
   test("a shared rule goes to the sync remote relative to ~/.rein/rules, and comes back under the other PC's", () => {
     const rule: Rule = { name: "rules:log", path: "C:/Users/u/.rein/rules/log.md", hash: "h", paths: null, shared: true }
-    const run = { v: 2, stage: "dev", runId: "login-fix", rules: [rule], writes: [], retries: 0, planFiles: ["E:/proj/src/a.ts"], repos: ["E:/proj"] } as unknown as Run
+    const run = { v: 2, stage: "build", runId: "login-fix", rules: [rule], writes: [], retries: 0, planFiles: ["E:/proj/src/a.ts"], repos: ["E:/proj"] } as unknown as Run
     const out = toPortable(run, "E:/proj", REIN)
     expect(out.portable).toBe(true)
     expect(out.run.rules[0]!.path).toBe("{rules}/log.md")

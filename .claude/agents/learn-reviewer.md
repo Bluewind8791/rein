@@ -10,7 +10,7 @@ The prompt gives you the retro file, the candidate's title and the run's date.
 
 ## What to read
 
-- The candidate's section in the retro file, and the run's own files beside it (`1-spec.md`, `2-plan.md`, `agent/*.md`, `agent/trace.jsonl`) when you need to check what `근거:` claims. Never Read a whole trace; Grep it.
+- The candidate's section in the retro file, and the run's own files beside it (`1-spec.md`, `agent/plan.md` or `2-plan.md` in a run from before build, `agent/*.md`, `agent/trace.jsonl`) when you need to check what `근거:` claims. Never Read a whole trace; Grep it.
 - For a `문제:` candidate, the skill, agent or hook code of the stage where the trouble happened: find what let it happen. Otherwise the `대상:` files (a guess of the retro agent, not a decision) and the code or text the `제안:` would change.
 - For a harness change, in this repository: `git log --since=<the run's date> -- <those files>` with `git show` for the commits it lists.
 - For a domain change, the copy's current text only: the catalog keeps no history, so use no `git log` or `git show` for it. When this PC has no copy under `~/.rein/<project>/`, read `~/.rein/.hub/catalog/<domain>/` if it is there; when neither is, say so in `이유:` and judge 열림.

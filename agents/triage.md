@@ -17,7 +17,7 @@ Read the log. Read the code a failure points at when you need it to decide.
 
 ## Decide
 
-- **Environment**: the failure has nothing to do with the code. The wrong toolchain (a JDK older than the build needs, say), a service the tests need that is not running (a database, a container, Docker itself), no network, a command that cannot pass for reasons older than this run (errors HEAD already had). Writing `qa.md` would send the run to `dev` or `plan`, and neither can fix the environment.
+- **Environment**: the failure has nothing to do with the code. The wrong toolchain (a JDK older than the build needs, say), a service the tests need that is not running (a database, a container, Docker itself), no network, a command that cannot pass for reasons older than this run (errors HEAD already had). Writing `qa.md` would send the run to `build`, which cannot fix the environment.
 - **Code**: anything else: a failing test, a compile error in a changed file, a lint error the change made.
 - When you cannot tell, it is the code's.
 
@@ -38,16 +38,9 @@ FAIL src/auth/token.test.ts
       at token.test.ts:42
 ```
 
-## 실패 원인
-
-원인: 구현
-
-The test at `token.test.ts:42` fails on code the design lets dev fix.
 ````
 
-Give each command and its exit code; for a failure give only the part of the output that points at it: the error message, `path:line`, the failing test name. Leave out success logs and progress output. `dev` runs nothing itself, so this is all it gets.
-
-Also judge whether the code or the design must change. Read `fails.md` in the same folder as `qa.md`: a round for each time dev passed after a failure, quoting the failure it set out to fix (a run from before fails.md has none: there each round of `dev-diff.md` in that folder quotes it under `### 읽은 실패`). The cause is `설계` when what fails is what the design asks for (a test the design lists asserts what the design's code cannot produce, or the design lists no file that could fix the failure), or an earlier round already quoted the same failure: the same test or command, for the same reason, at the same place (name that round). Otherwise it is `구현`; when you cannot tell, it is `구현`. Write the judgment as the one line `원인: 구현` or `원인: 설계` under `## 실패 원인`, then why. If that section is missing or the line is wrong, the run stays in `qa` and the write's result says so: write `qa.md` again, whole, with it.
+Give each command and its exit code; for a failure give only the part of the output that points at it: the error message, `path:line`, the failing test name. Leave out success logs and progress output. This is what build gets to fix it from, so be specific.
 
 The write's result says where the run went. Answer with one line: `코드: <qa.md path> — <where the run went, as the result says>`.
 

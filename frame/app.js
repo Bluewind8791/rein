@@ -3,18 +3,19 @@
 // is fetched again whenever /api/events says something changed.
 "use strict"
 
-const CHAIN = ["spec", "plan", "dev", "review", "qa", "e2e", "land"]
-const KO = { spec: "명세", plan: "설계", dev: "구현", review: "리뷰", qa: "검증", e2e: "통합 확인", land: "반영" }
+const CHAIN = ["spec", "build", "review", "qa", "e2e", "land"]
+const KO = { spec: "명세", build: "설계·구현", review: "리뷰", qa: "검증", e2e: "통합 확인", land: "반영" }
 const STATUS = { run: "진행 중", ask: "질문 대기", halt: "멈춤", done: "완료", defer: "보류", drop: "버림" }
 const TAB_ST = { ask: "질문", halt: "멈춤" }
 // the status card crab's mood (crab.js)
 const CRAB = { run: "stab", ask: "angry", halt: "scowl", done: "happy", defer: "content", drop: "content" }
 const CARD = { run: "", ask: "ask", halt: "halt", done: "done", defer: "held", drop: "held" }
 // files every run is expected to write, shown dimmed until they exist
-const EXPECTED = { "1-spec": "spec", "2-plan": "plan", "5-checklist": "e2e", "6-land": "land" }
-const NUM_STAGE = { 1: "spec", 2: "plan", 3: "dev", 4: "review", 5: "qa", 6: "land", 7: "land" }
+const EXPECTED = { "1-spec": "spec", "2-build": "build", "5-checklist": "e2e", "6-land": "land" }
+// a run from before build has 2-plan and 3-dev files: both are build's now
+const NUM_STAGE = { 1: "spec", 2: "build", 3: "build", 4: "review", 5: "qa", 6: "land", 7: "land" }
 // runs opened before the numbered names kept these at the root
-const LEGACY = { spec: "spec", plan: "plan", dev: "dev", "qa-integration": "e2e", land: "land" }
+const LEGACY = { spec: "spec", plan: "build", dev: "build", "qa-integration": "e2e", land: "land" }
 const AGENT_FILE = /^(grade|review(-\d+|-groups)?|qa|e2e|test-plan|dev-items|dev-diff|deviation|retro|land-review)$/
 const GROUPS = [["active", "진행 중"], ["complete", "완료"], ["defer", "보류"], ["drop", "버림"]]
 const VIEWABLE = new Set(["pdf", "png", "jpg", "jpeg", "gif", "svg", "webp", "txt", "json"])
@@ -33,7 +34,8 @@ const LIST_MAX = 6
 const $ = (id) => document.getElementById(id)
 const esc = Md.esc
 const enc = encodeURIComponent
-const shortOf = (s) => (s === "qa-integration" ? "e2e" : s)
+// a run from before build was in plan or dev: build's place in the chain
+const shortOf = (s) => (s === "qa-integration" ? "e2e" : s === "plan" || s === "dev" ? "build" : s)
 
 let data = null // [{ name, runs: [run] }]
 let skew = 0 // server clock minus ours
@@ -1426,7 +1428,8 @@ async function showDraw(run, a, keep) {
   let src, plan = null
   try {
     src = await get(a.md.name)
-    if (DRAWN[a.key].plan && run.files.some((f) => f.name === "2-plan.md")) plan = await get("2-plan.md")
+    // the design note: agent/plan.md, or 2-plan.md of a run from before build
+    if (DRAWN[a.key].plan) plan = (await get("agent/plan.md")) ?? (run.files.some((f) => f.name === "2-plan.md") ? await get("2-plan.md") : null)
   } catch {
     return
   }
@@ -2147,7 +2150,7 @@ function repoName(p) {
   return k >= 2 && parts[k - 1] === ".claude" ? parts[k - 2] : parts.pop() || p
 }
 
-// 2-plan.md ## 넘길 것: file name -> what the person does with it
+// the design's ## 넘길 것: file name -> what the person does with it
 function handoffOf(plan) {
   const out = new Map()
   if (!plan) return out

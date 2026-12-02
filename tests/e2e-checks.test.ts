@@ -3,12 +3,12 @@ import type { AgentStatus } from "claude-code"
 import { captureAside, runnerCommand, runnerTask, sessionStatus, startable } from "../hooks/lib/aside.ts"
 import { readConfig, viewOf } from "../hooks/lib/config.ts"
 import { sha256Text } from "../hooks/lib/hash.ts"
-import { checkConfig, judgeCover, parseChecks, parseCover } from "../hooks/lib/parse.ts"
+import { checkConfig, parseChecks, parseCover } from "../hooks/lib/parse.ts"
 import type { CheckRun } from "../hooks/lib/state.ts"
 import { allChecked, asideSection, asideTick, carriedTick, egoTick, handChecked, parseImpact, tick, unchecked, UNSHOT } from "../hooks/stages/qaIntegration.ts"
-import { relay, COVER, DIR, gitSub, planned, ran, SESSION, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
+import { built, relay, COVER, DIR, gitSub, PLAN_FILE, ran, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
-// 2-plan.md's aside checks and how they cover the
+// agent/plan.md's aside checks and how they cover the
 // completion line, config e2e.apps, one rein:e2e-runner agent per check, up
 // to five side by side, each running its own aside session with resume past
 // 10 minutes and writing its result, the ## e2e the hook writes, the
@@ -100,7 +100,7 @@ function host(answers: Record<string, unknown>[], listed: () => string = () => "
   }
 }
 
-describe("2-plan.md's checks and cover (D168, D169)", () => {
+describe("agent/plan.md's checks and cover (D168)", () => {
   const PLAN = (extra: string) => `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n${extra}`
   const CHECK_SECTION = "\n## e2e 확인\n\n### detail\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: /member/detail에서 본다\n- 기대: 우수회원\n- 저장: 없음\n\n### stop-member\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지했다 되돌린다\n- 기대: 일반, 우수회원\n- 저장: 있음\n- 시간: 40\n"
   const REPO = (e2e?: object) => ({ "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": JSON.stringify({ qa: ["t"], ...(e2e ? { e2e } : {}) }), [`${DIR}/1-spec.md`]: SPEC_TEXT })
@@ -148,60 +148,54 @@ describe("2-plan.md's checks and cover (D168, D169)", () => {
     expect((parseChecks(`${one}- 파일: src/login.ts,\n`) as { reason?: string }).reason).toContain("a has an empty file on a `- 파일:` line")
   })
 
-  test("parseCover and judgeCover: parts of the line, checks of the section, test files that are items or exist", () => {
+  test("parseCover: parts of the line, each by e2e checks, a test file, or 확인 불가 with a reason", () => {
     const text = `## 완료 판정 덮기\n\n- "세 번 실패하면" — e2e: detail, stop-member\n- “잠긴다” — 테스트: \`tests/login.test.ts\`\n- "로그인에" - 확인 불가: 화면이 없음\n`
-    const cover = parseCover(text)
-    expect(cover).toEqual({
+    expect(parseCover(text)).toEqual({
       cover: [
         { part: "세 번 실패하면", by: "e2e", checks: ["detail", "stop-member"] },
         { part: "잠긴다", by: "테스트", file: "tests/login.test.ts" },
         { part: "로그인에", by: "확인 불가", reason: "화면이 없음" },
       ],
     })
-    const all = (cover as { cover: Parameters<typeof judgeCover>[0] }).cover
-    expect(judgeCover(all, SPEC_LINE, ["detail", "stop-member"], ["E:/proj/tests/login.test.ts"], [], "E:/proj")).toBeUndefined()
-    expect(judgeCover(all, SPEC_LINE, ["detail", "stop-member"], [], ["E:/proj/tests/login.test.ts"], "E:/proj")).toBeUndefined()
-    const wrong = judgeCover(all, "로그인에 두 번 실패하면 잠긴다", ["detail"], [], [], "E:/proj") ?? ""
-    expect(wrong).toContain('"세 번 실패하면" is not part of the completion line')
-    expect(wrong).toContain('"세 번 실패하면" names stop-member, not a check of `## e2e 확인`')
-    expect(wrong).toContain('"잠긴다" names the test tests/login.test.ts, which is neither')
     expect((parseCover("## 완료 판정 덮기\n\n- 잠긴다 — 확인함\n") as { reason: string }).reason).toContain("not in the form: 잠긴다 — 확인함")
     expect((parseCover("## 완료 판정 덮기\n\n없음\n") as { reason: string }).reason).toContain("has no line")
-    expect(judgeCover([{ part: "잠긴다", by: "확인 불가", reason: "" }], SPEC_LINE, [], [], [], "E:/proj")).toContain("gives no reason")
   })
 
-  test("a config with e2e needs ## e2e 확인, its checks naming its apps; then the plan passes and keeps them", async ($, on) => {
+  test("a config with e2e needs ## e2e 확인, its checks naming its apps; then build passes and keeps them", async ($, on) => {
     const files: Record<string, string> = REPO(E2E)
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" })
-    expect(await planned($, PLAN(COVER))).toContain("D168: 2-plan.md does not pass yet, so the run stays in plan: a repository's config has e2e, so 2-plan.md needs `## e2e 확인`")
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    expect(await built($, PLAN(COVER))).toContain("D168: the worker cannot build from agent/plan.md yet: a repository's config has e2e, so agent/plan.md needs `## e2e 확인`")
     const stray = CHECK_SECTION.replace("- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지", "- 앱: shop\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지")
-    expect(await planned($, PLAN(stray + COVER))).toContain("these checks name an app E:/proj/.rein/config.json e2e.apps does not have: stop-member (shop). The apps are: admin, mobile. Integration qa uses only this config, the first in 2-plan.md's file order with e2e; add the app there, not to the other repositories' configs.")
-    expect(await planned($, PLAN(CHECK_SECTION))).toContain("D169: 2-plan.md does not pass yet, so the run stays in plan: 2-plan.md has no `## 완료 판정 덮기`")
-    const off = '\n## 완료 판정 덮기\n\n- "잠긴다" — e2e: detail, grid\n'
-    expect(await planned($, PLAN(CHECK_SECTION + off))).toContain('"잠긴다" names grid, not a check of `## e2e 확인`')
-    const cover = '\n## 완료 판정 덮기\n\n- "세 번 실패하면 잠긴다" — e2e: detail, stop-member\n- "로그인에" — 테스트: tests/old.test.ts\n'
-    expect(await planned($, PLAN(CHECK_SECTION + cover))).toContain("tests/old.test.ts, which is neither")
-    files["E:/proj/tests/old.test.ts"] = "it()"
-    expect(await planned($, PLAN(CHECK_SECTION + cover))).toContain("now in the dev stage")
+    expect(await built($, PLAN(stray + COVER))).toContain("these checks name an app E:/proj/.rein/config.json e2e.apps does not have: stop-member (shop). The apps are: admin, mobile. Integration qa uses only this config, the first in the design's file order with e2e; add the app there, not to the other repositories' configs.")
+    expect(await built($, PLAN(CHECK_SECTION + COVER))).toContain("Build passed")
     const run = store.get("runs:proj/login-fix") as { checks?: { name: string; minutes?: number }[] }
     expect(run.checks?.map(k => [k.name, k.minutes])).toEqual([["detail", undefined], ["stop-member", 40]])
   })
 
+  test("advance reads the checks again: a design that lost them since the worker was spawned does not pass", async ($, on) => {
+    world(on, REPO(E2E), undefined, { stage: "build", runId: "login-fix" })
+    await $.tool.call(write(PLAN_FILE, PLAN(CHECK_SECTION + COVER)))
+    const { agentId } = (await $.agent.spawn({ tool_use_id: "w", prompt: "구현", description: "build", subagentType: "rein:worker" } as never)) as { agentId?: string }
+    await $.tool.call(write(PLAN_FILE, PLAN(COVER)))
+    await $.tool.call(write(`${DIR}/agent/deviations.md`, "# 이탈 기록\n\n없음\n", agentId))
+    expect(await $.tool.call(ADVANCE)).toEqual(refused("a repository's config has e2e, so agent/plan.md needs `## e2e 확인`"))
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build" })
+  })
+
   test("a check's files are design items or handoff files, kept as the seal names them", async ($, on) => {
-    world(on, REPO(E2E), undefined, { stage: "plan", runId: "login-fix" })
+    world(on, REPO(E2E), undefined, { stage: "build", runId: "login-fix" })
     const filed = (files: string) => CHECK_SECTION.replace("- 저장: 없음\n", `- 저장: 없음\n- 파일: ${files}\n`)
     const handoff = "\n## 넘길 것\n\n### fix.sql\n- DB에 적용한다\n"
-    const cover = '\n## 완료 판정 덮기\n\n- "잠긴다" — e2e: detail\n'
-    expect(await planned($, PLAN(filed("src/login.ts, src/nowhere.ts") + cover))).toContain("D168: 2-plan.md does not pass yet, so the run stays in plan: these checks name a file on `- 파일:` that is neither a `### <path>` item of `## 상세 설계` nor an item of `## 넘길 것`: detail (src/nowhere.ts).")
-    expect(await planned($, PLAN(filed("src/login.ts, FIX.sql") + handoff + cover))).toContain("now in the dev stage")
+    expect(await built($, PLAN(filed("src/login.ts, src/nowhere.ts") + COVER))).toContain("D168: the worker cannot build from agent/plan.md yet: these checks name a file on `- 파일:` that is neither a `### <path>` item of `## 상세 설계` nor an item of `## 넘길 것`: detail (src/nowhere.ts).")
+    expect(await built($, PLAN(filed("src/login.ts, FIX.sql") + handoff + COVER), { writes: { [`${DIR}/handoff/fix.sql`]: "update member set grade = 1;" } })).toContain("Build passed")
     const run = store.get("runs:proj/login-fix") as { planFiles: string[]; checks: { name: string; files?: string[] }[] }
     expect(run.checks.map(k => [k.name, k.files])).toEqual([["detail", [run.planFiles.find(f => f.endsWith("src/login.ts")), `${DIR}/handoff/fix.sql`]], ["stop-member", undefined]])
   })
 
   test("without e2e in the config: no section, or 없음, passes; checks that would never run do not", async ($, on) => {
-    world(on, REPO(), undefined, { stage: "plan", runId: "login-fix" })
-    expect(await planned($, PLAN(CHECK_SECTION + COVER))).toContain("no repository's config has e2e, so these checks would never run: detail, stop-member")
-    expect(await planned($, PLAN("\n## e2e 확인\n\n없음\n" + COVER))).toContain("now in the dev stage")
+    world(on, REPO(), undefined, { stage: "build", runId: "login-fix" })
+    expect(await built($, PLAN(CHECK_SECTION + COVER))).toContain("no repository's config has e2e, so these checks would never run: detail, stop-member")
+    expect(await built($, PLAN("\n## e2e 확인\n\n없음\n" + COVER))).toContain("Build passed")
     expect((store.get("runs:proj/login-fix") as { checks?: unknown[] }).checks).toEqual([])
   })
 
@@ -214,7 +208,7 @@ describe("2-plan.md's checks and cover (D168, D169)", () => {
 describe("one rein:e2e-runner per check, up to five at once", () => {
   const check = (name: string, over: Partial<CheckRun> = {}): CheckRun => ({ name, minutes: 30, spent: 0, app: "admin", ...over })
 
-  test("startable keeps 2-plan.md's order: side by side only checks that save nothing on one app as one account, five at most", () => {
+  test("startable keeps the design's order: side by side only checks that save nothing on one app as one account, five at most", () => {
     const names = (ks: CheckRun[]) => startable(ks).map(k => k.name)
     expect(names(["a", "b", "c", "d", "e", "f"].map(n => check(n)))).toEqual(["a", "b", "c", "d", "e"])
     expect(names([check("a"), check("b", { saves: true }), check("c")])).toEqual(["a"])
@@ -284,7 +278,7 @@ describe("one rein:e2e-runner per check, up to five at once", () => {
     expect(await spawnRunner($)).toEqual(refused("runs a check only while the aside checks of qa-integration wait for their verdicts"))
     await $.agent.spawn(spawnVerifier)
     const verifierTask = spawned.find(s => s.type === "rein:reviewer")!.prompt!
-    expect(verifierTask).toContain(`the \`## 완료 판정 덮기\` section of ${DIR}/2-plan.md (D169)`)
+    expect(verifierTask).toContain(`the \`## 완료 판정 덮기\` section of ${PLAN_FILE} (D169)`)
     expect(verifierTask).toContain("An aside check with screenshots shows a part only when they show it as its 본 것 says (D177)")
     expect(verifierTask).toContain(`## 완료 판정 대조\n\n> ${SPEC_LINE}\n\n- "<part>" — 통과 — <what showed it>`)
     const done = await $.tool.call(write(QAI, `${files[QAI]}\n## 완료 판정 대조\n\n> ${SPEC_LINE}\n\n- "${SPEC_LINE}" — 통과 — e2e: detail — 스크린샷에 우수회원만 체크\n\n판정: 통과\n`, VERIFIER))
@@ -427,11 +421,11 @@ describe("one rein:e2e-runner per check, up to five at once", () => {
     expect(context(await toAside($))).toContain("D101: the run is in the qa-integration stage but halted: http://localhost:3000 did not answer")
   })
 
-  test("2-plan.md's 없음 runs no aside, even with Aside down, and writes a passing ## e2e (D168)", async ($, on) => {
+  test("the design's 없음 runs no aside, even with Aside down, and writes a passing ## e2e (D168)", async ($, on) => {
     const files = filesWith()
     world(on, files, undefined, { ...RUN, checks: [] }, { run: argv => (argv[0] === "aside" ? { exitCode: 1 } : { exitCode: 0, stdout: "ok\n" }) })
-    expect(context(await relay($, ADVANCE))).toContain("D168: the qa commands passed; 2-plan.md's `## e2e 확인` checks no screen")
-    expect(files[QAI]).toContain("방법: 없음 — 2-plan.md에 화면 확인 항목이 없음")
+    expect(context(await relay($, ADVANCE))).toContain("D168: the qa commands passed; the design's `## e2e 확인` checks no screen")
+    expect(files[QAI]).toContain("방법: 없음 — 설계에 화면 확인 항목이 없음")
   })
 })
 
@@ -517,7 +511,7 @@ describe("a failed check asks the user (D173)", () => {
   })
 
   test("the question names the parts of the completion line only the failed checks cover", async ($, on) => {
-    const files = { ...filesWith(), [`${DIR}/2-plan.md`]: '## 완료 판정 덮기\n\n- "세 번 실패하면" — e2e: mobile\n- "잠긴다" — e2e: detail, mobile\n- "로그인에" — 테스트: tests/login.test.ts\n' }
+    const files = { ...filesWith(), [PLAN_FILE]: '## 완료 판정 덮기\n\n- "세 번 실패하면" — e2e: mobile\n- "잠긴다" — e2e: detail, mobile\n- "로그인에" — 테스트: tests/login.test.ts\n' }
     const questions: string[] = []
     world(on, files, q => (questions.push(q), "그대로 멈춤"), RUN, failing())
     await toHalt($)
@@ -527,7 +521,7 @@ describe("a failed check asks the user (D173)", () => {
   })
 
   test("with no part only the failed checks cover, the question says so", async ($, on) => {
-    const files = { ...filesWith(), [`${DIR}/2-plan.md`]: '## 완료 판정 덮기\n\n- "세 번 실패하면 잠긴다" — e2e: detail, mobile\n' }
+    const files = { ...filesWith(), [PLAN_FILE]: '## 완료 판정 덮기\n\n- "세 번 실패하면 잠긴다" — e2e: detail, mobile\n' }
     const questions: string[] = []
     world(on, files, q => (questions.push(q), "그대로 멈춤"), RUN, failing())
     await toHalt($)
@@ -594,8 +588,8 @@ describe("handoff files before e2e (D178)", () => {
   })
 })
 
-describe("2-plan.md changed after it passed: told once, and goto takes it", () => {
-  const PLAN = `${DIR}/2-plan.md`
+describe("agent/plan.md changed after build passed: told once, and goto takes it", () => {
+  const PLAN = PLAN_FILE
   const V1 = `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n\n## e2e 확인\n\n### detail\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: /member/detail에서 본다\n- 기대: 우수회원\n- 저장: 없음\n${COVER}`
   const V2 = V1.replace("에서 본다", "에서 펼침을 체크하고 본다")
   const record = () => store.get("runs:proj/login-fix") as { stage: string; checks?: { todo: string }[]; frozen?: { plan?: string }; e2e?: { path?: string }; halt?: unknown; retries: number }
@@ -604,17 +598,17 @@ describe("2-plan.md changed after it passed: told once, and goto takes it", () =
   const goto = (stage: string) => ({ tool: "mcp__rein__goto", stage }) as never
   const repo = { "E:/proj/.git/HEAD": "" }
 
-  test("a changed 2-plan.md is told once; the run and its design stay", async ($, on) => {
+  test("a changed agent/plan.md is told once; the run and its design stay", async ($, on) => {
     world(on, { ...filesWith(), ...repo, [PLAN]: V1 }, undefined, at("qa-integration"), host([]))
     const r = await $.tool.call(edit(V2))
-    expect(context(r)).toContain("2-plan.md changed after it passed")
+    expect(context(r)).toContain(`${PLAN} changed after build passed`)
     expect(context(r)).toContain("call mcp__rein__goto")
     expect(record()).toMatchObject({ stage: "qa-integration", frozen: { plan: V1 } })
     expect(record().checks![0]!.todo).toBe(CHECKS[0]!.todo)
-    expect(context(await $.tool.call({ tool: "Bash", command: "ls" } as never))).not.toContain("2-plan.md changed")
+    expect(context(await $.tool.call({ tool: "Bash", command: "ls" } as never))).not.toContain("changed after build passed")
   })
 
-  test("goto qa-integration reads 2-plan.md again and runs the entry, the qa commands skipped", async ($, on) => {
+  test("goto qa-integration reads agent/plan.md again and runs the entry, the qa commands skipped", async ($, on) => {
     world(on, { ...filesWith(), ...repo, [PLAN]: V2 }, undefined, { ...at("qa-integration"), retries: 1 }, host([]))
     const r = await $.tool.call(goto("qa-integration"))
     expect(context(r)).toContain("5-checklist.md")
@@ -628,12 +622,12 @@ describe("2-plan.md changed after it passed: told once, and goto takes it", () =
     world(on, { ...filesWith(), ...repo, [PLAN]: V1 }, undefined, running, host([]))
     expect(await $.tool.call(goto("qa-integration"))).toEqual(refused("integration checks are still open (detail)"))
     expect(record()).toMatchObject({ stage: "qa-integration", e2e: { path: "aside" } })
-    expect(context(await $.tool.call(goto("plan")))).toContain("The run is now in the plan stage.")
+    expect(context(await $.tool.call(goto("build")))).toContain("The run is now in the build stage.")
   })
 
-  test("goto past plan with a 2-plan.md that does not pass is refused, and nothing moves", async ($, on) => {
+  test("goto past build with an agent/plan.md the hook cannot read is refused, and nothing moves", async ($, on) => {
     world(on, { ...filesWith(), ...repo, [PLAN]: V1.replace("- 앱: admin", "- 앱: nope") }, undefined, at("qa-integration"), host([]))
-    expect(await $.tool.call(goto("dev"))).toEqual(refused("2-plan.md, and it does not pass"))
+    expect(await $.tool.call(goto("review"))).toEqual(refused(`${PLAN}, and it cannot read it`))
     expect(record().stage).toBe("qa-integration")
   })
 })
@@ -714,7 +708,7 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
         "항목마다 할 일을 화면에서 해 보고, 기대대로 보이는 줄의 칸을 `[x]`로 체크하세요.\n\n" +
         "- 직접 확인했으면: 모든 칸을 체크한 뒤 `/rein:land`\n" +
         "- aside에 맡기려면: `/rein:e2e` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다\n" +
-        "- 문제가 있으면: 메인 세션에 말하세요. dev로 되돌릴 수 있습니다\n\n" +
+        "- 문제가 있으면: 메인 세션에 말하세요. build로 되돌릴 수 있습니다\n\n" +
         "## 회원상세\n\n- 접근: 회원 > 회원관리 > 회원상세\n- 앱: admin (http://localhost:8090)\n- 주의: 로그인 뒤 환영 안내는 [건너뛰기]\n\n" +
         "- **휴면 회원의 회원유형** — 변경 확인 · `detail`\n  - 계정: 따로 없음 — admin 앱의 login 설정대로\n" +
         "  - 할 일:\n    1. /member/detail를 연다\n    2. 회원 테스트회원A를 검색해 회원유형을 본다\n" +
@@ -749,9 +743,9 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     await relay($, ADVANCE)
     expect(await $.tool.call(ADVANCE)).toEqual(asks(`this needs a decision; nothing changed.`))
     const question = ((await $.tool.call(ADVANCE)) as { result: string }).result
-    expect(question).toContain('"직접 확인 완료", "e2e 실행 (Aside)", "e2e 실행 (Ego)", "dev로 보냄", "plan으로 보냄"')
+    expect(question).toContain('"직접 확인 완료", "e2e 실행 (Aside)", "e2e 실행 (Ego)", "build로 보냄"')
     expect(question).not.toContain("재시도")
-    expect(await $.tool.call(answer("나중에"))).toEqual(refused(`answer takes one of "직접 확인 완료", "e2e 실행 (Aside)", "e2e 실행 (Ego)", "dev로 보냄", "plan으로 보냄", and "나중에" is none of them, so nothing changed.`))
+    expect(await $.tool.call(answer("나중에"))).toEqual(refused(`answer takes one of "직접 확인 완료", "e2e 실행 (Aside)", "e2e 실행 (Ego)", "build로 보냄", and "나중에" is none of them, so nothing changed.`))
     expect(await status($)).toContain("e2e: wait")
   })
 
@@ -774,25 +768,14 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     expect(await status($)).toContain("stage: land\n")
   })
 
-  test("dev로 보냄 sends the run to dev with the checklist and counts nothing", async ($, on) => {
+  test("build로 보냄 sends the run to build with the checklist and counts nothing", async ($, on) => {
     const files = filesWith()
     world(on, files, undefined, RUN, host([]))
     await relay($, ADVANCE)
     expect(await $.tool.call(write(LIST, `${files[LIST]}\n## 찾은 문제\n\n- detail: 회원유형이 일반으로 보임\n`))).toEqual(expect.objectContaining({ result: "ok" }))
-    const r = await $.tool.call(answer("dev로 보냄"))
+    const r = await $.tool.call(answer("build로 보냄"))
     expect(context(r)).toContain(`The user found a problem in the integration test; ${LIST} holds the checklist and what they found.`)
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "dev", retries: 0, failFile: LIST })
-  })
-
-  test("plan으로 보냄 sends the run to plan with the checklist as a design problem and counts nothing", async ($, on) => {
-    const files = filesWith()
-    world(on, files, undefined, RUN, host([]))
-    await relay($, ADVANCE)
-    expect(await $.tool.call(write(LIST, `${files[LIST]}\n## 찾은 문제\n\n- detail: 설계한 화면이 아니다\n`))).toEqual(expect.objectContaining({ result: "ok" }))
-    const r = await $.tool.call(answer("plan으로 보냄"))
-    expect(context(r)).toContain(`The user found a problem in the integration test; ${LIST} holds the checklist and what they found.`)
-    expect(context(r)).toContain("D62")
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "plan", d62: true, back: SESSION, failFile: LIST, retries: 0 })
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build", retries: 0, failFile: LIST })
   })
 
   test("e2e 실행 runs the aside checks; each one that passes checks its box", async ($, on) => {
@@ -909,7 +892,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
     name: k.name, minutes: 10, spent: 0, exec: "x", todo: k.todo, expect: k.expect, session, observed: "우수회원", verdict: "통과",
     evidence: `agent/evidence/${k.name}/1`, shots: [`agent/evidence/${k.name}/1/shot.png`], files: { [file]: await hashOf(text) },
   })
-  // the run back in qa after a dev retry that left login.ts as it was and
+  // the run back in qa after a build retry that left login.ts as it was and
   // left view.ts as `view`; both checks passed before, on w1.
   const retried = async (view: string) => ({
     ...RUN, planFiles: [SRC, VIEW], writes: [SRC, VIEW], checks: FILED, retries: 1,
@@ -943,7 +926,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
-  test("back from dev, a check whose file changed waits for rein:impact; touched, it runs again, and the other comes checked and says so in ## e2e", async ($, on) => {
+  test("back from build, a check whose file changed waits for rein:impact; touched, it runs again, and the other comes checked and says so in ## e2e", async ($, on) => {
     const files = filesNow("w2")
     world(on, files, undefined, await retried("w2"), host([ok(out(S3, "우수회원", "통과"))]))
     expect(context(await relay($, ADVANCE))).toContain("files they rest on changed since: mobile. Before the checklist is written, spawn rein:impact")
@@ -1050,14 +1033,14 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(await status($)).toContain("stage: qa-integration\n")
   })
 
-  test("dev로 보냄 on a failed check keeps the passes for the next visit", async ($, on) => {
+  test("build로 보냄 on a failed check keeps the passes for the next visit", async ($, on) => {
     const sealed = { [SRC]: await hashOf("v1"), [VIEW]: await hashOf("w1") }
-    world(on, filesNow(), () => "dev로 보냄", { ...RUN, planFiles: [SRC, VIEW], checks: FILED, sealed }, host([ok(out(S1, "우수회원", "통과")), ok(out(S2, "공란", "실패"))]))
+    world(on, filesNow(), () => "build로 보냄", { ...RUN, planFiles: [SRC, VIEW], checks: FILED, sealed }, host([ok(out(S1, "우수회원", "통과")), ok(out(S2, "공란", "실패"))]))
     await toAside($)
     await runCheck($, "detail", S1, "우수회원", "통과")
     await runCheck($, "mobile", S2, "공란", "실패")
     await relay($, ADVANCE)
-    expect(record()).toMatchObject({ stage: "dev", retries: 0 })
+    expect(record()).toMatchObject({ stage: "build", retries: 0 })
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
@@ -1070,7 +1053,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
   })
 
   test("a design goto takes again drops the pass of a check it changed", async ($, on) => {
-    const PLAN = `${DIR}/2-plan.md`
+    const PLAN = PLAN_FILE
     const V1 = `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n\n## e2e 확인\n\n### detail\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: /member/detail에서 본다\n- 기대: 우수회원\n- 저장: 없음\n${COVER}`
     world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: V1 }, undefined, { ...(await retried("w1")), stage: "review", frozen: { spec: SPEC_TEXT, plan: V1 } }, host([]))
     await $.tool.call({ tool: "Write", file_path: PLAN, content: V1.replace("에서 본다", "에서 펼치고 본다") } as never)
@@ -1081,15 +1064,15 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(record().passed).toBeUndefined()
   })
 
-  // 2-plan.md whose detail check is FILED[0] as it was; `approach` is its 접근 방법.
-  const PLAN = `${DIR}/2-plan.md`
+  // agent/plan.md whose detail check is FILED[0] as it was; `approach` is its 접근 방법.
+  const PLAN = PLAN_FILE
   const planWith = (approach: string) => {
     const k = FILED[0]!
     return `## 접근 방법\n\n${approach}\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n\n## e2e 확인\n\n### ${k.name}\n- 제목: t\n- 구분: 변경\n- 앱: ${k.app}\n- 페이지: ${k.page}\n- 경로: ${k.route}\n- 할 일: ${k.todo}\n- 기대: ${k.expect}\n- 저장: 없음\n- 파일: src/login.ts\n${COVER}`
   }
   // the run in review on planWith("a"), its config frozen as `hash`.
   const reviewed = async (hash: string) => ({ ...(await retried("w1")), stage: "review", configHashes: { "E:/proj": hash }, frozen: { spec: SPEC_TEXT, plan: planWith("a") } })
-  // 2-plan.md rewritten with another 접근 방법, and goto takes it.
+  // agent/plan.md rewritten with another 접근 방법, and goto takes it.
   const redesign = async ($: Engine) => {
     await $.tool.call({ tool: "Write", file_path: PLAN, content: planWith("b") } as never)
     await $.tool.call({ tool: "mcp__rein__goto", stage: "qa" } as never)
@@ -1145,7 +1128,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
     ego: { profile: "p1", space: "s", spentMs: 0 }, files,
   })
 
-  test("back from dev, a layout check whose screen the change does not reach comes checked and does not run", async ($, on) => {
+  test("back from build, a layout check whose screen the change does not reach comes checked and does not run", async ($, on) => {
     const files: Record<string, string> = { ...filesNow(), [OTHER]: "o2", [`${DIR}/1-mockup.html`]: MOCKUP }
     const before = await retried("w1")
     const was = { ...before.sealed, [OTHER]: await hashOf("o1") }

@@ -94,7 +94,7 @@ describe("comments handed over with the user's prompt", () => {
 
   test("outside spec the drafts stay", async ($, on) => {
     const files: Record<string, string> = { [FILE]: store(comment(1, "draft")) }
-    world(on, files, () => undefined, { stage: "plan", runId: "login-fix" }, renaming(files))
+    world(on, files, () => undefined, { stage: "build", runId: "login-fix" }, renaming(files))
     on("prompt.submit", async (_$, e) => ({ text: e.text, context: e.context }))
     expect(await submit($)).toBeUndefined()
     expect(read(files)[0]!.status).toBe("draft")
@@ -150,8 +150,8 @@ describe("mcp__rein__comment", () => {
 
   test("is refused outside spec", async ($, on) => {
     const files: Record<string, string> = { [FILE]: store(comment(1, "sent")) }
-    world(on, files, () => undefined, { stage: "plan", runId: "login-fix" }, renaming(files))
-    expect(await $.tool.call(mark(1, "done", "x"))).toEqual(refused("comments on 1-mockup.html are marked in the spec stage only; the run is in plan."))
+    world(on, files, () => undefined, { stage: "build", runId: "login-fix" }, renaming(files))
+    expect(await $.tool.call(mark(1, "done", "x"))).toEqual(refused("comments on 1-mockup.html are marked in the spec stage only; the run is in build."))
     expect(read(files)[0]!.status).toBe("sent")
   })
 
@@ -172,7 +172,7 @@ describe("spec's End with comments", () => {
     expect(first.deny).toContain("#2 on order0101, element search.status:")
     expect(read(files).map(c => c.status)).toEqual(["sent", "sent", "declined"])
     expect(files[TRACE]).toContain(`"via":"advance","comments":[2]`)
-    // the approval through /rein:plan waits too.
+    // the approval through /rein:build waits too.
     const approve = (await $.tool.call({ tool: "mcp__rein__advance", answer: "승인" } as never)) as { deny?: string }
     expect(approve.deny).toContain("not marked: #1, #2)")
     expect(approve.deny).not.toContain("The user left")

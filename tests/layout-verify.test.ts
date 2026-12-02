@@ -2,7 +2,7 @@ import { describe, expect } from "claude-code/testing"
 import { importLine } from "../hooks/lib/egoHarness.ts"
 import { MARK, PROBE_SCRIPT, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
 import { layoutCheck, parseLayoutVerdict, tickLayout, toBeSources } from "../hooks/lib/layout.ts"
-import { devTask } from "../hooks/stages/dev.ts"
+import { workerTask } from "../hooks/stages/build.ts"
 import type { Run } from "../hooks/lib/state.ts"
 import { DIR, gitSub, grade, ran, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
@@ -65,11 +65,11 @@ describe("the layout check's pieces", () => {
   })
 
   test("the worker is given each to-be screen of `## 배치 대조`, with its rendered picture", () => {
-    const run = { v: 2, stage: "dev", runId: "login-fix", rules: [], retries: 0, planFiles: ["E:/proj/a.jsp"], layouts: [{ anchor: "dash0101", page: "대시보드", route: "홈 > 대시보드", look: "도넛 두 개" }] } as unknown as Run
-    const task = devTask(run, DIR, "E:/proj", { dash0101: "agent/layout/mockup/dash0101.png" })
+    const run = { v: 2, stage: "build", runId: "login-fix", rules: [], retries: 0, planFiles: ["E:/proj/a.jsp"], layouts: [{ anchor: "dash0101", page: "대시보드", route: "홈 > 대시보드", look: "도넛 두 개" }] } as unknown as Run
+    const task = workerTask(run, DIR, "E:/proj", "", { dash0101: "agent/layout/mockup/dash0101.png" })
     expect(task).toContain("Screens to build as drawn.")
     expect(task).toContain(`- #dash0101 (대시보드): ${HTML}#dash0101, rendered as ${DIR}/agent/layout/mockup/dash0101.png; compare: 도넛 두 개`)
-    expect(devTask({ ...run, layouts: undefined }, DIR, "E:/proj")).not.toContain("Screens to build")
+    expect(workerTask({ ...run, layouts: undefined }, DIR, "E:/proj", "")).not.toContain("Screens to build")
   })
 })
 
@@ -213,7 +213,7 @@ describe("spec's layout check", () => {
 // integration qa's layout check: on the ego path each to-be
 // screen of `## 배치 대조` is an ego check, 배치-<id>, judged by
 // rein:layout-verifier against the rendered to-be; a match checks the screen's
-// box, and when only layout checks failed the run goes back to dev on its own.
+// box, and when only layout checks failed the run goes back to build on its own.
 describe("integration qa's layout check", () => {
   const APPS = { admin: { url: "http://localhost:8090", login: "test-pass", profile: "Tester1" } }
   const E2E = { apps: APPS, production: ["app.example.com"], backends: [] }
@@ -329,15 +329,15 @@ describe("integration qa's layout check", () => {
     expect((store.get("runs:proj/login-fix") as Run).halt).toBeUndefined()
   })
 
-  test("when only layout checks fail the run goes back to dev on its own, with what differs", async ($, on) => {
+  test("when only layout checks fail the run goes back to build on its own, with what differs", async ($, on) => {
     const fs = files()
     world(on, fs, () => undefined, RUN, ego(fs))
     await toEgo($)
     await passDetail($)
     const r = await judgeLayout($, "- 배치 #dash0101: 실패 — 도넛: to-be는 오른쪽 위, 화면은 아래", "실패")
-    expect(context(r)).toContain("Only layout checks failed (#dash0101): the screen as built differs from the to-be of 1-mockup.html, so the run goes back to dev on its own")
+    expect(context(r)).toContain("Only layout checks failed (#dash0101): the screen as built differs from the to-be of 1-mockup.html, so the run goes back to build on its own")
     const run = store.get("runs:proj/login-fix") as Run
-    expect(run.stage).toBe("dev")
+    expect(run.stage).toBe("build")
     expect(run.retries).toBe(1)
     expect(run.failFile).toBe(`${DIR}/agent/layout-fails.md`)
     expect(run.layoutFails).toEqual({ dash0101: 1 })

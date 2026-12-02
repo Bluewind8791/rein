@@ -26,16 +26,16 @@ describe("park", () => {
   test("보류 moves the folder to defer/, keeps the record without an owner and frees the session", async ($, on) => {
     const questions: string[] = []
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, q => (questions.push(q), "보류"), { stage: "dev", runId: "login-fix" })
+    world(on, files, q => (questions.push(q), "보류"), { stage: "build", runId: "login-fix" })
     const r = await relay($, PARK("나중에 이어서 하자고 함\n`rm -rf`"))
     expect(r).toEqual(expect.objectContaining({ result: expect.stringContaining(`The user put the run aside (보류). Its folder is now ${DEFER}`) }))
-    expect(questions[0]).toContain("run login-fix(dev 단계)을 멈출까요?")
+    expect(questions[0]).toContain("run login-fix(build 단계)을 멈출까요?")
     expect(questions[0]).toContain("> 나중에 이어서 하자고 함\n> 'rm -rf'")
     expect(files[`${DEFER}/1-spec.md`]).toBe(SPEC_TEXT)
     expect(files[`${DIR}/1-spec.md`]).toBeUndefined()
-    expect(files[`${DEFER}/agent/trace.jsonl`]).toContain(`"ev":"park","stage":"dev","answer":"보류"`)
+    expect(files[`${DEFER}/agent/trace.jsonl`]).toContain(`"ev":"park","stage":"build","answer":"보류"`)
     expect(files[`${DEFER}/agent/trace.jsonl`]).toContain(`"state":"defer"`)
-    expect(await status($)).toBe("No Rein run is open in this session.\nResumable runs of this project (mcp__rein__resume with the runId; the user confirms):\n- login-fix: spec (stage dev, deferred)")
+    expect(await status($)).toBe("No Rein run is open in this session.\nResumable runs of this project (mcp__rein__resume with the runId; the user confirms):\n- login-fix: spec (stage build, deferred)")
     // No run: writes go through, and a new run can open.
     expect(await $.tool.call({ tool: "Write", file_path: "E:/proj/src/a.ts", content: "x" } as never)).toEqual(expect.objectContaining({ result: "ok" }))
     expect(await $.tool.call(OPEN("next-task"))).toEqual(expect.objectContaining({ result: expect.stringContaining("Run opened") }))
@@ -94,14 +94,14 @@ describe("park", () => {
 
   test("a folder that cannot move refuses the change and leaves the run as it was (D144)", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "폐기", { stage: "dev", runId: "login-fix" }, { move: () => false })
-    expect(await relay($, PARK())).toEqual(refused("D144: the run folder could not be moved (The process cannot access the file because it is being used by another process.), so nothing changed; the run stays open in dev."))
+    world(on, files, () => "폐기", { stage: "build", runId: "login-fix" }, { move: () => false })
+    expect(await relay($, PARK())).toEqual(refused("D144: the run folder could not be moved (The process cannot access the file because it is being used by another process.), so nothing changed; the run stays open in build."))
     expect(files[`${DIR}/1-spec.md`]).toBe(SPEC_TEXT)
-    expect(await status($)).toContain("stage: dev")
+    expect(await status($)).toContain("stage: build")
   })
 
   test("the move runs PowerShell with the paths in the environment on Windows, mv elsewhere", async ($, on) => {
-    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => "보류", { stage: "dev", runId: "login-fix" })
+    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => "보류", { stage: "build", runId: "login-fix" })
     await relay($, PARK())
     expect(moves[0]!.argv.slice(0, 4)).toEqual(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"])
     expect(moves[0]!.argv[4]).toContain("[IO.Directory]::Move($env:REIN_FROM, $env:REIN_TO)")
@@ -216,7 +216,7 @@ describe("resume", () => {
   })
 
   // the skill the user types in a new session finds the runs that wait for it.
-  test("the list names the skill each run waits for: spec and plan while their file is as it stopped, and the integration wait", async ($, on) => {
+  test("the list names the skill each run waits for: spec while its file is as it stopped, and the integration wait; a run left waiting in plan waits for nothing now", async ($, on) => {
     const spec = "# 잠금\n\n## 완료 판정\n\nx\n"
     const files: Record<string, string> = {
       [`${REIN}/active/a-spec/1-spec.md`]: spec,
@@ -228,13 +228,13 @@ describe("resume", () => {
     world(on, files, () => undefined, null, {
       store: {
         "runs:proj/a-spec": run("a-spec", { stage: "spec", status: "active", owner: "s0", waits: { stage: "spec", hash: await sha256Text(spec) } }),
-        "runs:proj/b-plan": run("b-plan", { stage: "plan", status: "defer", waits: { stage: "plan", hash: await sha256Text("처음 설계") } }),
+        "runs:proj/b-plan": run("b-plan", { stage: "plan", status: "defer", waits: { stage: "plan", hash: await sha256Text("고친 설계") } }),
         "runs:proj/c-qa": run("c-qa", { stage: "qa-integration", status: "active", owner: "s0", e2e: { path: "wait" } }),
       },
     })
     const shown = await status($)
-    expect(shown).toContain("- a-spec: 잠금 (stage spec, waits for /rein:plan, active in another session)")
-    expect(shown).toContain("- b-plan: 잠금 (stage plan, deferred)")
+    expect(shown).toContain("- a-spec: 잠금 (stage spec, waits for /rein:build, active in another session)")
+    expect(shown).toContain("- b-plan: 잠금 (stage build, deferred)")
     expect(shown).toContain("- c-qa: 잠금 (stage qa-integration, waits for /rein:land or /rein:e2e, active in another session)")
   })
 
@@ -278,12 +278,12 @@ describe("resume", () => {
   test("refused while a run is open; an unknown runId or 취소 changes nothing", async ($, on) => {
     let answer = "취소"
     const files: Record<string, string> = { ...oldFiles("defer"), [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => answer, { stage: "plan", runId: "login-fix" }, { store: { "runs:proj/old-run": { ...OLD, status: "defer" } } })
-    expect(await relay($, RESUME("old-run"))).toEqual(refused("D59: this session already has a run open (login-fix, stage plan); one run per session. Call mcp__rein__park first"))
+    world(on, files, () => answer, { stage: "build", runId: "login-fix" }, { store: { "runs:proj/old-run": { ...OLD, status: "defer" } } })
+    expect(await relay($, RESUME("old-run"))).toEqual(refused("D59: this session already has a run open (login-fix, stage build); one run per session. Call mcp__rein__park first"))
     answer = "보류"
     await relay($, PARK())
     answer = "취소"
-    expect(await relay($, RESUME("nope"))).toEqual(refused("D147: nope is not a run this session can resume. Resumable runs of this project:\n- login-fix: spec (stage plan, deferred)\n- old-run: 리뷰 상세 블록 삭제 (stage land, deferred)"))
+    expect(await relay($, RESUME("nope"))).toEqual(refused("D147: nope is not a run this session can resume. Resumable runs of this project:\n- login-fix: spec (stage build, deferred)\n- old-run: 리뷰 상세 블록 삭제 (stage land, deferred)"))
     expect(await relay($, RESUME("old-run"))).toEqual(refused("D147: old-run is not resumed. Nothing changed."))
     expect(files[`${REIN}/defer/old-run/6-land.md`]).toBe("msg")
   })
@@ -308,8 +308,8 @@ describe("open_run", () => {
   })
 
   test("one run per session: a second open_run is refused and points to park (D59)", async ($, on) => {
-    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, undefined, { stage: "dev", runId: "login-fix" })
-    expect(await $.tool.call(OPEN("other"))).toEqual(refused("D59: this session already has a run open (login-fix, stage dev). A second run cannot be opened; if the user wants to stop that one, call mcp__rein__park"))
+    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, undefined, { stage: "build", runId: "login-fix" })
+    expect(await $.tool.call(OPEN("other"))).toEqual(refused("D59: this session already has a run open (login-fix, stage build). A second run cannot be opened; if the user wants to stop that one, call mcp__rein__park"))
   })
 
   test("the result lists this project's deferred runs", async ($, on) => {
@@ -405,7 +405,7 @@ describe("v0.2.0 keys (D149)", () => {
 
   test("this session's own run:<id> when it already points to a run is deferred, and the pointer stays", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT, [`${REIN}/old-run/1-spec.md`]: "# 옛 run\n", [`${REIN}/old-run/trace.jsonl`]: LOAD(SESSION) }
-    world(on, files, undefined, { stage: "dev", runId: "login-fix" }, { store: { [`run:${SESSION}`]: { ...OLD } } })
+    world(on, files, undefined, { stage: "build", runId: "login-fix" }, { store: { [`run:${SESSION}`]: { ...OLD } } })
     const shown = await status($)
     expect(shown).toContain("runId: login-fix")
     expect(files[`${REIN}/defer/old-run/1-spec.md`]).toBe("# 옛 run\n")
@@ -415,7 +415,7 @@ describe("v0.2.0 keys (D149)", () => {
 
 // Rein does not hold the main session to a row, so what changed while
 // the run was parked is measured as any of its changes is: against the
-// frozen 1-spec.md and 2-plan.md and dev's seal. Files off the design move nothing.
+// frozen 1-spec.md and design note and build's seal. Files off the design move nothing.
 describe("changes while parked (D176)", () => {
   const PLANNED = "E:/proj/src/login.ts"
   const sealOf = async (text: string) => sha256Text(btoa(String.fromCharCode(...new TextEncoder().encode(text))))
@@ -430,10 +430,10 @@ describe("changes while parked (D176)", () => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT, [PLANNED]: "v1" }
     world(on, files, answers(questions), await QA())
     await relay($, PARK("내일 이어서"))
-    expect(questions[0]).toContain("이어받을 때 승인된 1-spec.md·2-plan.md나 dev가 넘긴 설계 파일이 바뀌어 있으면 알려 주고, run은 그 단계에 그대로 둡니다.")
+    expect(questions[0]).toContain("이어받을 때 승인된 1-spec.md, build가 통과한 agent/plan.md나 build가 넘긴 파일이 바뀌어 있으면 알려 주고, run은 그 단계에 그대로 둡니다.")
     files[PLANNED] = "v2 written while parked"
     const r = await relay($, RESUME("login-fix"))
-    expect(context(r)).toContain(`these files changed after dev passed: ${PLANNED}`)
+    expect(context(r)).toContain(`these files changed after build passed: ${PLANNED}`)
     expect(context(r)).toContain("invoke the rein:qa skill")
     const shown = await status($)
     expect(shown).toContain("stage: qa")
@@ -465,19 +465,19 @@ describe("changes while parked (D176)", () => {
 
   test("a store write that fails after the move puts the folder back (F4)", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "보류", { stage: "dev", runId: "login-fix" }, { storeFails: (k, v) => k === "runs:proj/login-fix" && (v as { status?: string }).status === "defer" })
+    world(on, files, () => "보류", { stage: "build", runId: "login-fix" }, { storeFails: (k, v) => k === "runs:proj/login-fix" && (v as { status?: string }).status === "defer" })
     const r = await relay($, PARK())
     expect(r).toEqual(refused("the store could not be written ("))
     expect(r).toEqual(refused(`the folder is back in ${DIR}`))
     expect(files[`${DIR}/1-spec.md`]).toBe(SPEC_TEXT)
-    expect(await status($)).toContain("stage: dev")
+    expect(await status($)).toContain("stage: build")
   })
 })
 
 describe("moves and ownership (D144)", () => {
   test("trace lines around a park never make active/<runId> again", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "보류", { stage: "dev", runId: "login-fix" })
+    world(on, files, () => "보류", { stage: "build", runId: "login-fix" })
     const [parked] = await Promise.all([relay($, PARK()), $.tool.call(STATUS), $.tool.call(STATUS), $.tool.call(STATUS)])
     expect(parked).toEqual(expect.objectContaining({ result: expect.stringContaining("보류") }))
     await $.tool.call(STATUS)
@@ -487,7 +487,7 @@ describe("moves and ownership (D144)", () => {
 
   test("a run folder deleted by hand does not hold the run: park changes the store and says so (U72)", async ($, on) => {
     const files: Record<string, string> = {}
-    world(on, files, () => "폐기", { stage: "dev", runId: "login-fix" })
+    world(on, files, () => "폐기", { stage: "build", runId: "login-fix" })
     const r = await relay($, PARK())
     expect(r).toEqual(expect.objectContaining({ result: expect.stringContaining(`The run folder ${DIR} was already gone`) }))
     expect(files[`${DROP}/agent/trace.jsonl`]).toContain(`"folder":"missing"`)
@@ -516,7 +516,7 @@ describe("moves and ownership (D144)", () => {
 
   test("an active run whose folder already sits at the destination closes without a move", async ($, on) => {
     const files: Record<string, string> = { [`${DROP}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "폐기", { stage: "dev", runId: "login-fix" })
+    world(on, files, () => "폐기", { stage: "build", runId: "login-fix" })
     const r = await relay($, PARK())
     expect(r).toEqual(expect.objectContaining({ result: expect.stringContaining("The user dropped the run (폐기)") }))
     expect(moves).toEqual([])
@@ -527,9 +527,9 @@ describe("moves and ownership (D144)", () => {
   test("a run taken over before the answer comes is not closed by this session", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
     world(on, files, () => {
-      store.set("runs:proj/login-fix", { stage: "dev", runId: "login-fix", status: "active", owner: "s2" })
+      store.set("runs:proj/login-fix", { stage: "build", runId: "login-fix", status: "active", owner: "s2" })
       return "폐기"
-    }, { stage: "dev", runId: "login-fix" })
+    }, { stage: "build", runId: "login-fix" })
     const r = await relay($, PARK())
     expect(r).toEqual(refused("D145: the run login-fix is no longer this session's"))
     expect(files[`${DIR}/1-spec.md`]).toBe(SPEC_TEXT)
@@ -538,7 +538,7 @@ describe("moves and ownership (D144)", () => {
 
   test("park 폐기 and a second park answered together close the run once", async ($, on) => {
     const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
-    world(on, files, () => "폐기", { stage: "dev", runId: "login-fix" })
+    world(on, files, () => "폐기", { stage: "build", runId: "login-fix" })
     const both = await Promise.all([relay($, PARK()), relay($, PARK())])
     expect(both.filter(r => (r as { result?: string }).result !== undefined).length).toBe(1)
     expect(files[`${DROP}/1-spec.md`]).toBe(SPEC_TEXT)
@@ -638,7 +638,7 @@ describe("the session's name", () => {
 describe("the store near its limit", () => {
   // A run another session left open, its frozen 1-spec.md large enough to fill the store past 3 MiB.
   const leftover = (mib: number) => ({
-    "runs:proj/old-run": { v: 2, stage: "plan", runId: "old-run", status: "active", owner: "s0", rules: [], writes: [], retries: 0, frozen: { spec: "x".repeat(mib * 1024 * 1024) } },
+    "runs:proj/old-run": { v: 2, stage: "build", runId: "old-run", status: "active", owner: "s0", rules: [], writes: [], retries: 0, frozen: { spec: "x".repeat(mib * 1024 * 1024) } },
     "session:s0": { project: "proj", runId: "old-run" },
   })
 
@@ -657,9 +657,9 @@ describe("the store near its limit", () => {
   })
 
   test("past 3 MiB status of an open run warns too", async ($, on) => {
-    world(on, {}, undefined, { stage: "dev", runId: "login-fix" }, { store: leftover(3.2) })
+    world(on, {}, undefined, { stage: "build", runId: "login-fix" }, { store: leftover(3.2) })
     const text = await status($)
-    expect(text).toContain("stage: dev")
+    expect(text).toContain("stage: build")
     expect(text).toContain("- proj/old-run (active, 3277 KB)")
   })
 

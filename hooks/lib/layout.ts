@@ -126,7 +126,7 @@ export function redrawLines(dir: string, fails: number, boxes: string[]): string
 // is an ego check of its own, `배치-<id>`: a rein:ego-driver opens the screen
 // as built and screenshots it, and rein:layout-verifier, as its judge,
 // compares it with the to-be. 맞음 checks the screen's box in 5-checklist.md;
-// when only such checks failed, the run goes back to dev on its own.
+// when only such checks failed, the run goes back to build on its own.
 export const LAYOUT_PREFIX = "배치-"
 export const isLayoutCheck = (name: string) => name.startsWith(LAYOUT_PREFIX)
 export const layoutIdOf = (name: string) => name.slice(LAYOUT_PREFIX.length)

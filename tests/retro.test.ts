@@ -56,14 +56,14 @@ describe("retro", () => {
   })
 
   test("폐기 names rein:retro with the drop folder", async ($, on) => {
-    world(on, files(), () => "폐기", { stage: "dev", runId: "login-fix" })
+    world(on, files(), () => "폐기", { stage: "build", runId: "login-fix" })
     const r = (await relay($, PARK)) as { result: string }
     expect(r.result).toContain(`invoke the rein:retro skill. Run folder: ${DROP}.`)
     expect(await check($, "Write", { file_path: `${DROP}/7-retro.md`, content: "x" })).toEqual(allow)
   })
 
   test("보류 names no retrospective and allows nothing", async ($, on) => {
-    world(on, files(), () => "보류", { stage: "dev", runId: "login-fix" })
+    world(on, files(), () => "보류", { stage: "build", runId: "login-fix" })
     const r = (await relay($, PARK)) as { result: string }
     expect(r.result).not.toContain("rein:retro")
     expect(await check($, "Read", { file_path: NOW })).toEqual(ask)
@@ -71,14 +71,14 @@ describe("retro", () => {
   })
 
   test("without a transcript found it says so", async ($, on) => {
-    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => "폐기", { stage: "dev", runId: "login-fix" })
+    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => "폐기", { stage: "build", runId: "login-fix" })
     const r = (await relay($, PARK)) as { result: string }
     expect(r.result).toContain(`invoke the rein:retro skill. Run folder: ${DROP}. No transcript of the run's main session was found.`)
   })
 
   test("a new run ends the allowance", async ($, on) => {
     let parks = 0
-    world(on, files(), () => (parks++ === 0 ? "폐기" : "보류"), { stage: "dev", runId: "login-fix" })
+    world(on, files(), () => (parks++ === 0 ? "폐기" : "보류"), { stage: "build", runId: "login-fix" })
     await relay($, PARK)
     expect(await check($, "Read", { file_path: NOW })).toEqual(allow)
     await $.tool.call({ tool: "mcp__rein__open_run", runId: "next-task" } as never)

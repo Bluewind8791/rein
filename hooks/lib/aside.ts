@@ -114,7 +114,7 @@ export const isOpen = (k: CheckRun) => !k.verdict && !k.over && !k.ego?.human
 export const accountLine = (check: Check): string[] =>
   check.account ? [`- Account: ${check.account} (log in as this account, even where the login above names another; the rest of the login still applies)`] : []
 
-// the checks a runner may take now, in 2-plan.md's order: the first open
+// the checks a runner may take now, in the design's order: the first open
 // checks no runner has, while they fit beside the checks runners have, up to
 // AT_ONCE. Checks run side by side only when none of them saves and all log
 // in to one app as one account; the first that does not fit waits, and the
@@ -137,7 +137,7 @@ export function startable(checks: CheckRun[]): CheckRun[] {
 export const ASIDE_BASH_TIMEOUT = 600_000
 
 // the task the hook gives the rein:e2e-runner it spawns for check k: the
-// check as 2-plan.md gives it, the app's url, login and note from config
+// check as the design gives it, the app's url, login and note from config
 // e2e.apps, what aside's prompt must tell it, the command the hook accepts,
 // and the result file the runner writes. The runner writes aside's prompt
 // itself. `--permission full-access` stays required: under guard, aside's

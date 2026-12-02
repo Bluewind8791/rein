@@ -24,12 +24,12 @@ List what exists; delete nothing yet.
   - `~/.rein/<project>/<state>/<runId>/`, where `<state>` is `active`, `defer`, `complete` or `drop`. These four are containers, not runs: list the run folders inside them.
   - `~/.rein/<project>/<runId>/`, from an older version: any other folder directly under `~/.rein/<project>/` except `rules/`, `knowledge/` and the four containers.
 
-  Each holds one run's `1-spec.md`, `2-plan.md`, the stage files and `trace.jsonl`.
+  Each holds one run's `1-spec.md`, its design (`agent/plan.md`, or `2-plan.md` in a run from before), the stage files and `trace.jsonl`.
 - **Update-check cache**: `~/.rein/update-check.json`, the latest release the session-start notice last saw. It is a file, not a project folder. It goes with the run state.
 - **Run state**: every `rein_*.json` in `~/.claude/plugins/store/`, the plugin's key-value store. It holds the active and deferred runs by slug and which session holds which.
 - **Rules**: every `~/.rein/<project>/rules/*.md` and `rules/<domain>/*.md`. The user wrote these or took them from the domain catalog; `review` checks against them. Also the shared rules every project's runs check: `~/.rein/rules/*.md` and `~/.rein/rules/<domain>/*.md`. `~/.rein/rules/` is no project folder: do not look for run records in it.
 - **Knowledge**: everything under `~/.rein/<project>/knowledge/<domain>/`, folders too, taken from the domain catalog.
-- **Repository configs**: every `<repository root>/.rein/config.json`. Look at or below the working directory (skip `node_modules`), and in the repository (nearest `.git` ancestor) of each `### <file path>` item under `## 상세 설계` in a run's `2-plan.md` found above. These belong to the repository and may be committed.
+- **Repository configs**: every `<repository root>/.rein/config.json`. Look at or below the working directory (skip `node_modules`), and in the repository (nearest `.git` ancestor) of each `### <file path>` item under `## 상세 설계` in a run's `agent/plan.md` (or `2-plan.md`) found above. These belong to the repository and may be committed.
 
 Use `ls` and `find` through `Bash`. `~` is the home directory (`USERPROFILE` on Windows).
 

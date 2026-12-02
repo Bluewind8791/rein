@@ -10,8 +10,8 @@ import { relay, DIR, gitSub, ran, spawned, world, type Host, test } from "./worl
 const SPEC_LINE = "로그인에 세 번 실패하면 계정이 잠긴다"
 const SPEC = `# t\n\n## 완료 판정\n\n${SPEC_LINE}\n\n## 참조\n\n없음\n`
 const QA = `${DIR}/agent/qa.md`
-// a qa.md with the judgment of the cause, which the hook reads before it judges the run.
-const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\n## 실패 원인\n\n원인: 구현\n\nlogin.ts:3\n"
+// a qa.md of a failed run, as the triage writes it for a code failure.
+const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\nlogin.ts:3\n"
 const QAI = `${DIR}/agent/e2e.md`
 const SESSION_ID = "ZNI0dDsPUJp8A4rj"
 const RUN = { v: 2, stage: "qa", runId: "login-fix", rules: [], retries: 0, planFiles: ["E:/proj/src/login.ts"], repos: ["E:/proj"], writes: ["E:/proj/src/login.ts"] }
@@ -53,7 +53,7 @@ describe("frozen configs", () => {
     return questions[0]!
   }
 
-  test("a config.json gone since plan keeps the run in qa; advance asks, nothing runs, no retry", async ($, on) => {
+  test("a config.json gone since build keeps the run in qa; advance asks, nothing runs, no retry", async ($, on) => {
     const questions: string[] = []
     world(on, files(null), q => (questions.push(q), "그대로"), RUN, host())
     expect(await asked($, questions)).toContain("E:/proj/.rein/config.json (it does not exist)")
@@ -62,10 +62,10 @@ describe("frozen configs", () => {
     expect(s).not.toContain("retries:")
   })
 
-  test("a config.json changed since plan keeps the run in qa", async ($, on) => {
+  test("a config.json changed since build keeps the run in qa", async ($, on) => {
     const questions: string[] = []
     world(on, files(), q => (questions.push(q), "그대로"), { ...RUN, configHashes: { "E:/proj": "0".repeat(64) } }, host())
-    expect(await asked($, questions)).toContain("it changed since plan passed")
+    expect(await asked($, questions)).toContain("it changed since build passed")
   })
 
   test("a run with no repositories cannot pass qa", async ($, on) => {
@@ -153,16 +153,15 @@ describe("aside runs", () => {
     expect(context(await $.tool.call(asRunner()))).toContain(`The hook captured session ${SESSION_ID}; aside ended with 판정: 통과`)
   })
 
-  test("a missing completion line sends the run to plan for the user instead of halting (D36, D62)", async ($, on) => {
+  test("a missing completion line sends the run to spec for the user instead of halting (D36)", async ($, on) => {
     const f = files()
     f[`${DIR}/1-spec.md`] = "# t\n\n## 완료 판정\n\n## 참조\n\n없음\n"
     world(on, f, undefined, ASIDE_RUN, host())
     const c = context(await relay($, ADVANCE))
-    expect(c).toContain("1-spec.md has no line under ## 완료 판정, so integration qa has nothing to check it against (D36)")
-    expect(c).toContain("invoke the rein:plan skill")
+    expect(c).toContain("D36: the qa commands passed, but 1-spec.md has no line under ## 완료 판정, so integration qa has nothing to check it against. The run is back in the spec stage")
+    expect(c).toContain("invoke the rein:spec skill skipping its step 0")
     const s = await status($)
-    expect(s).toContain("stage: plan")
-    expect(s).toContain("d62:")
+    expect(s).toContain("stage: spec")
     expect(s).not.toContain("halt:")
     expect(s).not.toContain("e2e runners to spawn")
   })

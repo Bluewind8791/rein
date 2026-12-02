@@ -1,12 +1,14 @@
 import { describe, expect } from "claude-code/testing"
 import { applicableRules } from "../hooks/lib/rules.ts"
 import type { Rule } from "../hooks/lib/state.ts"
-import { COVER, DIR, planned, SPEC_TEXT, store, world, test } from "./world.ts"
+import { built, COVER, DIR, grade, relay, SPEC_TEXT, store, world, test } from "./world.ts"
 
 // a repository outside the session root (E:/proj) is a repository of
-// the run like any other. The first 2-plan.md that names it brings its
-// project's rules (~/.rein/<its folder name>/rules, globs relative to it)
-// and knowledge; Rein answers the engine's prompts for its files.
+// the run like any other. It brings its project's rules (~/.rein/<its
+// folder name>/rules, globs relative to it): frozen at the approval when
+// 1-spec.md's `## 영향 범위` names it, or, when agent/plan.md names it first,
+// told with its knowledge by refusing the worker's spawn once. Rein answers
+// the engine's prompts for its files.
 
 const API = "E:/work/api"
 const JAVA = `${API}/src/Login.java`
@@ -44,40 +46,52 @@ const allow = expect.objectContaining({ decision: "allow" })
 const ask = { decision: "ask" }
 
 describe("a repository outside the session root (D214)", () => {
-  test("plan passes with it, and the run records it", async ($, on) => {
+  test("build passes with it, and the run records it", async ($, on) => {
     const files: Record<string, string> = { ...REPOS }
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" })
-    const r = await planned($, PLAN)
-    expect(r).toContain("now in the dev stage")
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    const r = await built($, PLAN)
+    expect(r).toContain("Build passed")
     expect(record()).toEqual(expect.objectContaining({ repos: ["E:/proj", API], outside: [API], planFiles: ["E:/proj/src/login.ts", JAVA] }))
   })
 
   test("its config is needed like any repository's", async ($, on) => {
     const files: Record<string, string> = { ...REPOS }
     delete files[`${API}/.rein/config.json`]
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" })
-    expect(await planned($, PLAN)).toContain(`D50: 2-plan.md does not pass yet, so the run stays in plan: these repositories have no usable .rein/config.json: ${API}/.rein/config.json`)
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    expect(await built($, PLAN)).toContain(`D50: the worker cannot build from agent/plan.md yet: these repositories have no usable .rein/config.json: ${API}/.rein/config.json`)
   })
 
-  test("the first 2-plan.md naming it stays in plan once, with its project's rules frozen and knowledge listed", async ($, on) => {
+  test("named in 1-spec.md's 영향 범위, its project's rules are frozen at the approval, and the worker is not stopped for them", async ($, on) => {
+    const spec = SPEC_TEXT.replace("## 영향 범위\n\n없음\n", `## 영향 범위\n\n- \`${JAVA}\` — 응답이 바뀐다\n`)
+    const files: Record<string, string> = { ...REPOS, [`${DIR}/1-spec.md`]: spec, [RULE]: '---\npaths: ["src/**/*.java"]\n---\n# 이름\n' }
+    world(on, files, () => "승인")
+    await grade($)
+    expect(await relay($, { tool: "mcp__rein__advance" } as never)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+    expect(record().rules).toEqual([expect.objectContaining({ name: "api:java/naming", path: RULE, paths: ["src/**/*.java"], repo: API })])
+    expect(record().outside).toEqual([API])
+    expect(await built($, PLAN)).toContain("Build passed")
+    expect(record().rules).toHaveLength(1)
+  })
+
+  test("the first agent/plan.md naming it refuses the worker once, with its project's rules frozen and knowledge listed", async ($, on) => {
     const files: Record<string, string> = {
       ...REPOS,
       [RULE]: '---\npaths: ["src/**/*.java"]\n---\n# 이름\n',
       [`${OTHER}/knowledge/java/guide.md`]: "---\ndescription: 자바 안내\n---\n",
     }
-    world(on, files, undefined, { stage: "plan", runId: "login-fix" })
-    const first = await planned($, PLAN)
-    expect(first).toContain(`D214: 2-plan.md does not pass yet, so the run stays in plan: 2-plan.md names repositories outside the session root: ${API}.`)
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    const first = await built($, PLAN)
+    expect(first).toContain(`D214: the worker cannot build from agent/plan.md yet: agent/plan.md names repositories outside the session root: ${API}.`)
     expect(first).toContain(`- ${RULE} (repository ${API}; paths: src/**/*.java)`)
     expect(first).toContain(`- ${OTHER}/knowledge/java/guide.md: 자바 안내`)
-    expect(record().stage).toBe("plan")
+    expect(record().stage).toBe("build")
     expect(record().rules).toEqual([expect.objectContaining({ name: "api:java/naming", path: RULE, paths: ["src/**/*.java"], repo: API })])
     expect(record().outside).toEqual([API])
     // The rule and the knowledge are the run's to read now.
     expect(await $.tool.check(read(RULE))).toEqual(allow)
     expect(await $.tool.check(read(`${OTHER}/knowledge/java/guide.md`))).toEqual(allow)
-    const again = await planned($, PLAN)
-    expect(again).toContain("now in the dev stage")
+    const again = await built($, PLAN)
+    expect(again).toContain("Build passed")
     expect(record().rules).toHaveLength(1)
   })
 
@@ -103,7 +117,7 @@ describe("a repository outside the session root (D214)", () => {
 
   test("Rein answers the engine for its files: reads in it, writes of planned files, the stage's commands", async ($, on) => {
     const files: Record<string, string> = { ...REPOS }
-    const run = { stage: "dev", runId: "login-fix", planFiles: ["E:/proj/src/login.ts", JAVA], repos: ["E:/proj", API], outside: [API] }
+    const run = { stage: "build", runId: "login-fix", planFiles: ["E:/proj/src/login.ts", JAVA], repos: ["E:/proj", API], outside: [API] }
     world(on, files, undefined, run)
     expect(["read", await $.tool.check(read(`${API}/src/Other.java`))]).toEqual(["read", allow])
     expect(["read web", await $.tool.check(read("E:/work/web/a.ts"))]).toEqual(["read web", ask])
@@ -113,7 +127,8 @@ describe("a repository outside the session root (D214)", () => {
     expect(await check(`git -C ${API} diff`)).toEqual([`git -C ${API} diff`, allow])
     expect(await check(`rm -f ${JAVA}`)).toEqual([`rm -f ${JAVA}`, allow])
     expect(await check(`git -C ${API} push`)).toEqual([`git -C ${API} push`, ask])
-    expect(await check(`rm -f ${API}/src/Other.java`)).toEqual([`rm -f ${API}/src/Other.java`, ask])
+    // build's commands are any but git's that write history or branches.
+    expect(await check(`rm -f ${API}/src/Other.java`)).toEqual([`rm -f ${API}/src/Other.java`, allow])
   })
 
   test("a Rein agent's read-only git there runs hardened", async ($, on) => {

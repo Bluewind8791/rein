@@ -46,28 +46,23 @@ export async function grade($: Engine, text = gradeMd()): Promise<unknown> {
   return $.tool.call({ tool: "Write", file_path: `${DIR}/agent/grade.md`, content: text, agentId } as never)
 }
 
-// 2-plan.md as it stands, reviewed through the hook: a rein:reviewer is
-// spawned in plan and calls mcp__rein__plan_review on the rule files its task
-// lists, every part 통과, or spec 실패 for `fail`. What the call returned, or
-// the spawn's refusal.
-export async function reviewed($: Engine, fail?: string): Promise<unknown> {
-  const spawn = { tool_use_id: "r", prompt: "설계 리뷰", description: "review", subagentType: "rein:reviewer", background: false }
-  const r = (await $.agent.spawn(spawn as never)) as { agentId?: string; deny?: string }
-  if (r.agentId === undefined) return r
-  const task = spawned.at(-1)?.prompt ?? ""
-  const listed = task.slice(task.indexOf("Rules to check"), task.indexOf("Judge three parts"))
-  const rules = [...listed.matchAll(/^- (.+?): /gm)].map(m => ({ file: m[1], verdict: "통과" }))
-  const spec = fail === undefined ? { verdict: "통과" } : { verdict: "실패", why: fail }
-  return $.tool.call({ tool: "mcp__rein__plan_review", rules, impact: { verdict: "통과" }, spec, agentId: r.agentId } as never)
-}
+// the design note build reads.
+export const PLAN_FILE = `${DIR}/agent/plan.md`
 
-// The main session writes 2-plan.md, has it reviewed and asks for plan to go
-// on with the person's approval: the hook judges 2-plan.md at advance. What
-// the hook said back: the refusal, or the result and the context.
-export async function planned($: Engine, content: string, path = `${DIR}/2-plan.md`): Promise<string> {
-  await $.tool.call({ tool: "Write", file_path: path, content } as never)
-  await reviewed($)
-  const r = (await $.tool.call({ tool: "mcp__rein__advance", answer: "승인" } as never)) as { deny?: string; result?: string; context?: string[] }
+// build as the main session runs it: agent/plan.md written (by the
+// planner, the main session's hand), a rein:worker spawned on it (the hook
+// reads the design then), the worker's agent/deviations.md, and advance.
+// What the hook said back: a refusal (the worker's spawn or advance), or
+// advance's result and context. writes: files the worker writes first.
+export async function built($: Engine, plan: string, opts: { deviations?: string; writes?: Record<string, string> } = {}): Promise<string> {
+  await $.tool.call({ tool: "Write", file_path: PLAN_FILE, content: plan } as never)
+  const spawn = { tool_use_id: "w", prompt: "구현", description: "build", subagentType: "rein:worker", background: false }
+  const w = (await $.agent.spawn(spawn as never)) as { agentId?: string; deny?: string }
+  if (w.agentId === undefined) return w.deny ?? "no worker"
+  for (const [file_path, content] of Object.entries(opts.writes ?? {})) await $.tool.call({ tool: "Write", file_path, content, agentId: w.agentId } as never)
+  const d = (await $.tool.call({ tool: "Write", file_path: `${DIR}/agent/deviations.md`, content: opts.deviations ?? "# 이탈 기록\n\n없음\n", agentId: w.agentId } as never)) as { deny?: string }
+  if (d.deny !== undefined) return d.deny
+  const r = (await $.tool.call({ tool: "mcp__rein__advance" } as never)) as { deny?: string; result?: string; context?: string[] }
   return r.deny ?? [r.result, ...(r.context ?? [])].join("\n")
 }
 
@@ -152,9 +147,9 @@ let current: Person = () => undefined
 // tool is called again with their label. A refused git commit takes
 // its answer through advance, and once approved the same command runs
 // again. A dismissed question ends there, as the main session would: the
-// first answer is the result. When spec or plan stops for the user, the
-// person's label is what the skill they type passes ("승인" for /rein:plan
-// or /rein:dev); undefined is a user who has not typed it.
+// first answer is the result. When spec stops for the user, the person's
+// label is what the skill they type passes ("승인" for /rein:build);
+// undefined is a user who has not typed it.
 const UNANSWERED = /^(?:D\d+: )?this (?:needs (?:the user's answer|a decision)|waits for the user)[\s\S]*?\n\nWhat the hook knows here:\n([\s\S]*?)(?:\n\nPass the answer to mcp__rein__advance;[^\n]*)?$/
 export async function relay($: { tool: { call: (e: never) => Promise<unknown> } }, input: unknown): Promise<unknown> {
   const first = await $.tool.call(input as never)

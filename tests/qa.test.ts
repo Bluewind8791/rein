@@ -17,8 +17,8 @@ const RUN = {
   planFiles: ["E:/proj/src/login.ts"], repos: ["E:/proj"], writes: ["E:/proj/src/login.ts"], browser: "aside",
 }
 
-// a qa.md of a failed run, with the triage's judgment of the cause.
-const QA_MD = (cause: string) => `## 검증 명령\n\n\`npm test\`: boom\n\n## 실패 원인\n\n원인: ${cause}\n\nlogin.ts:3\n`
+// a qa.md of a failed run, as the triage writes it for a code failure.
+const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\nlogin.ts:3\n"
 
 const config = (extra: object = {}) => JSON.stringify({ qa: ["npm test", "cd sub && npm test"], ...extra })
 const filesWith = (extra: object = {}): Record<string, string> => ({ "E:/proj/.rein/config.json": config(extra), [`${DIR}/1-spec.md`]: SPEC })
@@ -89,7 +89,7 @@ describe("work qa", () => {
   test("a qa.md before any failed hook run is not judged: the hook runs the qa commands (D153)", async ($, on) => {
     const files = filesWith()
     world(on, files, undefined, RUN, host())
-    expect(context(await $.tool.call(write(QA, QA_MD("구현"))))).toContain("D153: qa.md was not judged")
+    expect(context(await $.tool.call(write(QA, QA_MD)))).toContain("D153: qa.md was not judged")
     expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
     expect(await status($)).toContain("stage: qa\n")
   })
@@ -114,7 +114,7 @@ describe("work qa", () => {
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"rule":"D153"`)
   })
 
-  test("a failing qa command keeps the run in qa with the whole output in qa-output.log; qa.md then sends it to dev without running the commands again (D153)", async ($, on) => {
+  test("a failing qa command keeps the run in qa with the whole output in qa-output.log; qa.md then sends it to build without running the commands again (D153)", async ($, on) => {
     const out = `EARLY LINE\n${"x".repeat(3000)}\nFAIL src/login.test.ts\n  expected 401`
     const files = filesWith()
     world(on, files, undefined, RUN, host({ "cd sub && npm test": out }))
@@ -131,48 +131,40 @@ describe("work qa", () => {
     expect(s).toContain("qa visit: no hook rerun passed yet, the last hook run failed, advance reruns: 0")
 
     ran.length = 0
-    const w = await $.tool.call(write(QA, "## 검증 명령\n\n`cd sub && npm test`: expected 401\n\n## 실패 원인\n\n원인: 구현\n\nsub 테스트가 401을 기대함\n"))
+    const w = await $.tool.call(write(QA, "## 검증 명령\n\n`cd sub && npm test`: expected 401\n\nsub 테스트가 401을 기대함\n"))
     expect(context(w)).toContain("D153: qa.md reports the hook's failed run of the qa commands.")
-    expect(context(w)).toContain(`came back from a failure (D61): the hook tells the worker to read ${QA}`)
+    expect(context(w)).toContain(`The run came back from a failure (D61): ${QA}. Spawn rein:planner first`)
     expect(context(w)).not.toContain("retry")
     expect(store.get("runs:proj/login-fix")).toMatchObject({ retries: 1 })
     expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
     s = await status($)
-    expect(s).toContain("stage: dev")
+    expect(s).toContain("stage: build")
     expect(s).toContain(`failFile: ${QA}`)
     expect(s).not.toContain("qa visit")
   })
 
-  test("rein:triage is the main session's hand: its qa.md after a failed run sends the run to dev", async ($, on) => {
+  test("rein:triage is the main session's hand: its qa.md after a failed run sends the run to build", async ($, on) => {
     world(on, filesWith(), undefined, RUN, host({ "npm test": "FAIL" }))
     await relay($, ADVANCE)
     const spawn = { tool_use_id: "t", prompt: "triage", description: "triage", subagentType: "rein:triage", background: false }
     const { agentId } = (await $.agent.spawn(spawn as never)) as { agentId?: string }
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:triage", prompt: "triage" }))
-    const w = await $.tool.call(write(QA, QA_MD("구현"), agentId))
+    const w = await $.tool.call(write(QA, QA_MD, agentId))
     expect(context(w)).toContain("D153: qa.md reports the hook's failed run of the qa commands.")
-    expect(await status($)).toContain("stage: dev")
+    expect(await status($)).toContain("stage: build")
   })
 
-  test("a qa.md with 원인: 설계 goes to plan from the first failure", async ($, on) => {
-    world(on, filesWith(), undefined, RUN, host({ "npm test": "boom" }))
-    expect(await relay($, ADVANCE)).toEqual(refused("D153: the hook ran the qa commands and one failed"))
-    const r = await $.tool.call(write(QA, QA_MD("설계")))
-    expect(context(r)).toContain("D62")
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "plan", d62: true, failFile: QA, retries: 0 })
-  })
-
-  test("a qa.md with 원인: 구현 goes to dev even with the old two retries spent", async ($, on) => {
+  test("a qa.md goes to build even with the old two retries spent", async ($, on) => {
     world(on, filesWith(), undefined, { ...RUN, retries: 2 }, host({ "npm test": "boom" }))
     await relay($, ADVANCE)
-    await $.tool.call(write(QA, QA_MD("구현")))
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "dev", retries: 3, failFile: QA })
+    await $.tool.call(write(QA, QA_MD))
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build", retries: 3, failFile: QA })
   })
 
-  test("at the hidden cap an implementation qa.md keeps the run in qa and stops it; a design qa.md still goes to plan", async ($, on) => {
+  test("at the hidden cap a qa.md keeps the run in qa and stops it", async ($, on) => {
     world(on, filesWith(), undefined, { ...RUN, retries: 4 }, host({ "npm test": "boom" }))
     await relay($, ADVANCE)
-    const held = await $.tool.call(write(QA, QA_MD("구현")))
+    const held = await $.tool.call(write(QA, QA_MD))
     expect(context(held)).toContain("failure-route")
     expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "qa", halt: { rule: "failure-route", file: QA } })
     const s = await status($)
@@ -180,25 +172,12 @@ describe("work qa", () => {
     expect(s).not.toContain("retries:")
   })
 
-  test("at the hidden cap a design qa.md still goes to plan", async ($, on) => {
-    world(on, filesWith(), undefined, { ...RUN, retries: 4 }, host({ "npm test": "boom" }))
-    await relay($, ADVANCE)
-    await $.tool.call(write(QA, QA_MD("설계")))
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "plan", d62: true })
-  })
-
-  test("a qa.md without a usable 원인 line is not judged: the run stays in qa and the result says to write it again", async ($, on) => {
+  test("a qa.md needs no 원인 line: one with an old `## 실패 원인` sends the run to build all the same", async ($, on) => {
     world(on, filesWith(), undefined, RUN, host({ "npm test": "boom" }))
     await relay($, ADVANCE)
-    for (const bad of ["## 검증 명령\n\n`npm test`: boom\n", `${QA_MD("환경")}`, `${QA_MD("구현")}\n원인: 설계\n`]) {
-      const w = await $.tool.call(write(QA, bad))
-      expect(context(w)).toContain("## 실패 원인")
-      expect(context(w)).toContain("write qa.md again")
-    }
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "qa" })
+    await $.tool.call(write(QA, `${QA_MD}\n## 실패 원인\n\n원인: 설계\n`))
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build", retries: 1, failFile: QA })
     expect((store.get("runs:proj/login-fix") as { halt?: unknown }).halt).toBeUndefined()
-    await $.tool.call(write(QA, QA_MD("구현")))
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "dev" })
   })
 
   test("every repository of the run runs its commands, recorded writes or not (D51)", async ($, on) => {
@@ -281,7 +260,7 @@ describe("integration qa, no e2e", () => {
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"from":"qa-integration","to":"land","tool":"mcp__rein__goto","said":"해당 스크린샷 근거 승인"`)
   })
 
-  test("after a failed completion check goto qa-integration runs the entry again; goto plan sends it to plan with no approval held", async ($, on) => {
+  test("after a failed completion check goto qa-integration runs the entry again; goto build sends it to build", async ($, on) => {
     const files = { ...PASSING }
     world(on, files, undefined, RUN, host())
     await relay($, ADVANCE)
@@ -294,17 +273,15 @@ describe("integration qa, no e2e", () => {
     expect(files[QAI]!.split("## 이전 진입")[0]).not.toContain("완료 판정 대조")
     expect(files[QAI]).toContain("## 이전 진입\n\n### 1차 진입 — e2e\n")
     expect(files[QAI]).toContain("### 1차 진입 — 완료 판정 대조\n")
-    const back = await $.tool.call({ tool: "mcp__rein__goto", stage: "plan" } as never)
-    expect(context(back)).toContain("The run is now in the plan stage. Invoke the rein:plan skill.")
-    const s = await status($)
-    expect(s).toContain("stage: plan")
-    expect(s).not.toContain("d62")
+    const back = await $.tool.call({ tool: "mcp__rein__goto", stage: "build" } as never)
+    expect(context(back)).toContain("The run is now in the build stage. Invoke the rein:build skill")
+    expect(await status($)).toContain("stage: build")
   })
 
   test("goto is the main session's alone, and takes only a stage", async ($, on) => {
     world(on, { ...PASSING }, undefined, RUN, host())
     expect(await $.tool.call({ tool: "mcp__rein__goto", stage: "land", agentId: "agent-x" } as never)).toEqual(refused("is called only by the main session"))
-    expect(await $.tool.call({ tool: "mcp__rein__goto", stage: "done" } as never)).toEqual(refused("stage takes one of spec, plan, dev, review, qa, qa-integration, land."))
+    expect(await $.tool.call({ tool: "mcp__rein__goto", stage: "done" } as never)).toEqual(refused("stage takes one of spec, build, review, qa, qa-integration, land."))
     expect(await status($)).toContain("stage: qa\n")
   })
 
@@ -383,36 +360,31 @@ describe("integration qa, aside path", () => {
     expect(context(r)).toContain("now in the land stage")
   })
 
-  test("an aside 실패 halts the run for the user; dev로 보냄 sends it to dev and counts nothing (D173)", async ($, on) => {
+  test("an aside 실패 halts the run for the user; build로 보냄 sends it to build and counts nothing (D173)", async ($, on) => {
     const files = { ...ASIDE }
-    world(on, files, () => "dev로 보냄", RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
+    world(on, files, () => "build로 보냄", RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
     await relay($, ADVANCE)
     const r = await runCompletion($, "실패")
     expect(context(r)).toContain("Every aside check has a verdict and these aside checks failed: completion")
     expect(files[QAI]).toContain("- 결과: 실패\n- aside 세션: ZNI0dDsPUJp8A4rj\n")
     expect(await status($)).toContain("halt: D173")
     const sent = await relay($, ADVANCE)
-    expect(context(sent)).toContain("D173: the user judged the failed checks an implementation problem")
+    expect(context(sent)).toContain(`D173: the user sent the failed checks to build; ${QAI} holds what the checks saw.`)
     const s = await status($)
-    expect(s).toContain("stage: dev")
+    expect(s).toContain("stage: build")
     expect(s).toContain(`failFile: ${QAI}`)
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "dev", retries: 0 })
+    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "build", retries: 0 })
   })
 
-  test("the D173 question lists dev로 보냄 then plan으로 보냄, says nothing of retries, and plan으로 보냄 goes to plan as a design problem", async ($, on) => {
+  test("the D173 question lists build로 보냄 first and no plan, and says nothing of retries", async ($, on) => {
     const files = { ...ASIDE }
-    let answer: string | undefined
-    world(on, files, () => answer, RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
+    world(on, files, () => undefined, RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
     await relay($, ADVANCE)
     await runCompletion($, "실패")
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
-    expect(asked.result).toContain(`"dev로 보냄", "plan으로 보냄", "실패 항목만 다시 돌리기"`)
+    expect(asked.result).toContain(`"build로 보냄", "실패 항목만 다시 돌리기"`)
+    expect(asked.result).not.toContain("plan으로")
     expect(asked.result).not.toContain("재시도")
-    answer = "plan으로 보냄"
-    const sent = await relay($, ADVANCE)
-    expect(context(sent)).toContain("D173: the user judged the failed checks a design problem")
-    expect(context(sent)).toContain("D62")
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ stage: "plan", d62: true, failFile: QAI, retries: 0 })
   })
 
   test("exit 124 past the check's limit halts the run and the hook stops the session the CLI left running", async ($, on) => {
@@ -546,7 +518,7 @@ describe("re-entry and the person's exits", () => {
     expect(await status($)).not.toContain("halt:")
   })
 
-  test("a config changed since plan: advance asks the user before running anything, and after their approval the next advance runs the qa commands (D50, D153)", async ($, on) => {
+  test("a config changed since build: advance asks the user before running anything, and after their approval the next advance runs the qa commands (D50, D153)", async ($, on) => {
     const files = filesWith()
     let answer = "그대로"
     world(on, files, () => answer, { ...RUN, configHashes: { "E:/proj": "stale" } }, host())
@@ -565,19 +537,18 @@ describe("re-entry and the person's exits", () => {
   const nothing = (more: Host = {}) => host({}, 1, { run: argv => (gitSub(argv) === "status" ? { exitCode: 0, stdout: "" } : argv[0] === "git" ? { exitCode: 0, stdout: "abc123\n" } : { exitCode: 0 }), ...more })
   const NONE_RUN = { ...RUN, stage: "qa-integration", e2e: { path: "none", written: e2eSection() } }
 
-  test("nothing to commit: the reviewer reports it; advance asks, and plan으로 되돌림 sends the run to plan (D95, D62)", async ($, on) => {
+  test("nothing to commit: the reviewer reports it; advance asks, and build로 보냄 sends the run to build (D95)", async ($, on) => {
     const files = { ...filesWith(), [QAI]: e2eSection() }
-    world(on, files, () => "plan으로 되돌림", NONE_RUN, nothing())
+    world(on, files, () => "build로 보냄", NONE_RUN, nothing())
     await $.agent.spawn(spawnVerifier)
     const done = context(await $.tool.call(write(QAI, files[QAI] + completion(SPEC_LINE, "통과"), VERIFIER)))
     expect(done).toContain("nothing to commit. Tell the user, then call mcp__rein__advance")
     expect(done).toContain("Report this to the main session and stop.")
     const r = await relay($, ADVANCE)
-    expect(context(r)).toContain("nothing to commit (D95), so the run is back in the plan stage")
-    expect(context(r)).toContain("invoke the rein:plan skill")
-    const s = await status($)
-    expect(s).toContain("stage: plan")
-    expect(s).toContain("d62:")
+    expect(r).toEqual(expect.objectContaining({ result: "The user sent the run back to build." }))
+    expect(context(r)).toContain("D95: git status shows no planned file changed, so there was nothing to commit.")
+    expect(context(r)).toContain("Invoke the rein:build skill")
+    expect(await status($)).toContain("stage: build")
   })
 
   test("nothing to commit: run 종료 ends the run without a commit (D95)", async ($, on) => {
@@ -743,7 +714,7 @@ describe("e2e without Aside, production backends, and the environment rerun (D14
     expect(r).toEqual(refused("D153: the hook ran the qa commands and one failed:\n- `npm test` (E:/proj) — exit 1"))
     expect(r).toEqual(refused("Could not connect to localhost:3307"))
     expect((r as { deny: string }).deny).not.toContain("no retry")
-    expect(r).toEqual(refused(`The run stays in qa. Spawn rein:triage with this report, the path of that output and ${QA}: if the failure is the code's, it writes qa.md with its judgment of whether the code or the design must change (## 실패 원인)`))
+    expect(r).toEqual(refused(`The run stays in qa. Spawn rein:triage with this report, the path of that output and ${QA}: if the failure is the code's, it writes qa.md, the run goes to build with it, and the commands do not run again.`))
     let s = await status($)
     expect(s).toContain("stage: qa\n")
     expect(store.get("runs:proj/login-fix")).toMatchObject({ retries: 1 })
