@@ -940,7 +940,16 @@ async function mockScreens(run, file) {
   renderPanel(findRun(sel.project, sel.slug))
 }
 
+// while the IME composes a syllable in the comment input, the panel is not
+// drawn again: a new textarea would end the composition and split 안 into ㅇㅏㄴ
+let composing = false
+let redraw = false
+
 function renderPanel(run, mock = isMock(run)) {
+  if (composing) {
+    redraw = true
+    return
+  }
   const p = $("cpanel")
   p.hidden = !mock || cpOff
   if (!mock) return setHTML(p, "")
@@ -3016,6 +3025,20 @@ $("cpanel").addEventListener("click", (e) => {
 
 $("cpanel").addEventListener("input", (e) => {
   if (e.target.matches("[data-cin]")) cm.text = e.target.value
+})
+
+$("cpanel").addEventListener("compositionstart", (e) => {
+  if (e.target.matches("[data-cin]")) composing = true
+})
+
+$("cpanel").addEventListener("compositionend", (e) => {
+  if (!e.target.matches("[data-cin]")) return
+  composing = false
+  cm.text = e.target.value
+  if (redraw) {
+    redraw = false
+    renderPanel(findRun(sel.project, sel.slug))
+  }
 })
 
 $("cpanel").addEventListener("keydown", (e) => {
