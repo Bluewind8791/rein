@@ -48,7 +48,7 @@ svg.crab { display: block; flex: none; }
 @keyframes ck-x { from { transform: translateX(var(--a)); } to { transform: translateX(var(--b)); } }
 @keyframes ck-o { from { opacity: var(--a); } to { opacity: var(--b); } }
 
-/* top bar: the brand over the icon rail, the open runs as tabs, the theme */
+/* top bar: the brand over the icon rail, the open runs as tabs */
 .rtabs { display: flex; align-items: stretch; background: var(--chrome); border-bottom: 1px solid var(--line); min-width: 0; }
 .brandbox { width: 52px; flex: none; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); }
 .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -64,19 +64,17 @@ svg.crab { display: block; flex: none; }
 .rtab .st { font-size: 11.5px; flex: none; color: var(--now); }
 .rtab .st.ask { color: var(--work); } .rtab .st.halt { color: var(--bad); } .rtab .st.done { color: var(--done); }
 .rtab .st.defer, .rtab .st.drop { color: var(--mute); } .rtab .d.defer, .rtab .d.drop { background: var(--dim); }
-.theme { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 16px; border-left: 1px solid var(--line); font-size: 12.5px; color: var(--ink2); }
-.theme:hover { background: var(--chrome2); color: var(--ink); }
-.theme svg { width: 16px; height: 16px; }
 
 /* the icon rail left of the explorer: run, 화면, 전체 run */
 .mid { display: grid; grid-template-columns: 52px minmax(0, 1fr); min-height: 0; position: relative; }
-.arail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 10px; background: var(--chrome); border-right: 1px solid var(--line); }
+.arail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; background: var(--chrome); border-right: 1px solid var(--line); }
 .arail button { position: relative; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--mute); }
 .arail button:hover { background: var(--chrome2); color: var(--ink); }
 .arail button.on { background: var(--nowbg); color: var(--now); }
 .arail svg { width: 18px; height: 18px; }
 .arail .n { position: absolute; right: 2px; bottom: 3px; min-width: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--chrome2); color: var(--ink2); font: 600 9.5px/14px var(--mono); text-align: center; }
 .arail button.on .n { background: var(--now); color: var(--onacc); }
+.arail .theme { margin-top: auto; }
 
 /* the all-runs page, in place of the explorer and editor: a card per run, grouped by state */
 .body[hidden], .runs[hidden] { display: none; }

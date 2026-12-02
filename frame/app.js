@@ -392,7 +392,7 @@ const ICON = {
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs, the theme button and the icon rail: run | 전체 run | 새 요청 (not on the hub's page)
+// the run tabs and the icon rail: run | 전체 run | 새 요청 (not on the hub's page), the theme at its foot
 let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
 function renderTop(run, tabs) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
@@ -402,7 +402,8 @@ function renderTop(run, tabs) {
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
   setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs, "run", ICON.run, 0) +
     btn(`data-allruns`, list, `전체 run ${allRuns().length}`, ICON.all, allRuns().length) +
-    (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)))
+    (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)) +
+    `<button type="button" class="theme" id="theme"></button>`)
   setHTML($("tabs"), tabs.map((r) => {
     const on = run && r.project === run.project && r.slug === run.slug ? " on" : ""
     const label = r.state === "active" ? TAB_ST[r.status] || r.stageShort : STATUS[r.status]
@@ -418,8 +419,9 @@ function renderTop(run, tabs) {
     if (t) t.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
   const dark = theme === "dark"
-  setHTML($("theme"), `${dark ? ICON.sun : ICON.moon}${dark ? "라이트" : "다크"}`)
+  setHTML($("theme"), dark ? ICON.sun : ICON.moon)
   $("theme").title = dark ? "라이트 모드로 전환" : "다크 모드로 전환"
+  $("theme").setAttribute("aria-label", $("theme").title)
 }
 
 // the status bar: the open run's stage and time, its start, and how many runs are open
@@ -2906,7 +2908,8 @@ $("tabs").addEventListener("wheel", (e) => {
   e.preventDefault()
 }, { passive: false })
 
-$("theme").addEventListener("click", () => {
+$("arail").addEventListener("click", (e) => {
+  if (!e.target.closest("#theme")) return
   theme = theme === "dark" ? "light" : "dark"
   document.documentElement.dataset.theme = theme
   lsSet("rein.theme", theme)
