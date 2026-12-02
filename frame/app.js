@@ -25,6 +25,8 @@ const OPENABLE = new Set(["xlsx", "xls", "csv", "sql", "docx", "pptx"])
 const SUB_STAGE = { brief: "spec", handoff: "land" }
 // the location hash of the all-runs page
 const RUNS_HASH = "~runs"
+// the location hash of the new-request page, followed by /<project>/<id> of the request shown
+const REQ_HASH = "~requests"
 // cards a group of the all-runs page shows before 더 보기
 const LIST_MAX = 6
 
@@ -82,7 +84,7 @@ let cpOff = lsGet("rein.cpoff") === "1"
 const stgOpen = new Map()
 
 // ---------- location hash: #<project>/<slug>/<artifact>[/md][&r=<artifact on the right>] ----------
-// the all-runs page: #~runs (RUNS_HASH)
+// the all-runs page: #~runs (RUNS_HASH); the new-request page: #~requests[/<project>/<id>] (REQ_HASH)
 
 function readHash() {
   const de = (s) => {
@@ -90,6 +92,10 @@ function readHash() {
   }
   const [main, r] = location.hash.slice(1).split("&r=")
   if (main === RUNS_HASH) return { project: null, slug: null, key: null, view: null, side: null, list: true }
+  if (main === REQ_HASH || main.startsWith(REQ_HASH + "/")) {
+    const [, rp, rid] = main.split("/").map(de)
+    return { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: rp || null, rid: rid || null }
+  }
   const p = main.split("/").map(de)
   return { project: p[0] || null, slug: p[1] || null, key: p[2] || null, view: p[3] === "md" || p[3] === "html" ? p[3] : null, side: r ? de(r) || null : null, list: false }
 }
@@ -97,6 +103,11 @@ function readHash() {
 function writeHash() {
   if (sel.list) {
     if (location.hash !== "#" + RUNS_HASH) history.replaceState(null, "", "#" + RUNS_HASH)
+    return
+  }
+  if (sel.reqs) {
+    const h = "#" + REQ_HASH + (sel.rp && sel.rid ? "/" + [sel.rp, sel.rid].map(enc).join("/") : "")
+    if (location.hash !== h) history.replaceState(null, "", h)
     return
   }
   if (!sel.project || !sel.slug) return
@@ -213,6 +224,8 @@ const activeRuns = () => allRuns().filter((r) => r.state === "active").sort((a, 
 const newest = (rs) => rs.slice().sort((a, b) => b.touched - a.touched)[0]
 const runId = (r) => `${r.project}/${r.slug}`
 const runById = () => new Map(allRuns().map((r) => [runId(r), r]))
+// the requests written on this page waiting for /rein:spec, each with its project
+const allRequests = () => (data ? data.flatMap((p) => p.requests.map((q) => ({ ...q, project: p.name }))) : [])
 const openRuns = () => {
   const m = runById()
   return rtabs.open.map((id) => m.get(id)).filter(Boolean)
@@ -259,7 +272,7 @@ function closeRtab(id) {
   const r = runById().get(id)
   if (r && r.state === "active") rtabs.shut[id] = r.status
   saveRtabs()
-  if (sel.list || id !== `${sel.project}/${sel.slug}`) return renderTop(findRun(sel.project, sel.slug), openRuns())
+  if (sel.list || sel.reqs || id !== `${sel.project}/${sel.slug}`) return renderTop(findRun(sel.project, sel.slug), openRuns())
   const near = runById().get(rtabs.open[Math.min(i, rtabs.open.length - 1)])
   if (near) return pick(near.project, near.slug)
   lastRun = null
@@ -316,20 +329,31 @@ const fileUrl = (run, name) => `/files/${[run.project, run.state, run.slug, ...n
 const fileAct = (name) => (!ro && OPENABLE.has(extOf(name)) ? ["data-open", "열기"] : ["download", "내려받기"])
 
 function render() {
+  // the hub's page writes nothing, so it has no requests
+  if (ro && sel.reqs) sel = { project: null, slug: null, key: null, view: null, side: null, list: false }
   const list = !!sel.list
-  document.querySelector(".body").hidden = list
+  const reqs = !!sel.reqs
+  if (onReqs && !reqs) leaveRequest()
+  onReqs = reqs
+  document.querySelector(".body").hidden = list || reqs
   $("runs").hidden = !list
+  $("reqs").hidden = !reqs
   syncRtabs()
-  const run = list ? null : resolve()
+  const run = list || reqs ? null : resolve()
   if (run) openRtab(run)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
-  document.title = run ? `${run.slug} · Rein` : list ? "전체 run · Rein" : "Rein"
+  document.title = run ? `${run.slug} · Rein` : list ? "전체 run · Rein" : reqs ? "새 요청 · Rein" : "Rein"
   renderTop(run, openRuns())
   renderHub()
   renderStatus(run)
   if (list) {
     renderRuns()
+    writeHash()
+    return tick()
+  }
+  if (reqs) {
+    renderRequests()
     writeHash()
     return tick()
   }
@@ -364,17 +388,21 @@ const ICON = {
   all: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
   moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
+  req: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>`,
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs, the theme button and the icon rail: run | 전체 run
+// the run tabs, the theme button and the icon rail: run | 전체 run | 새 요청 (not on the hub's page)
 let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
 function renderTop(run, tabs) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
   const list = !!sel.list
+  const reqs = !!sel.reqs
+  const nreq = allRequests().length
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
-  setHTML($("arail"), btn(`data-mode="run"`, !list, "run", ICON.run, 0) +
-    btn(`data-allruns`, list, `전체 run ${allRuns().length}`, ICON.all, allRuns().length))
+  setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs, "run", ICON.run, 0) +
+    btn(`data-allruns`, list, `전체 run ${allRuns().length}`, ICON.all, allRuns().length) +
+    (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)))
   setHTML($("tabs"), tabs.map((r) => {
     const on = run && r.project === run.project && r.slug === run.slug ? " on" : ""
     const label = r.state === "active" ? TAB_ST[r.status] || r.stageShort : STATUS[r.status]
@@ -414,6 +442,7 @@ function renderStatus(run) {
       parts.push(`<span>시작 ${fmtDate(opened)}${tail}</span>`)
     }
   } else if (sel.list) parts.push(`<span>전체 run ${allRuns().length}</span>`)
+  else if (sel.reqs) parts.push(`<span>새 요청 ${allRequests().length}</span>`)
   parts.push(`<span>진행 중 run ${activeRuns().length}</span>`)
   setHTML($("sinfo"), parts.join(""))
 }
@@ -2225,15 +2254,582 @@ function tick() {
 $("arail").addEventListener("click", (e) => {
   if (e.target.closest("[data-allruns]")) {
     if (sel.list) return
-    lastRun = { ...sel }
+    if (!sel.reqs) lastRun = { ...sel }
     sel = { project: null, slug: null, key: null, view: null, side: null, list: true }
     return render()
   }
-  if (!e.target.closest("[data-mode]") || !sel.list) return
+  if (e.target.closest("[data-reqs]")) {
+    if (sel.reqs) return
+    if (!sel.list) lastRun = { ...sel }
+    sel = { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: null, rid: null }
+    return render()
+  }
+  if (!e.target.closest("[data-mode]") || !(sel.list || sel.reqs)) return
   // the run left for the all-runs page, unless its tab was closed since
   const back = lastRun && rtabs.open.includes(`${lastRun.project}/${lastRun.slug}`)
   sel = back ? { ...lastRun, list: false } : { project: null, slug: null, key: null, view: null, side: null, list: false }
   render()
+})
+
+// ---------- the new-request page ----------
+// A request written here before a run exists (view.js "requests written in
+// the frame"): the list of requests on the left, the one picked in a form on
+// the right. The form is drawn only when the request changes or after a
+// save, so the list's refreshes on each change event leave the typing alone.
+
+let rq = null // the request in the form: { project, id, doc, born, dirty, busy, up, err, ferr, del, copied, flash }
+let rqLast = null // { project, id } the page showed last, shown again on return
+let rqTo = null // "<project>/<id>" being opened
+let rqNew = null // the project 「+ 새 요청」 makes a request in
+let rqErr = null // why 「+ 새 요청」 made none
+let onReqs = false // whether the page was shown at the last render
+let dataAt = 0 // when the run list on hand was asked for
+let formKey = null // what the form shows: "<project>/<id>", "" for none
+
+const RQ_IMAGE = /^request-\d+\.[a-z]+$/
+const RQ_LINE = /^!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)$/
+const rqKey = (p, id) => `${p}/${id}`
+const rqUrl = (r, name) => `/reqfiles/${[r.project, r.id, name].map(enc).join("/")}`
+const rqFig = (r, name) => `<figure contenteditable="false" data-name="${esc(name)}"><img src="${esc(rqUrl(r, name))}" alt="" draggable="false"><figcaption>${esc(name)}</figcaption><button type="button" class="x" data-qrmfig aria-label="이미지 빼기">×</button></figure>`
+
+// the body as the editor shows it: a line per row, an image where its reference stands
+function bodyHtml(r, body) {
+  if (!body.trim()) return ""
+  return body.split("\n").map((l) => {
+    const m = RQ_LINE.exec(l.trim())
+    return m ? rqFig(r, m[1]) : `<div>${l ? esc(l) : "<br>"}</div>`
+  }).join("")
+}
+
+// the editor as the body: each row a line, each image ![](brief/<name>) on a line of its own
+function editorBody() {
+  const e = $("qed")
+  if (!e) return ""
+  const BLOCK = /^(DIV|P|LI|H\d|PRE|BLOCKQUOTE)$/
+  const text = (n) => {
+    if (n.nodeType === 3) return n.nodeValue
+    if (n.nodeName === "BR") return "\n"
+    if (n.nodeName === "FIGURE") return `\n![](brief/${n.dataset.name})\n`
+    let s = ""
+    for (const c of n.childNodes) s += (BLOCK.test(c.nodeName) && s && !s.endsWith("\n") ? "\n" : "") + text(c)
+    return s
+  }
+  const lines = []
+  let inline = null // text and inline nodes at the top run together as one row
+  const flush = () => {
+    if (inline !== null) lines.push(inline)
+    inline = null
+  }
+  for (const n of e.childNodes) {
+    if (n.nodeName === "FIGURE") {
+      flush()
+      lines.push(`![](brief/${n.dataset.name})`)
+    } else if (BLOCK.test(n.nodeName)) {
+      flush()
+      lines.push(text(n).replace(/\n$/, ""))
+    } else inline = (inline || "") + text(n)
+  }
+  flush()
+  return lines.join("\n").replace(/ /g, " ")
+}
+
+// the list's title as the server makes it (view.js requestTitle)
+const titleOf = (body) => (body.split("\n").map((l) => l.replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, "").trim()).find((l) => l !== "") || "").replace(/^[-*+#>\s]+/, "").slice(0, 80)
+
+async function postReq(body) {
+  let res
+  try {
+    res = await fetch("/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  } catch {
+    throw new Error("프레임 서버에 닿지 않습니다.")
+  }
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(j.error || `(${res.status})`)
+  return j
+}
+
+// a file into the request's brief/: an image of the body, named by the server, or a file as named
+async function uploadReq(r, file, image) {
+  const q = `project=${enc(r.project)}&id=${enc(r.id)}&${image ? "image=1" : `name=${enc(file.name)}`}`
+  let res
+  try {
+    res = await fetch(`/api/requests/upload?${q}`, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file })
+  } catch {
+    throw new Error("프레임 서버에 닿지 않습니다.")
+  }
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(j.error || `(${res.status})`)
+  return j
+}
+
+function renderRequests() {
+  const all = allRequests()
+  const has = (k) => all.some((q) => rqKey(q.project, q.id) === k)
+  let want = sel.rid && sel.rp ? rqKey(sel.rp, sel.rid) : rqLast ? rqKey(rqLast.project, rqLast.id) : null
+  // a request just made is kept until a run list asked for after it names it;
+  // any other one missing has left (deleted, or its run opened)
+  const young = want && ((rq && rqKey(rq.project, rq.id) === want && rq.born > dataAt) || rqTo === want)
+  if (want && !has(want) && !young) want = null
+  if (!want && all[0]) want = rqKey(all[0].project, all[0].id)
+  const [wp, wid] = want ? [want.slice(0, want.lastIndexOf("/")), want.slice(want.lastIndexOf("/") + 1)] : [null, null]
+  sel.rp = wp
+  sel.rid = wid
+  const names = data.map((p) => p.name)
+  // until the person picks one: the project of the run they came from, else of the request shown
+  if (!names.includes(rqNew)) rqNew = (lastRun && lastRun.slug && names.includes(lastRun.project) && lastRun.project) || (wp && names.includes(wp) && wp) || names[0] || null
+  const pick = names.length > 1
+    ? `<select id="qrpj" aria-label="새 요청의 프로젝트" title="새 요청을 만들 프로젝트">${names.map((n) => `<option${n === rqNew ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
+    : ""
+  const groups = data.filter((p) => p.requests.length).map((p) =>
+    `<div class="qgh">${esc(p.name)} <span class="c">${p.requests.length}</span></div>` +
+    p.requests.map((q) => {
+      const sent = q.state === "sent"
+      return `<button type="button" class="qitem${rqKey(p.name, q.id) === want ? " on" : ""}" data-p="${esc(p.name)}" data-id="${esc(q.id)}">` +
+        `<span class="t">${esc(q.title || "제목 없는 요청")}</span>` +
+        `<span class="m">${esc(q.id)} <span class="qpill ${sent ? "sent" : "draft"}">${sent ? "전송됨 · 세션 대기" : "작성 중"}</span></span></button>`
+    }).join("")).join("")
+  setHTML($("qlist"), `<div class="qnew"><button type="button" class="qnewbtn" data-qnew${rqNew ? "" : " disabled"}>+ 새 요청</button>${pick}</div>` +
+    (rqErr ? `<div class="qerr">${esc(rqErr)}</div>` : "") + groups +
+    `<div class="qnote">run이 열리면 요청은 이 목록에서 사라지고 run 탭으로 열립니다.</div>`)
+  if (!want) {
+    rq = null
+    if (formKey !== "") {
+      formKey = ""
+      $("qform").innerHTML = `<div class="qhd"><h1>보낼 요청이 없습니다</h1><p>왼쪽의 「+ 새 요청」으로 시작하세요.</p></div>`
+    }
+    return
+  }
+  if ((!rq || rqKey(rq.project, rq.id) !== want) && rqTo !== want) openRequest(wp, wid)
+}
+
+// show a request in the form; the one shown before is saved first when it was changed
+async function openRequest(project, id, born = 0) {
+  const k = rqKey(project, id)
+  rqTo = k
+  const prev = rq
+  // one gone from the list (its run opened) is not saved: its folder is no more
+  const gone = prev && !allRequests().some((q) => q.project === prev.project && q.id === prev.id)
+  if (prev && prev.doc && prev.dirty && !gone) {
+    await saveRequest(prev)
+    // it could not be saved: it stays, with what went wrong
+    if (prev.dirty) {
+      rqTo = null
+      if (rq === prev) {
+        sel.rp = prev.project
+        sel.rid = prev.id
+        if (sel.reqs) render()
+      }
+      return
+    }
+  }
+  if (rqTo !== k) return
+  const r = { project, id, doc: null, born, dirty: false, busy: true, up: 0, err: null, ferr: null, del: false, copied: null, flash: null, focus: born > 0 }
+  rq = r
+  rqLast = { project, id }
+  drawForm()
+  try {
+    const res = await fetch(`/api/request?project=${enc(project)}&id=${enc(id)}`, { cache: "no-store" })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(res.status === 404 ? "이 요청이 없습니다. 지워졌거나 run이 열렸습니다." : j.error || `(${res.status})`)
+    r.doc = { body: typeof j.body === "string" ? j.body : "", ref: typeof j.ref === "string" ? j.ref : "", state: j.state === "sent" ? "sent" : "draft", files: Array.isArray(j.files) ? j.files : [] }
+  } catch (e) {
+    r.err = `요청을 불러오지 못했습니다. ${e.message}`
+  }
+  r.busy = false
+  if (rqTo === k) rqTo = null
+  if (rq === r) drawForm()
+}
+
+// the whole form, from what the server answered last
+function drawForm() {
+  const r = rq
+  const f = $("qform")
+  formKey = rqKey(r.project, r.id)
+  if (!r.doc) {
+    f.innerHTML = `<div class="qhd"><h1>새 요청 <span class="mono qid">${esc(r.id)}</span></h1><p>${r.err ? esc(r.err) : "불러오는 중…"}</p></div>`
+    return
+  }
+  f.innerHTML = `<div class="qhd"><h1>새 요청 <span class="mono qid">${esc(r.id)}</span></h1>
+    <p>spec에 넘길 내용을 채우고 전송하면 Claude Code 세션에 붙여 넣을 명령이 복사됩니다.</p></div>
+  <div class="qrow2">
+    <div class="qf"><span class="lb">프로젝트</span><div class="qfix mono">${esc(r.project)}</div>
+      <span class="hint">이 프로젝트 저장소에서 연 세션만 받습니다.</span></div>
+    <div class="qf"><label for="qref">참조 번호 <span class="opt">선택</span></label>
+      <input id="qref" class="mono" maxlength="100" autocomplete="off" placeholder="#42, ISSUE-123" value="${esc(r.doc.ref)}">
+      <span class="hint">비우면 spec이 물어봅니다. 커밋 메시지에 들어갑니다.</span></div>
+  </div>
+  <div class="qf"><span class="lb" id="qedl">요청 본문 <span class="star">*</span></span>
+    <div class="qed" id="qed" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="qedl" data-ph="무엇을 바꾸거나 고칠지 적어 주세요. 캡처는 쓰는 도중 그 자리에 Ctrl+V로 붙여 넣습니다.">${bodyHtml(r, r.doc.body)}</div>
+    <div class="qtools"><span><kbd>Ctrl</kbd>+<kbd>V</kbd> 커서 자리에 이미지 넣기</span><span>이미지 파일을 본문으로 끌어 놓아도 됩니다</span><span>서식은 빼고 글자만 붙습니다</span></div></div>
+  <div class="qf"><span class="lb">기획서·참고 파일 <span class="opt">선택 · run이 열리면 brief/로 옮김</span></span>
+    <div class="qdrop" id="qdrop">
+      <div class="cta"><button type="button" class="pk" data-qpick>파일 고르기</button><span>또는 여기로 끌어 놓기</span><input type="file" id="qfi" multiple hidden></div>
+      <div id="qfiles"></div></div></div>
+  <div id="qout"></div>
+  <div class="qbar" id="qbar"></div>`
+  drawFiles()
+  drawOut()
+  drawBar()
+  if (r.focus) {
+    r.focus = false
+    $("qed").focus()
+  }
+}
+
+const EXT_CLS = { pdf: "pdf", ppt: "ppt", pptx: "ppt", xls: "xls", xlsx: "xls", csv: "xls" }
+function drawFiles() {
+  const r = rq
+  const el = $("qfiles")
+  if (!r || !r.doc || !el) return
+  const added = r.doc.files.filter((x) => !RQ_IMAGE.test(x.name))
+  setHTML(el, (added.length ? `<div class="files">${added.map((x) => {
+    const ext = extOf(x.name)
+    return `<div class="file"><span class="ic ${EXT_CLS[ext] || (IMAGE.has(ext) ? "img" : "")}">${esc((ext || "file").toUpperCase().slice(0, 4))}</span>` +
+      `<span class="nm">${esc(x.name)}</span><span class="sz">${esc(fmtSize(Number(x.size) || 0))}</span>` +
+      `<button type="button" class="x" data-qunfile="${esc(x.name)}" aria-label="${esc(x.name)} 빼기">×</button></div>`
+  }).join("")}</div>` : "") + (r.up ? `<div class="hint">올리는 중…</div>` : "") + (r.ferr ? `<div class="qerr">${esc(r.ferr)}</div>` : ""))
+}
+
+// the card a sent request shows: the command to paste, and where
+function drawOut() {
+  const r = rq
+  const el = $("qout")
+  if (!r || !r.doc || !el) return
+  if (r.doc.state !== "sent") return setHTML(el, "")
+  const cmd = `/rein:spec ${r.id}`
+  setHTML(el, `<div class="qsent">
+    <h2>✓ ${esc(r.id)} 전송됨${r.copied === true ? " · 명령을 복사했습니다" : ""}</h2>
+    <div class="qcmd"><code>${esc(cmd)}</code><button type="button" class="qbtn" data-qcopy>복사</button></div>
+    ${r.copied === false ? `<div class="qerr">클립보드에 넣지 못했습니다. 위 명령을 직접 복사하세요.</div>` : ""}
+    <ol><li><b>${esc(r.project)}</b> 저장소에서 연 Claude Code 세션(새 세션도 됨)에 붙여 넣으세요.</li>
+      <li>뒤에 말을 덧붙이면 요청 본문 뒤에 이어 붙습니다.</li>
+      <li>run이 열릴 때까지는 여기서 고칠 수 있습니다.</li></ol></div>`)
+}
+
+function drawBar() {
+  const r = rq
+  const el = $("qbar")
+  if (!r || !r.doc || !el) return
+  const ok = editorBody().trim() !== ""
+  const wait = r.busy || r.up > 0
+  const why = r.err ? `<span class="why bad">${esc(r.err)}</span>` : !ok ? `<span class="why">요청 본문을 쓰면 보낼 수 있습니다.</span>` : `<span class="why"></span>`
+  setHTML(el, `<button type="button" class="qbtn del${r.del ? " sure" : ""}" data-qdel${wait ? " disabled" : ""}>${r.del ? "정말 삭제?" : "삭제"}</button>` +
+    `<span class="sp"></span>${why}` +
+    `<button type="button" class="qbtn" data-qsave${wait ? " disabled" : ""}>${r.flash || "임시 저장"}</button>` +
+    `<button type="button" class="qbtn pri" data-qsend${!ok || wait ? " disabled" : ""}>${r.doc.state === "sent" ? "고쳐서 다시 전송" : "Claude에게 전송"}</button>`)
+}
+
+// after an edit: the placeholder back on an empty body, the list's title, the send button
+function syncRequest() {
+  const r = rq
+  const e = $("qed")
+  if (!r || !r.doc || !e) return
+  r.dirty = true
+  if (!e.textContent.trim() && !e.querySelector("figure")) e.innerHTML = ""
+  const it = $("qlist").querySelector(".qitem.on .t")
+  if (it) it.textContent = titleOf(editorBody()) || "제목 없는 요청"
+  drawBar()
+}
+
+// the editor and 참조 are held while a save is out, so what is typed is not
+// drawn over by the answer, whose image names may have changed
+function holdForm(on) {
+  const e = $("qed")
+  const ref = $("qref")
+  if (e) e.contentEditable = on ? "false" : "true"
+  if (ref) ref.disabled = on
+}
+
+// save the request in the form (send marks it sent); the form is drawn again
+// from the answer, since the server numbers the images again
+async function saveRequest(r = rq, send = false) {
+  if (!r || !r.doc || r.busy || r.up > 0) return
+  const body = editorBody()
+  const ref = $("qref") ? $("qref").value : r.doc.ref
+  r.busy = true
+  r.err = null
+  holdForm(true)
+  drawBar()
+  try {
+    const j = await postReq({ op: "save", project: r.project, id: r.id, ref, body, ...(send ? { send: true } : {}) })
+    r.doc = { ...r.doc, body: j.body, ref: j.ref, state: j.state === "sent" ? "sent" : "draft" }
+    r.dirty = false
+    if (!send) r.flash = "저장됨"
+  } catch (e) {
+    r.err = `저장하지 못했습니다. ${e.message}`
+  }
+  r.busy = false
+  if (rq === r) {
+    if (r.err) {
+      holdForm(false)
+      drawBar()
+    } else drawForm()
+    if (r.flash) setTimeout(() => {
+      r.flash = null
+      if (rq === r) drawBar()
+    }, 1200)
+  }
+  // not after a failure: the run list renders, and leaving the page would save again
+  if (!r.err) load()
+}
+
+// leaving the page: what was changed is saved
+function leaveRequest() {
+  if (rq && rq.dirty) saveRequest(rq)
+}
+
+// the command goes to the clipboard on the click, while the browser lets it
+function copyCmd(r) {
+  const done = (ok) => {
+    r.copied = ok
+    if (rq === r) drawOut()
+  }
+  try {
+    navigator.clipboard.writeText(`/rein:spec ${r.id}`).then(() => done(true), () => done(false))
+  } catch {
+    done(false)
+  }
+}
+
+async function newRequest() {
+  const project = rqNew
+  if (!project) return
+  rqErr = null
+  let j
+  try {
+    j = await postReq({ op: "create", project })
+  } catch (e) {
+    rqErr = `요청을 만들지 못했습니다. ${e.message}`
+    return renderRequests()
+  }
+  // shown in the list at once; the next run list brings it from the server
+  const p = data.find((x) => x.name === project)
+  if (p && !p.requests.some((q) => q.id === j.id)) p.requests.unshift({ id: j.id, state: "draft", title: "", at: null })
+  sel.rp = project
+  sel.rid = j.id
+  openRequest(project, j.id, Date.now())
+  render()
+}
+
+async function deleteRequest(r) {
+  r.busy = true
+  r.del = false
+  drawBar()
+  try {
+    await postReq({ op: "delete", project: r.project, id: r.id })
+  } catch (e) {
+    r.busy = false
+    r.err = `지우지 못했습니다. ${e.message}`
+    return drawBar()
+  }
+  const p = data.find((x) => x.name === r.project)
+  if (p) p.requests = p.requests.filter((q) => q.id !== r.id)
+  if (rq === r) rq = null
+  rqLast = null
+  sel.rp = sel.rid = null
+  render()
+  load()
+}
+
+// images into the body at the caret: after the line it is on (an empty line
+// takes them in its place), with an empty line after them for the caret
+async function insertImages(files, range) {
+  const r = rq
+  const e = $("qed")
+  if (!r || !r.doc || !e || r.busy) return
+  let at = null
+  let block = range && e.contains(range.startContainer) ? range.startContainer : null
+  if (block === e) at = e.childNodes[range.startOffset] || null
+  else if (block) {
+    while (block.parentNode !== e) block = block.parentNode
+    at = block.nodeName === "DIV" && !block.textContent.trim() && !block.querySelector("figure") ? block : block.nextSibling
+  } else at = null
+  r.up++
+  r.ferr = null
+  drawBar()
+  const names = []
+  for (const f of files) {
+    try {
+      names.push((await uploadReq(r, f, true)).name)
+    } catch (err) {
+      r.err = `이미지를 넣지 못했습니다. ${err.message}`
+    }
+  }
+  r.up--
+  if (rq !== r || !$("qed")) return
+  if (at && at.parentNode !== e) at = null
+  for (const n of names) {
+    const t = document.createElement("template")
+    t.innerHTML = rqFig(r, n)
+    e.insertBefore(t.content.firstChild, at)
+  }
+  if (names.length) {
+    let after = at && at.nodeName === "DIV" && !at.textContent.trim() && !at.querySelector("figure") ? at : null
+    if (!after) {
+      after = document.createElement("div")
+      after.innerHTML = "<br>"
+      e.insertBefore(after, at)
+    }
+    e.focus()
+    const rg = document.createRange()
+    rg.setStart(after, 0)
+    rg.collapse(true)
+    const s = getSelection()
+    s.removeAllRanges()
+    s.addRange(rg)
+    syncRequest()
+  } else drawBar()
+}
+
+async function addFiles(files) {
+  const r = rq
+  if (!r || !r.doc || !files.length) return
+  r.up++
+  r.ferr = null
+  drawFiles()
+  drawBar()
+  const bad = []
+  for (const f of files) {
+    try {
+      const j = await uploadReq(r, f, false)
+      r.doc.files.push({ name: j.name, size: j.size })
+    } catch (e) {
+      bad.push(`${f.name}: ${e.message}`)
+    }
+  }
+  r.up--
+  if (bad.length) r.ferr = `올리지 못한 파일 — ${bad.join(" · ")}`
+  if (rq === r) {
+    drawFiles()
+    drawBar()
+  }
+}
+
+async function unfile(r, name) {
+  r.ferr = null
+  try {
+    await postReq({ op: "unfile", project: r.project, id: r.id, name })
+    r.doc.files = r.doc.files.filter((x) => x.name !== name)
+  } catch (e) {
+    r.ferr = `빼지 못했습니다. ${e.message}`
+  }
+  if (rq === r) drawFiles()
+}
+
+const caretRange = () => {
+  const s = getSelection()
+  return s.rangeCount ? s.getRangeAt(0) : null
+}
+
+$("reqs").addEventListener("click", (e) => {
+  const t = e.target.closest("button")
+  const r = rq
+  // the two-step delete goes back on a click anywhere else
+  if (r && r.del && !(t && t.hasAttribute("data-qdel"))) {
+    r.del = false
+    drawBar()
+  }
+  if (!t) return
+  if (t.hasAttribute("data-qnew")) return newRequest()
+  if (t.classList.contains("qitem")) {
+    sel.rp = t.dataset.p
+    sel.rid = t.dataset.id
+    return render()
+  }
+  if (!r || !r.doc) return
+  if (t.hasAttribute("data-qrmfig")) {
+    if (r.busy) return
+    t.closest("figure").remove()
+    return syncRequest()
+  }
+  if (t.hasAttribute("data-qpick")) return $("qfi").click()
+  if (t.dataset.qunfile) return unfile(r, t.dataset.qunfile)
+  if (t.hasAttribute("data-qdel")) {
+    if (!r.del) {
+      r.del = true
+      return drawBar()
+    }
+    return deleteRequest(r)
+  }
+  if (t.hasAttribute("data-qsave")) return saveRequest(r)
+  if (t.hasAttribute("data-qsend")) {
+    copyCmd(r)
+    return saveRequest(r, true)
+  }
+  if (t.hasAttribute("data-qcopy")) copyCmd(r)
+})
+
+$("reqs").addEventListener("input", (e) => {
+  if (e.target.id === "qed") syncRequest()
+  else if (e.target.id === "qref" && rq) rq.dirty = true
+})
+
+$("reqs").addEventListener("change", (e) => {
+  if (e.target.id === "qrpj") rqNew = e.target.value
+  else if (e.target.id === "qfi") {
+    addFiles([...e.target.files])
+    e.target.value = ""
+  }
+})
+
+// a pasted image goes in at the caret; pasted text goes in as text only
+$("reqs").addEventListener("paste", (e) => {
+  if (!e.target.closest || !e.target.closest("#qed")) return
+  e.preventDefault()
+  if (!rq || !rq.doc || rq.busy) return
+  const imgs = [...(e.clipboardData ? e.clipboardData.files : [])].filter((f) => f.type.startsWith("image/"))
+  if (imgs.length) return insertImages(imgs, caretRange())
+  const text = e.clipboardData ? e.clipboardData.getData("text/plain") : ""
+  if (text) document.execCommand("insertText", false, text)
+})
+
+const dropZone = (e) => (e.target.closest ? e.target.closest("#qdrop, #qed") : null)
+$("reqs").addEventListener("dragover", (e) => {
+  const d = dropZone(e)
+  if (!d) return
+  e.preventDefault()
+  d.classList.add("over")
+})
+$("reqs").addEventListener("dragleave", (e) => {
+  const d = dropZone(e)
+  if (d && !d.contains(e.relatedTarget)) d.classList.remove("over")
+})
+$("reqs").addEventListener("drop", (e) => {
+  const d = dropZone(e)
+  if (!d) return
+  e.preventDefault()
+  d.classList.remove("over")
+  if (!rq || !rq.doc) return
+  if (d.id === "qdrop") return addFiles([...e.dataTransfer.files])
+  if (rq.busy) return
+  // the drop point becomes the caret, for the image or the text dropped
+  const rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null
+  if (rg) {
+    const s = getSelection()
+    s.removeAllRanges()
+    s.addRange(rg)
+  }
+  const imgs = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"))
+  if (imgs.length) return insertImages(imgs, rg)
+  const text = e.dataTransfer.getData("text/plain")
+  if (text && !e.dataTransfer.files.length) document.execCommand("insertText", false, text)
+})
+
+// keepalive carries at most 64 KB, and a save or upload in flight may not
+// finish: then the browser asks before the page goes
+addEventListener("beforeunload", (e) => {
+  const r = rq
+  if (!r || !r.doc || !r.dirty) return
+  if (r.busy || r.up > 0 || new Blob([editorBody()]).size > 60 * 1024) e.preventDefault()
+})
+
+// closing or reloading the page keeps what was typed
+addEventListener("pagehide", () => {
+  const r = rq
+  if (!r || !r.doc || !r.dirty || r.busy || r.up > 0) return
+  try {
+    fetch("/api/requests", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "save", project: r.project, id: r.id, ref: $("qref") ? $("qref").value : r.doc.ref, body: editorBody() }) })
+  } catch {}
 })
 
 // ---------- events ----------
@@ -2577,11 +3173,13 @@ async function load() {
   if (loading) { again = true; return loading }
   loading = (async () => {
     try {
+      const at = Date.now()
       const j = await (await fetch("/api/runs", { cache: "no-store" })).json()
       skew = j.now - Date.now()
       ro = j.readOnly === true
       hub = j.hub && typeof j.hub === "object" ? j.hub : null
-      data = j.projects.map((p) => ({ name: p.name, runs: p.runs.map((r) => decorate(p.name, r)) }))
+      data = j.projects.map((p) => ({ name: p.name, runs: p.runs.map((r) => decorate(p.name, r)), requests: Array.isArray(p.requests) ? p.requests : [] }))
+      dataAt = at
       render()
     } catch {}
   })()

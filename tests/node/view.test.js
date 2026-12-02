@@ -237,3 +237,118 @@ test("a download the client drops does not keep the file open", async t => {
   fs.renameSync(tmp, file)
   assert.strictEqual(fs.readFileSync(file, "utf8"), "y")
 })
+
+// a view over a temp root with project proj (one active run) and the
+// request API; call(method, path, body, headers) answers { code, body }
+async function requestsOn(t, { readOnly = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
+  fs.mkdirSync(path.join(root, "proj", "active", "order0101", "agent"), { recursive: true })
+  const view = makeView({ root, readOnly })
+  const server = http.createServer(view.handle)
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  t.after(() => {
+    server.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  const call = (method, p, body, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: "127.0.0.1", port: server.address().port, method, path: p, headers }, res => {
+        const chunks = []
+        res.on("data", c => chunks.push(c))
+        res.on("end", () => {
+          const buf = Buffer.concat(chunks)
+          let j = null
+          try { j = JSON.parse(buf.toString("utf8")) } catch {}
+          resolve({ code: res.statusCode, body: j, raw: buf })
+        })
+      })
+      req.on("error", reject)
+      req.end(body)
+    })
+  const op = body => call("POST", "/api/requests", JSON.stringify({ project: "proj", ...body }), { "content-type": "application/json" })
+  const up = (id, q, bytes, type = "application/octet-stream") => call("POST", `/api/requests/upload?project=proj&id=${id}&${q}`, bytes, { "content-type": type })
+  const dir = id => path.join(root, "proj", "requests", id)
+  return { root, view, call, op, up, dir }
+}
+
+test("a request is created with a number never given again, and listed in the run list", async t => {
+  const v = await requestsOn(t)
+  assert.strictEqual((await v.op({ op: "create" })).body.id, "req-1")
+  assert.strictEqual((await v.op({ op: "create" })).body.id, "req-2")
+  assert.strictEqual((await v.op({ op: "delete", id: "req-2" })).code, 200)
+  assert.strictEqual((await v.op({ op: "create" })).body.id, "req-3")
+  await v.op({ op: "save", id: "req-1", ref: "#42", body: "주문 목록에 등급 열 추가\n\n- 비회원은 빈칸" })
+  const p = v.view.snapshot().projects[0]
+  assert.deepStrictEqual(p.requests.map(r => [r.id, r.state, r.title]), [["req-3", "draft", ""], ["req-1", "draft", "주문 목록에 등급 열 추가"]])
+  assert.strictEqual(fs.readFileSync(path.join(v.dir("req-1"), "request.md"), "utf8"), '---\n참조: "#42"\n---\n\n주문 목록에 등급 열 추가\n\n- 비회원은 빈칸\n')
+  assert.strictEqual((await v.op({ op: "create", project: "nope" })).code, 400)
+})
+
+test("images of the body are numbered in the order they stand when saved, and ones it dropped are removed", async t => {
+  const v = await requestsOn(t)
+  await v.op({ op: "create" })
+  const a = await v.up("req-1", "image=1", Buffer.from("A"), "image/png")
+  const b = await v.up("req-1", "image=1", Buffer.from("B"), "image/jpeg")
+  const c = await v.up("req-1", "image=1", Buffer.from("C"), "image/png")
+  assert.deepStrictEqual([a.body.name, b.body.name, c.body.name], ["request-1.png", "request-2.jpg", "request-3.png"])
+  const s = await v.op({ op: "save", id: "req-1", ref: "", body: "앞\n![](brief/request-2.jpg)\n중간\n![x](brief/request-1.png)\n![](brief/request-9.png)\n끝", send: true })
+  assert.strictEqual(s.body.body, "앞\n![](brief/request-1.jpg)\n중간\n![](brief/request-2.png)\n\n끝")
+  assert.strictEqual(s.body.state, "sent")
+  const brief = path.join(v.dir("req-1"), "brief")
+  assert.deepStrictEqual(fs.readdirSync(brief).sort(), ["request-1.jpg", "request-2.png"])
+  assert.strictEqual(fs.readFileSync(path.join(brief, "request-1.jpg"), "utf8"), "B")
+  assert.strictEqual(fs.readFileSync(path.join(brief, "request-2.png"), "utf8"), "A")
+  const g = await v.call("GET", "/api/request?project=proj&id=req-1")
+  assert.deepStrictEqual([g.body.state, g.body.ref, g.body.body], ["sent", "", s.body.body])
+  const img = await v.call("GET", "/reqfiles/proj/req-1/request-2.png")
+  assert.deepStrictEqual([img.code, img.raw.toString()], [200, "A"])
+  // a sent request saved again stays sent
+  assert.strictEqual((await v.op({ op: "save", id: "req-1", ref: "", body: "고침" })).body.state, "sent")
+})
+
+test("a file the person adds keeps its name, but not one kept for images or one already there", async t => {
+  const v = await requestsOn(t)
+  await v.op({ op: "create" })
+  const name = encodeURIComponent("주문관리 기획서.pdf")
+  assert.strictEqual((await v.up("req-1", `name=${name}`, Buffer.from("%PDF"))).code, 200)
+  assert.strictEqual((await v.up("req-1", `name=${name}`, Buffer.from("%PDF"))).code, 409)
+  assert.strictEqual((await v.up("req-1", "name=paste-1.png", Buffer.from("x"))).code, 400)
+  assert.strictEqual((await v.up("req-1", "name=request-2.png", Buffer.from("x"))).code, 400)
+  assert.strictEqual((await v.up("req-1", `name=${encodeURIComponent("../x.pdf")}`, Buffer.from("x"))).code, 400)
+  assert.strictEqual((await v.up("req-1", "image=1", Buffer.from("x"), "text/html")).code, 415)
+  // saving keeps an added file whether the body names it or not
+  await v.op({ op: "save", id: "req-1", ref: "", body: "본문" })
+  assert.deepStrictEqual((await v.call("GET", "/api/request?project=proj&id=req-1")).body.files.map(f => f.name), ["주문관리 기획서.pdf"])
+  assert.strictEqual((await v.op({ op: "unfile", id: "req-1", name: "주문관리 기획서.pdf" })).code, 200)
+  assert.deepStrictEqual(fs.readdirSync(path.join(v.dir("req-1"), "brief")), [])
+})
+
+test("a request that is not there, or a name that climbs, is refused", async t => {
+  const v = await requestsOn(t)
+  assert.strictEqual((await v.op({ op: "save", id: "req-1", ref: "", body: "x" })).code, 404)
+  assert.strictEqual((await v.op({ op: "save", id: "../active", ref: "", body: "x" })).code, 404)
+  assert.strictEqual((await v.call("GET", "/api/request?project=proj&id=req-1")).code, 404)
+  await v.op({ op: "create" })
+  assert.strictEqual((await v.call("GET", "/reqfiles/proj/req-1/..%2Frequest.md")).code, 404)
+  assert.strictEqual((await v.call("GET", "/reqfiles/proj/req-1/request.md")).code, 404)
+})
+
+test("the hub's page shows no requests and writes none", async t => {
+  const v = await requestsOn(t, { readOnly: true })
+  fs.mkdirSync(path.join(v.root, "proj", "requests", "req-1"), { recursive: true })
+  assert.deepStrictEqual(v.view.snapshot().projects[0].requests, [])
+  assert.strictEqual((await v.op({ op: "create" })).code, 405)
+  assert.strictEqual((await v.up("req-1", "image=1", Buffer.from("x"), "image/png")).code, 405)
+  assert.strictEqual((await v.call("GET", "/api/request?project=proj&id=req-1")).code, 404)
+})
+
+test("two images uploaded at once get two names", async t => {
+  const v = await requestsOn(t)
+  await v.op({ op: "create" })
+  const [a, b] = await Promise.all([
+    v.up("req-1", "image=1", Buffer.alloc(4 * 1024 * 1024, 1), "image/png"),
+    v.up("req-1", "image=1", Buffer.from("small"), "image/png"),
+  ])
+  assert.notStrictEqual(a.body.name, b.body.name)
+  assert.deepStrictEqual(fs.readdirSync(path.join(v.dir("req-1"), "brief")).sort(), ["request-1.png", "request-2.png"])
+})

@@ -192,7 +192,8 @@ async function serve() {
   setInterval(watchHub, HUB_CHECK_MS).unref()
   view.watch(name => {
     if (name === "sync.json") configure()
-    else if (uploader) uploader.mark(name)
+    // a request is this PC's own and never goes to the hub
+    else if (uploader && (name === null || name.split(/[\\/]/)[1] !== "requests")) uploader.mark(name)
   })
 
   let busy = Date.now()

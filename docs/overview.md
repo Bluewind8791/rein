@@ -71,6 +71,7 @@ run마다 자기 git 워크트리에서 작업합니다. 같은 저장소에서 
 | `~/.rein/<project>/active/<runId>/` | 진행 중 run의 산출물. 보류는 `defer/`, 완료는 `complete/`, 폐기는 `drop/` |
 | `~/.rein/<project>/rules/` | 프로젝트 룰. `paths:` glob으로 적용 대상을 정함. run을 열 때 동결 |
 | `~/.rein/rules/` | 공용 룰. 모든 프로젝트의 run이 프로젝트 룰과 함께 동결하고, run이 고치는 모든 저장소에 적용. review에서는 `rules:<이름>`으로 부름 |
+| `~/.rein/<project>/requests/` | 프레임에서 쓴, 아직 run이 열리지 않은 요청 (`req-N/request.md`, `req-N/brief/`). run이 열리면 그 run 폴더로 옮겨짐. 허브로 올리지 않음 |
 | `~/.rein/<project>/knowledge/` | 도메인 지식. 에이전트가 화면·기능의 파일을 찾을 때 먼저 봄 |
 | `<repository>/.rein/config.json` | 저장소의 검증 명령 (`qa`, `e2e`), review 전에 훅이 돌리는 컴파일·타입 검사 (`precheck`, 선택)와 워크트리 준비 명령 (`worktree.setup`) |
 | `<repository>/.claude/worktrees/<runId>/` | run의 워크트리. land나 `폐기`에서 지움 |
@@ -80,7 +81,7 @@ run 폴더 바로 아래에는 사람이 읽거나 쓰는 파일만 둡니다. �
 
 | 단계 | run 폴더 | `agent/` |
 |---|---|---|
-| spec | `1-spec.md`, `1-mockup.html`, `brief/`(기획서 사본) | `grade.md`, `asis.html`·`tobe.html`(목업의 두 부분, 훅이 합침), `comments.json`(사용자 코멘트), `layout-verify.md`, `layout/`(렌더링한 to-be) |
+| spec | `1-spec.md`, `1-mockup.html`, `brief/`(기획서 사본), `request.md`(프레임에서 쓴 요청으로 열었을 때) | `grade.md`, `asis.html`·`tobe.html`(목업의 두 부분, 훅이 합침), `comments.json`(사용자 코멘트), `layout-verify.md`, `layout/`(렌더링한 to-be) |
 | plan | `2-plan.md`, `2-plan.html` | `test-plan.md` |
 | dev | `handoff/` | `dev-items.md`, `dev-diff.md`(마지막 회차 diff), `fails.md`(회차별 읽은 실패), `deviation.md` |
 | review | | `precheck.md`(precheck 명령이 실패했을 때), `review.md`, `review-groups.md`, `review-<n>.md` |

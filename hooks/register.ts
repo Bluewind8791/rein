@@ -111,7 +111,7 @@ const TAKE_UP = "이어서 진행"
 type RunState = "active" | "defer" | "complete" | "drop"
 const STATES: RunState[] = ["active", "defer", "complete", "drop"]
 // names of ~/.rein/<project> itself, never a slug.
-const RESERVED = new Set<string>([...STATES, "rules", "knowledge"])
+const RESERVED = new Set<string>([...STATES, "rules", "knowledge", "requests"])
 // stages whose judgments rest on the planned files as dev sealed them.
 const SEALED = new Set<Stage>(["review", "qa", "qa-integration", "land"])
 // what a session holds: the run it has open, by project and slug.
@@ -1506,6 +1506,54 @@ async function mdFiles($: EngineInterface, dir: string): Promise<string[]> {
   return names
 }
 
+// A request the user wrote in the local frame before the run: request.md
+// (참조 in its front matter, the body with each image referenced where it
+// stands, ![](brief/request-1.png)) and brief/ (those images and the files
+// they added) in ~/.rein/<project>/requests/req-N/. /rein:spec req-N reads it
+// through status and opens the run on it; open_run moves both into the run
+// folder and removes the request, so the frame lists it no more.
+const REQUEST_ID = /^req-[1-9]\d{0,5}$/
+
+// the folder of this project's request id, or why there is none: another
+// project's request names that project.
+async function requestOf($: EngineInterface, id: unknown): Promise<{ dir: string } | { problem: string }> {
+  if (typeof id !== "string" || !REQUEST_ID.test(id)) return { problem: "request is a request's number as the frame gave it, such as req-3." }
+  const base = await projectDir($)
+  const project = await projectName($)
+  const dir = `${base}/requests/${id}`
+  if (await $.fs.exists(`${dir}/request.md`)) return { dir }
+  const home = base.slice(0, base.lastIndexOf("/"))
+  const others: string[] = []
+  for (const f of await $.fs.list(home).catch(() => [])) {
+    if (f.kind === "dir" && f.name !== project && (await $.fs.exists(`${home}/${f.name}/requests/${id}/request.md`))) others.push(f.name)
+  }
+  return {
+    problem: others.length > 0
+      ? `this project (${project}) has no request ${id}; ${others.join(", ")} ${others.length === 1 ? "has" : "have"} one of that number. Tell the user: if they wrote it for ${others.length === 1 ? "that project" : "one of those projects"}, they type /rein:spec ${id} in a Claude Code session opened in its repository; numbers start again in every project, so it may also be this project's request that a run already took.`
+      : `this project (${project}) has no request ${id}: a run may have opened on it already, or it was deleted in the frame. Tell the user.`,
+  }
+}
+
+// the request id's request.md and brief/ into the run folder dir, before
+// anything else writes brief/ there, and the request folder removed, so the
+// frame lists it no more. What the main session reads of it, and the
+// trace's error when a step failed.
+async function takeRequest($: EngineInterface, id: string, from: string, dir: string): Promise<{ said: string; error?: string }> {
+  try {
+    await $.fs.write(`${dir}/request.md`, await $.fs.read(`${from}/request.md`))
+  } catch (err) {
+    return { said: ` The user's request ${id} could not be copied into the run (${clip(String(err))}): read it in ${from}/request.md and its files in ${from}/brief/, and tell the user to delete ${id} in the frame once the run is done with it.`, error: String(err) }
+  }
+  const moved = (await $.fs.exists(`${from}/brief`)) ? await relocate($, `${from}/brief`, `${dir}/brief`) : undefined
+  if (moved !== undefined) {
+    return { said: ` It opened on the user's request ${id} from the frame: its text is now ${dir}/request.md, but its brief/ could not be moved (${moved}). Copy every file of ${from}/brief/ into ${dir}/brief/ yourself (they are the images the body references and the documents the user added), then tell the user to delete ${id} in the frame.`, error: moved }
+  }
+  const gone = await $.process.run(["node", "-e", REMOVE_JS], { env: { REIN_TO: from }, timeoutMs: 30_000 }).catch(err => ({ exitCode: 1, stderr: String(err) }))
+  const left = gone.exitCode !== 0 || (await $.fs.exists(`${from}/request.md`))
+  const said = ` It opened on the user's request ${id} from the frame: its text is now ${dir}/request.md, each image where the body references it and the files the user added in ${dir}/brief/.`
+  return left ? { said: `${said} The request folder ${from} could not be removed: tell the user to delete ${id} in the frame, so it is not sent again.`, error: "the request folder was not removed" } : { said }
+}
+
 async function openRun($: EngineInterface, input: Record<string, unknown>): Promise<ToolCallResult> {
   const current = await getRun($)
   if (current) {
@@ -1536,6 +1584,8 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
   const got = hub && (await hubFetch($, hub, "GET", runPath(project, runId)))
   const held = !got || "offline" in got || got.status !== 200 ? undefined : (got.json as { record?: HubRecord } | undefined)?.record
   if (held) return { deny: `the hub already has a run named ${runId} in this project (${held.state} on PC ${held.pc}). Choose another slug.` }
+  const request = input.request === undefined ? undefined : await requestOf($, input.request)
+  if (request && "problem" in request) return { deny: request.problem }
   // the run gets a worktree of each repository plan names, the session
   // root's own too, when plan passes; the session never enters one (Claude
   // Code would then refuse writes to the run's other worktrees).
@@ -1564,10 +1614,17 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
   // the activity is the open run's; the one before it is gone.
   activity.clear()
   await openFrame($, run)
+  // the request written in the frame, before the pasted images go to brief/.
+  let fromRequest = ""
+  if (request) {
+    const took = await takeRequest($, input.request as string, request.dir, dir)
+    await trace($, run, { ev: "request", id: input.request, ...(took.error !== undefined ? { error: took.error } : {}) })
+    fromRequest = took.said
+  }
   // the images pasted with the request the run opened on.
   await savePastes($, run)
   const pilot = run.autopilot ? " This is an autopilot run: the spec's questions are asked as usual, but where the user would type /rein:plan or /rein:dev, run /rein:e2e or approve the commit, the hook's result tells you to pass the answer yourself." : ""
-  const opened = `Run opened. runId: ${runId}.${pilot} Write the spec to ${dir}/1-spec.md, the only file this stage may write; rein:as-is and rein:sketcher draw ${dir}/1-mockup.html beside it when a picture helps (D158).`
+  const opened = `Run opened. runId: ${runId}.${fromRequest}${pilot} Write the spec to ${dir}/1-spec.md, the only file this stage may write; rein:as-is and rein:sketcher draw ${dir}/1-mockup.html beside it when a picture helps (D158).`
   // the deferred runs, so the spec agent can notice the request is one.
   const deferred = (await resumable($)).filter(r => r.state === "defer")
   const context: string[] = []
@@ -2723,6 +2780,12 @@ async function status($: EngineInterface, input: Record<string, unknown>): Promi
       }
     }
     const none = "No Rein run is open in this session."
+    // a request written in the frame, for /rein:spec req-N to read before the run opens
+    if (input.request !== undefined) {
+      const r = await requestOf($, input.request)
+      if ("problem" in r) return { result: `${none} ${r.problem}` }
+      return { result: `${none} The user's request ${input.request}, written in the frame: ${r.dir}/request.md. Read it as the user's request: 참조 in its front matter, then the body; read each image the body references (${r.dir}/brief/request-<n>.<ext>) where it stands. The files the user added are in ${r.dir}/brief/. Open the run with mcp__rein__open_run and request "${input.request}", which moves them into the run folder.` }
+    }
     const remote = await hubRunLines($, input.runId)
     return { result: `${list.length === 0 ? none : `${none}\nResumable runs of this project (mcp__rein__resume with the runId; the user confirms):\n${resumableLines(list)}`}${remote}${after}` }
   }
@@ -5711,12 +5774,13 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "open_run",
       description:
-        "Opens a Rein run for this session. Call it once from the rein:spec skill, with the slug from the rein:slug agent as runId. Refused when the session already has a run or the slug is taken by any run of this project (active, deferred, complete or dropped, here or on the hub). The result also lists this project's deferred runs.",
+        "Opens a Rein run for this session. Call it once from the rein:spec skill, with the slug from the rein:slug agent as runId. Refused when the session already has a run, the slug is taken by any run of this project (active, deferred, complete or dropped, here or on the hub), or request names no request of this project. The result also lists this project's deferred runs.",
       inputSchema: {
         type: "object",
         properties: {
           runId: { type: "string", description: "Slug: lowercase letters, digits, single hyphens." },
           autopilot: { type: "boolean", description: "true only when the user typed /rein:autopilot: the run does not stop for the user at 1-spec.md's and 2-plan.md's approval, the e2e run or the commit." },
+          request: { type: "string", description: "The request written in the frame the run opens on (req-3 when the user typed /rein:spec req-3): its request.md and brief/ move into the run folder." },
         },
         required: ["runId"],
       },
@@ -5786,6 +5850,7 @@ export const register: Register = (on) => {
         type: "object",
         properties: {
           runId: { type: "string", description: "With no run open: the slug of a run on the hub, as status lists it, whose documents to fetch." },
+          request: { type: "string", description: "With no run open: a request the user wrote in the frame (req-3 when they typed /rein:spec req-3): where its request.md is, or why this project has none." },
         },
       },
     })

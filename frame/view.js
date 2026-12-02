@@ -3,7 +3,8 @@
 //
 //   makeView({ root, readOnly, recordOf, debounceMs, extra, opener })
 //
-// readOnly refuses checklist and comment writes and opening files; opener(full) opens a
+// readOnly refuses checklist and comment writes, the requests written in the
+// frame and opening files; opener(full) opens a
 // file on this PC (openFile unless given); recordOf(project, slug) gives a run's
 // record, whose pc the run list then carries; extra() gives more fields of
 // the run list.
@@ -378,6 +379,74 @@ function stageOf(runDir) {
   return (frame && frame.stage) || traceInfo(runDir).stage || "spec"
 }
 
+// ---------- requests written in the frame ----------
+
+// A request the person writes on the local page before a run exists, for
+// /rein:spec req-N to start one on: ~/.rein/<project>/requests/req-N/ holds
+// request.md (참조 in its front matter, the body below, each image as
+// ![](brief/request-K.<ext>) where it stands), brief/ (the images and the
+// files the person added) and meta.json (the page's own: draft or sent).
+// open_run moves request.md and brief/ into the run and removes the folder.
+// requests/next.json keeps the next number, so one is never given again.
+const REQUESTS = "requests"
+const REQ_ID = /^req-[1-9]\d{0,5}$/
+const REQ_IMAGE = /^request-(\d+)\.([a-z]+)$/
+// paste-N is what the hook names the images pasted into the session in the
+// run's brief/, request-N an image of the body: a file the person adds takes neither
+const RESERVED_FILE = /^(paste|request)-\d+\.[^.]+$/i
+// the image types the page shows inline (TYPES, INLINE)
+const IMAGE_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }
+const REQ_BODY_MAX = 200 * 1024
+const UPLOAD_MAX = 50 * 1024 * 1024
+const REF_MAX = 100
+
+// request.md's 참조 and body
+function parseRequest(src) {
+  const { fm, body } = front(src.replace(/\r\n/g, "\n").split("\n"))
+  return { ref: fm["참조"] || "", body: body.join("\n").replace(/^\n+/, "").replace(/\s+$/, "") }
+}
+
+function requestMd(ref, body) {
+  return `---\n참조: "${ref}"\n---\n\n${body.replace(/\s+$/, "")}\n`
+}
+
+// the first line of the body that is neither an image nor blank, as plain text
+function requestTitle(body) {
+  const line = body.split("\n").map(l => l.replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, "").trim()).find(l => l !== "") || ""
+  return line.replace(/^[-*+#>\s]+/, "").slice(0, 80)
+}
+
+// a body's image references in order, each name once
+function imageRefs(body) {
+  const out = []
+  for (const m of body.matchAll(/!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)/g)) if (!out.includes(m[1])) out.push(m[1])
+  return out
+}
+
+// a rename tried again while Windows says EPERM or EBUSY (a virus scanner
+// holds a file just written), as writeAtomic does
+function renameHeld(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to) } catch (e) {
+      if (i >= 5 || (e.code !== "EPERM" && e.code !== "EBUSY")) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1))
+    }
+  }
+}
+
+function readBuf(req, limit) {
+  return new Promise((resolve, reject) => {
+    let n = 0
+    const chunks = []
+    req.on("data", c => {
+      n += c.length
+      if (n > limit) { reject(new Error("too large")); req.destroy() } else chunks.push(c)
+    })
+    req.on("end", () => resolve(Buffer.concat(chunks)))
+    req.on("error", reject)
+  })
+}
+
 // ---------- serving ----------
 
 function send(res, code, type, body) {
@@ -499,6 +568,7 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
             .filter(d => d.isDirectory())
             .map(d => runOf(name, state, d.name)),
         ),
+        requests: requestsOf(name),
       })),
     }
   }
@@ -608,6 +678,177 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     json(res, 200, out ? { ok: true, comment: out } : { ok: true })
   }
 
+  // the requests of a project waiting for /rein:spec, newest number first;
+  // none on the hub's page, which writes nothing
+  function requestsOf(project) {
+    if (readOnly) return []
+    const dir = path.join(ROOT, project, REQUESTS)
+    return listDir(dir)
+      .filter(d => d.isDirectory() && REQ_ID.test(d.name) && fs.existsSync(path.join(dir, d.name, "request.md")))
+      .map(d => {
+        const meta = readJson(path.join(dir, d.name, "meta.json")) || {}
+        let src = ""
+        try { src = fs.readFileSync(path.join(dir, d.name, "request.md"), "utf8") } catch {}
+        return { id: d.name, state: meta.state === "sent" ? "sent" : "draft", title: requestTitle(parseRequest(src).body), at: meta.at || null }
+      })
+      .sort((a, b) => Number(b.id.slice(4)) - Number(a.id.slice(4)))
+  }
+
+  // the folder of a request the page names, or null when it is no request
+  function requestDir(project, id) {
+    if (typeof project !== "string" || !NAME_OK(project) || !projects().includes(project)) return null
+    if (typeof id !== "string" || !REQ_ID.test(id)) return null
+    const dir = path.join(ROOT, project, REQUESTS, id)
+    return fs.existsSync(path.join(dir, "request.md")) ? dir : null
+  }
+
+  // one request as the page edits it: 참조, body, state and the files of brief/
+  function requestGet(url, res) {
+    const project = url.searchParams.get("project")
+    const id = url.searchParams.get("id")
+    const dir = requestDir(project, id)
+    if (!dir) return json(res, 404, { error: "no request" })
+    let src = ""
+    try { src = fs.readFileSync(path.join(dir, "request.md"), "utf8") } catch {}
+    const meta = readJson(path.join(dir, "meta.json")) || {}
+    const files = []
+    for (const d of listDir(path.join(dir, "brief"))) {
+      if (!d.isFile() || d.name.includes(TMP)) continue
+      try { files.push({ name: d.name, size: fs.statSync(path.join(dir, "brief", d.name)).size }) } catch {}
+    }
+    json(res, 200, { project, id, state: meta.state === "sent" ? "sent" : "draft", ...parseRequest(src), files: files.sort((a, b) => (a.name < b.name ? -1 : 1)) })
+  }
+
+  // a file of a request's brief/, for the page to show
+  function requestFile(p, res) {
+    let parts
+    try { parts = p.slice("/reqfiles/".length).split("/").map(decodeURIComponent) } catch { return send(res, 404, "text/plain", "not found") }
+    const [project, id, name] = parts
+    const dir = parts.length === 3 ? requestDir(project, id) : null
+    if (!dir || !NAME_OK(name) || name.includes(TMP)) return send(res, 404, "text/plain", "not found")
+    const full = path.join(dir, "brief", name)
+    let st
+    try { st = fs.statSync(full) } catch { return send(res, 404, "text/plain", "not found") }
+    if (!st.isFile()) return send(res, 404, "text/plain", "not found")
+    serveFile(res, { full, file: name, mtime: st.mtime })
+  }
+
+  // save: request.md written with the body's images numbered in the order
+  // they stand (request-1, request-2, …), and images it no longer shows
+  // removed; send marks it sent. The body as written is answered.
+  function saveRequest(dir, b) {
+    const { ref, body, send: sent } = b
+    if (typeof body !== "string" || body.length > REQ_BODY_MAX) return { code: 400, error: "the body is too long" }
+    if (typeof ref !== "string" || ref.length > REF_MAX) return { code: 400, error: "bad ref" }
+    const brief = path.join(dir, "brief")
+    const have = new Set(listDir(brief).filter(d => d.isFile() && REQ_IMAGE.test(d.name)).map(d => d.name))
+    const refs = imageRefs(body).filter(n => have.has(n))
+    const names = new Map(refs.map((n, i) => [n, `request-${i + 1}.${REQ_IMAGE.exec(n)[2]}`]))
+    // through temp names, so request-2 can become request-1 while request-1
+    // becomes request-2; a rename that fails puts back the ones done, so
+    // request.md still names every image
+    const tmp = n => path.join(brief, `${TMP}${n}`)
+    const done = []
+    try {
+      for (const n of refs) { renameHeld(path.join(brief, n), tmp(n)); done.push([path.join(brief, n), tmp(n)]) }
+      for (const n of refs) { renameHeld(tmp(n), path.join(brief, names.get(n))); done.push([tmp(n), path.join(brief, names.get(n))]) }
+    } catch (e) {
+      for (const [from, to] of done.reverse()) try { renameHeld(to, from) } catch {}
+      return { code: 500, error: `an image could not be renamed (${e.code || e.message}); try again` }
+    }
+    for (const n of have) if (!names.has(n)) fs.rmSync(path.join(brief, n), { force: true })
+    const text = body
+      .replace(/\r\n/g, "\n")
+      .replace(/!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)/g, (m, n) => (names.has(n) ? `![](brief/${names.get(n)})` : ""))
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+    const cleanRef = ref.replace(/["\r\n\\]/g, "").trim()
+    fs.writeFileSync(path.join(dir, "request.md"), requestMd(cleanRef, text))
+    const meta = readJson(path.join(dir, "meta.json")) || {}
+    const state = sent === true || meta.state === "sent" ? "sent" : "draft"
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ ...meta, state, at: new Date().toISOString() }))
+    return { code: 200, body: text, ref: cleanRef, state }
+  }
+
+  // create (a new empty request, its number never given again), save, delete,
+  // or unfile (take a file the person added out of brief/)
+  async function requests(req, res) {
+    if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
+    let b
+    // REQ_BODY_MAX counts characters, the body bytes: a Korean character is 3
+    try { b = JSON.parse(await readBody(req, REQ_BODY_MAX * 3 + 8 * 1024)) } catch { return json(res, 400, { error: "bad body" }) }
+    const { op, project, id } = b || {}
+    if (op === "create") {
+      if (typeof project !== "string" || !NAME_OK(project) || !projects().includes(project)) return json(res, 400, { error: "bad project" })
+      const base = path.join(ROOT, project, REQUESTS)
+      fs.mkdirSync(base, { recursive: true })
+      const kept = readJson(path.join(base, "next.json"))
+      const used = listDir(base).filter(d => REQ_ID.test(d.name)).map(d => Number(d.name.slice(4)) + 1)
+      const n = Math.max(kept && Number.isInteger(kept.next) ? kept.next : 1, 1, ...used)
+      const newId = `req-${n}`
+      fs.mkdirSync(path.join(base, newId, "brief"), { recursive: true })
+      fs.writeFileSync(path.join(base, "next.json"), JSON.stringify({ next: n + 1 }))
+      fs.writeFileSync(path.join(base, newId, "request.md"), requestMd("", ""))
+      fs.writeFileSync(path.join(base, newId, "meta.json"), JSON.stringify({ state: "draft", at: new Date().toISOString() }))
+      return json(res, 200, { ok: true, id: newId })
+    }
+    const dir = requestDir(project, id)
+    if (!dir) return json(res, 404, { error: "no request" })
+    if (op === "save") {
+      const r = saveRequest(dir, b)
+      return r.code === 200 ? json(res, 200, { ok: true, body: r.body, ref: r.ref, state: r.state }) : json(res, r.code, { error: r.error })
+    }
+    if (op === "delete") {
+      fs.rmSync(dir, { recursive: true, force: true })
+      return json(res, 200, { ok: true })
+    }
+    if (op === "unfile") {
+      const name = b.name
+      if (typeof name !== "string" || !NAME_OK(name) || REQ_IMAGE.test(name)) return json(res, 400, { error: "bad name" })
+      fs.rmSync(path.join(dir, "brief", name), { force: true })
+      return json(res, 200, { ok: true })
+    }
+    json(res, 400, { error: "bad op" })
+  }
+
+  // a file into a request's brief/: an image of the body (?image=1, named
+  // request-K by the server) or a file the person added (?name=, kept as named)
+  // one upload per request at a time, so two at once cannot take the same
+  // name (it is chosen before the bytes arrive)
+  const uploads = new Map()
+  function upload(url, req, res) {
+    const dir = requestDir(url.searchParams.get("project"), url.searchParams.get("id"))
+    if (!dir) return json(res, 404, { error: "no request" })
+    const p = (uploads.get(dir) || Promise.resolve()).then(() => uploadOne(dir, url, req, res)).catch(e => {
+      if (!res.headersSent) send(res, 500, "text/plain", String(e && e.message))
+    })
+    uploads.set(dir, p)
+    p.then(() => { if (uploads.get(dir) === p) uploads.delete(dir) })
+    return p
+  }
+
+  async function uploadOne(dir, url, req, res) {
+    // the run may have taken the request while this one waited
+    if (!fs.existsSync(path.join(dir, "request.md"))) return json(res, 404, { error: "no request" })
+    const brief = path.join(dir, "brief")
+    let name
+    if (url.searchParams.get("image") === "1") {
+      const ext = IMAGE_EXT[(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase()]
+      if (!ext) return json(res, 415, { error: "not an image type this takes" })
+      const nums = listDir(brief).map(d => REQ_IMAGE.exec(d.name.replace(TMP, ""))).filter(Boolean).map(m => Number(m[1]))
+      name = `request-${Math.max(0, ...nums) + 1}.${ext}`
+    } else {
+      name = url.searchParams.get("name") || ""
+      if (!NAME_OK(name) || name.length > 200 || name.includes(TMP) || name.startsWith(".")) return json(res, 400, { error: "bad name" })
+      if (RESERVED_FILE.test(name)) return json(res, 400, { error: "names like paste-1.png and request-1.png are kept for images; rename the file" })
+      if (fs.existsSync(path.join(brief, name))) return json(res, 409, { error: "a file of that name is there already" })
+    }
+    let buf
+    try { buf = await readBuf(req, UPLOAD_MAX) } catch { return json(res, 413, { error: "too large" }) }
+    await writeAtomic(path.join(brief, name), buf)
+    json(res, 200, { ok: true, name, size: buf.length })
+  }
+
   // open a run file the page names by its /files/ URL on this PC
   async function open(req, res) {
     if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
@@ -652,6 +893,11 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
         if (readOnly) return send(res, 405, "text/plain", "read only")
         return await comments(req, res)
       }
+      if (req.method === "POST" && (p === "/api/requests" || p === "/api/requests/upload")) {
+        // a request is written on the PC whose sessions take it
+        if (readOnly) return send(res, 405, "text/plain", "read only")
+        return await (p === "/api/requests" ? requests(req, res) : upload(url, req, res))
+      }
       if (req.method === "POST" && p === "/api/open") {
         // the file is on the PC that serves the page, not the one viewing it
         if (readOnly) return send(res, 405, "text/plain", "read only")
@@ -660,6 +906,8 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "text/plain", "method not allowed")
       if (p === "/api/runs") return json(res, 200, { now: Date.now(), ...(extra ? extra() : {}), ...snapshot() })
       if (p === "/api/events") return events(req, res)
+      if (!readOnly && p === "/api/request") return requestGet(url, res)
+      if (!readOnly && p.startsWith("/reqfiles/")) return requestFile(p, res)
       if (p.startsWith("/files/")) {
         const f = filePath(p)
         if (!f) return send(res, 404, "text/plain", "not found")

@@ -10,7 +10,7 @@ The user typed `/rein:autopilot` with a request instead of `/rein:spec`: they ju
 
 ## Start
 
-Invoke the `rein:spec` skill with the request and follow it, with one difference: in its step 0.3 call `mcp__rein__open_run` with `{ "runId": "<slug>", "autopilot": true }`. Everything else in spec is as that skill says: the spec's questions are asked as usual.
+Invoke the `rein:spec` skill with the request and follow it, with one difference: in its step 0.3 call `mcp__rein__open_run` with `{ "runId": "<slug>", "autopilot": true }` (and `"request"` when that step names one). Everything else in spec is as that skill says: the spec's questions are asked as usual.
 
 ## What changes
 

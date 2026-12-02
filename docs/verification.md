@@ -50,6 +50,7 @@ sequenceDiagram
 | `tool` | `tool.call`마다 | 단계, 도구, 경로 또는 명령, `allow`·`deny`, 근거 규칙(`D46`·`D64`·`D94`·`D99` 등). `Write`·`Edit`·`NotebookEdit`의 파일 내용은 `{length, sha256}`만 |
 | `exit` | 종료 판정마다 | 단계, 규칙(`D39`·`D49`·`D56`·`D79`·`D95` 등), **조건별 참·거짓**, 결과(`pass`·`stay`·`fail`). `fail`은 `review`·`qa`·`qa-integration` 실패로 `stage`를 되돌림 — 판정(`## 실패 원인`)이나 결정대로 `dev` 또는 `plan`으로 (`D116`, `D62`), 판정자가 없거나 구현 실패가 반복되면 멈춤(`failure-route`) |
 | `stage` | 전이 | `from`, `to`. 되돌림(`D55`·`D116`)이면 사유 |
+| `request` | 프레임에서 쓴 요청으로 run을 열 때 | 요청 번호(`id`). 요청을 run 폴더로 옮기지 못했으면 `error` |
 | `capture` | 훅이 값을 붙잡을 때 | 러너의 aside 호출에서 세션 ID와 `판정:` 줄, 쓴 시간, 상한을 넘겨 멈춘 세션, `D95`의 `HEAD`와 `land` 저장소 집합(`D129`) |
 | `result` | 러너의 결과 파일이나 ego judge의 `judge.md`를 받을 때 | 항목, 판정, 항목 폴더의 스크린샷(`shots`, `D177`). ego judge가 `데이터 없음`으로 판정했으면 `noData: true` |
 | `error` | 훅 자체의 예외 | 어느 훅, 메시지 |
