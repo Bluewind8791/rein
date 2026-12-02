@@ -42,8 +42,8 @@ let hub = null // a local page's uploader status (/api/runs hub); null without a
 // list: the all-runs page instead of a run
 let sel = readHash() // { project, slug, key, view, side, list }
 let lastRun = null // the run selection the all-runs page was opened from
-// the all-runs page: the state its cards are filtered to, and the groups shown whole
-const rv = { filter: null, more: new Set() }
+// the all-runs page: the state and the project its cards are filtered to, and the groups shown whole
+const rv = { filter: null, project: null, more: new Set() }
 let sideAt = { page: null, req: null } // the PDF page and the 요구사항 row the right tab was opened for
 const sideOff = new Set() // "<project>/<slug>" of runs whose right tab the person closed
 let fav = "done"
@@ -343,7 +343,7 @@ function render() {
   if (run) openRtab(run)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
-  document.title = run ? `${run.slug} · Rein` : list ? "전체 run · Rein" : reqs ? "새 요청 · Rein" : "Rein"
+  document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : "Rein"
   renderTop(run, openRuns())
   renderHub()
   renderStatus(run)
@@ -392,7 +392,7 @@ const ICON = {
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs and the icon rail: run | 전체 run | 새 요청 (not on the hub's page), the theme at its foot
+// the run tabs and the icon rail: run | 작업 기록 | 새 요청 (not on the hub's page), the theme at its foot
 let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
 function renderTop(run, tabs) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
@@ -401,7 +401,7 @@ function renderTop(run, tabs) {
   const nreq = allRequests().length
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
   setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs, "run", ICON.run, 0) +
-    btn(`data-allruns`, list, `전체 run ${allRuns().length}`, ICON.all, allRuns().length) +
+    btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)) +
     `<button type="button" class="theme" id="theme"></button>`)
   setHTML($("tabs"), tabs.map((r) => {
@@ -443,7 +443,7 @@ function renderStatus(run) {
       const tail = run.state === "active" ? ` · <span data-age="${opened}"></span>` : !isNaN(to) ? ` · 총 ${fmtSpan(to - opened)}` : ""
       parts.push(`<span>시작 ${fmtDate(opened)}${tail}</span>`)
     }
-  } else if (sel.list) parts.push(`<span>전체 run ${allRuns().length}</span>`)
+  } else if (sel.list) parts.push(`<span>작업 기록 ${allRuns().length}</span>`)
   else if (sel.reqs) parts.push(`<span>새 요청 ${allRequests().length}</span>`)
   parts.push(`<span>진행 중 run ${activeRuns().length}</span>`)
   setHTML($("sinfo"), parts.join(""))
@@ -494,10 +494,15 @@ $("hubgo").addEventListener("click", async () => {
   }
 })
 
-// the all-runs page: a card per run, grouped by state, saying what each run
-// was for; with more than one project (and on the hub) each card names its own
+// the all-runs page (작업 기록): a card per run, grouped by state, saying what
+// each run was for; with more than one project (and on the hub) each card
+// names its own, and with runs in more than one project a list on the left
+// filters the cards to one
 function renderRuns() {
-  const runs = allRuns()
+  const every = allRuns()
+  const names = data.filter((p) => p.runs.length).map((p) => p.name)
+  if (!names.includes(rv.project)) rv.project = null
+  const runs = rv.project ? every.filter((r) => r.project === rv.project) : every
   const many = ro || data.length > 1
   const chip = (st, label, n) => `<button type="button" class="${rv.filter === st ? "on" : ""}" data-rf="${st || ""}">${label} <b>${n}</b></button>`
   const chips = chip(null, "전체", runs.length) + GROUPS.map(([st, label]) => chip(st, label, runs.filter((r) => r.state === st).length)).join("")
@@ -510,10 +515,15 @@ function renderRuns() {
     if (fold) return `<section class="rgroup">${head}</section>`
     const shown = only || rv.more.has(st) ? rs : rs.slice(0, LIST_MAX)
     const more = rs.length > shown.length ? `<button class="rmore" type="button" data-more="${st}">${label} ${rs.length - shown.length}개 더 보기</button>` : ""
-    const body = rs.length ? `<div class="rgrid">${shown.map((r) => runCard(r, many)).join("")}</div>${more}` : `<div class="rempty">없음</div>`
+    const body = rs.length ? `<div class="rgrid">${shown.map((r) => runCard(r, many, !rv.project)).join("")}</div>${more}` : `<div class="rempty">없음</div>`
     return `<section class="rgroup">${head}${body}</section>`
   }).join("")
-  setHTML($("runs"), `<div class="rhead"><div><h1>전체 run</h1><p>run마다 무슨 작업이었는지</p></div><div class="rfilter">${chips}</div></div>${groups}`)
+  const pitem = (name, label, n) => `<button type="button" class="${rv.project === name ? "on" : ""}" data-rp="${esc(name || "")}">${label}<span class="n">${n}</span></button>`
+  const plist = names.length > 1 ? `<nav class="rplist"><div class="rph">프로젝트</div>${pitem(null, "모든 프로젝트", every.length)}` +
+    names.map((n) => pitem(n, `<span class="nm">${esc(n)}</span>`, every.filter((r) => r.project === n).length)).join("") + `</nav>` : ""
+  const sub = rv.project ? `${esc(rv.project)} 프로젝트의 run마다 무슨 작업이었는지` : "run마다 무슨 작업이었는지"
+  $("runs").classList.toggle("side", !!plist)
+  setHTML($("runs"), `${plist}<div class="rmain"><div class="rhead"><div><h1>작업 기록</h1><p>${sub}</p></div><div class="rfilter">${chips}</div></div>${groups}</div>`)
 }
 
 // a line of markdown as plain text: a card is one button, with no links in it
@@ -532,10 +542,11 @@ function landFacts(land) {
 
 // one run at a glance: its title and goal; a run in progress shows its stage
 // and what it waits on, a closed one what land committed and how long it took
-function runCard(r, many) {
+function runCard(r, many, named) {
   const s = r.summary || {}
   const label = r.state === "complete" ? STATUS.done : `${STATUS[r.status]} · ${r.stageShort}`
-  const pj = many ? `<span class="pj">${esc(r.project)}${r.pc ? ` · ${esc(r.pc)}` : ""}</span>` : ""
+  const tag = [named ? r.project : "", r.pc || ""].filter(Boolean).map(esc).join(" · ")
+  const pj = many && tag ? `<span class="pj">${tag}</span>` : ""
   const opened = Date.parse(r.opened)
   // every card keeps the line, empty without a reference, so cards stay even
   const ref = s.ref && s.ref !== "없음" ? plain(s.ref) : ""
@@ -2929,6 +2940,11 @@ $("runs").addEventListener("click", (e) => {
   const f = e.target.closest("[data-rf]")
   if (f) {
     rv.filter = f.dataset.rf || null
+    return renderRuns()
+  }
+  const p = e.target.closest("[data-rp]")
+  if (p) {
+    rv.project = p.dataset.rp || null
     return renderRuns()
   }
   const g = e.target.closest("[data-fold]")

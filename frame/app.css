@@ -65,7 +65,7 @@ svg.crab { display: block; flex: none; }
 .rtab .st.ask { color: var(--work); } .rtab .st.halt { color: var(--bad); } .rtab .st.done { color: var(--done); }
 .rtab .st.defer, .rtab .st.drop { color: var(--mute); } .rtab .d.defer, .rtab .d.drop { background: var(--dim); }
 
-/* the icon rail left of the explorer: run, 화면, 전체 run */
+/* the icon rail left of the explorer: run, 작업 기록, 새 요청 */
 .mid { display: grid; grid-template-columns: 52px minmax(0, 1fr); min-height: 0; position: relative; }
 .arail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; background: var(--chrome); border-right: 1px solid var(--line); }
 .arail button { position: relative; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--mute); }
@@ -76,9 +76,20 @@ svg.crab { display: block; flex: none; }
 .arail button.on .n { background: var(--now); color: var(--onacc); }
 .arail .theme { margin-top: auto; }
 
-/* the all-runs page, in place of the explorer and editor: a card per run, grouped by state */
+/* the all-runs page (작업 기록), in place of the explorer and editor: a card per run, grouped by state,
+   with the projects listed left when runs are in more than one */
 .body[hidden], .runs[hidden] { display: none; }
-.runs { min-height: 0; overflow-y: auto; background: var(--paper2); padding: 28px 36px 36px; display: flex; flex-direction: column; gap: 24px; }
+.runs { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; background: var(--paper2); }
+.runs.side { grid-template-columns: 200px minmax(0, 1fr); }
+.rplist { border-right: 1px solid var(--line); background: var(--paper); overflow-y: auto; padding: 20px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rph { font-size: 12px; font-weight: 600; color: var(--mute); padding: 0 8px 8px; }
+.rplist button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font: 12.5px var(--mono); color: var(--ink2); text-align: left; min-width: 0; }
+.rplist button:hover { background: var(--hover); }
+.rplist button.on { background: var(--nowbg); color: var(--now-ink); }
+.rplist .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rplist .n { margin-left: auto; flex: none; color: var(--mute); }
+.rplist button.on .n { color: var(--now-ink); }
+.rmain { min-height: 0; overflow-y: auto; padding: 28px 36px 36px; display: flex; flex-direction: column; gap: 24px; }
 .rhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .rhead h1 { margin: 0; font-size: 22px; font-weight: 700; }
 .rhead p { margin: 2px 0 0; color: var(--mute); }
@@ -193,6 +204,9 @@ svg.crab { display: block; flex: none; }
 .qcmd code { flex: 1; font: 600 15px var(--mono); overflow-wrap: anywhere; user-select: all; }
 .qsent ol { margin: 0; padding-left: 20px; color: var(--ink2); display: flex; flex-direction: column; gap: 4px; }
 @media (max-width: 760px) {
+  .runs.side { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rplist { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px; }
+  .rph { width: 100%; padding-bottom: 4px; }
   .reqs { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow-y: auto; }
   .qlist { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .qmain { overflow: visible; }
