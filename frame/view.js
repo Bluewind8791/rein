@@ -770,8 +770,22 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     return { code: 200, body: text, ref: cleanRef, state }
   }
 
-  // create (a new empty request, its number never given again), save, delete,
-  // or unfile (take a file the person added out of brief/)
+  const projectOk = p => typeof p === "string" && NAME_OK(p) && projects().includes(p)
+
+  // the next number of a project's requests, taken: next.json moves past it
+  function nextRequest(project) {
+    const base = path.join(ROOT, project, REQUESTS)
+    fs.mkdirSync(base, { recursive: true })
+    const kept = readJson(path.join(base, "next.json"))
+    const used = listDir(base).filter(d => REQ_ID.test(d.name)).map(d => Number(d.name.slice(4)) + 1)
+    const n = Math.max(kept && Number.isInteger(kept.next) ? kept.next : 1, 1, ...used)
+    fs.writeFileSync(path.join(base, "next.json"), JSON.stringify({ next: n + 1 }))
+    return { base, newId: `req-${n}` }
+  }
+
+  // create (a new empty request, its number never given again), save, move
+  // (to another project, under its next number), delete, or unfile (take a
+  // file the person added out of brief/)
   async function requests(req, res) {
     if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
     let b
@@ -779,15 +793,9 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     try { b = JSON.parse(await readBody(req, REQ_BODY_MAX * 3 + 8 * 1024)) } catch { return json(res, 400, { error: "bad body" }) }
     const { op, project, id } = b || {}
     if (op === "create") {
-      if (typeof project !== "string" || !NAME_OK(project) || !projects().includes(project)) return json(res, 400, { error: "bad project" })
-      const base = path.join(ROOT, project, REQUESTS)
-      fs.mkdirSync(base, { recursive: true })
-      const kept = readJson(path.join(base, "next.json"))
-      const used = listDir(base).filter(d => REQ_ID.test(d.name)).map(d => Number(d.name.slice(4)) + 1)
-      const n = Math.max(kept && Number.isInteger(kept.next) ? kept.next : 1, 1, ...used)
-      const newId = `req-${n}`
+      if (!projectOk(project)) return json(res, 400, { error: "bad project" })
+      const { base, newId } = nextRequest(project)
       fs.mkdirSync(path.join(base, newId, "brief"), { recursive: true })
-      fs.writeFileSync(path.join(base, "next.json"), JSON.stringify({ next: n + 1 }))
       fs.writeFileSync(path.join(base, newId, "request.md"), requestMd("", ""))
       fs.writeFileSync(path.join(base, newId, "meta.json"), JSON.stringify({ state: "draft", at: new Date().toISOString() }))
       return json(res, 200, { ok: true, id: newId })
@@ -797,6 +805,15 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     if (op === "save") {
       const r = saveRequest(dir, b)
       return r.code === 200 ? json(res, 200, { ok: true, body: r.body, ref: r.ref, state: r.state }) : json(res, r.code, { error: r.error })
+    }
+    if (op === "move") {
+      const to = b.to
+      if (!projectOk(to)) return json(res, 400, { error: "bad project" })
+      if (to === project) return json(res, 200, { ok: true, id })
+      if (uploads.has(dir)) return json(res, 409, { error: "a file is still being uploaded; try again" })
+      const { base, newId } = nextRequest(to)
+      try { renameHeld(dir, path.join(base, newId)) } catch (e) { return json(res, 500, { error: `the request could not be moved (${e.code || e.message}); try again` }) }
+      return json(res, 200, { ok: true, id: newId })
     }
     if (op === "delete") {
       fs.rmSync(dir, { recursive: true, force: true })

@@ -2280,7 +2280,7 @@ $("arail").addEventListener("click", (e) => {
 let rq = null // the request in the form: { project, id, doc, born, dirty, busy, up, err, ferr, del, copied, flash }
 let rqLast = null // { project, id } the page showed last, shown again on return
 let rqTo = null // "<project>/<id>" being opened
-let rqNew = null // the project 「+ 새 요청」 makes a request in
+let rqNew = null // the project 「+ 새 요청」 makes a request in; the form's choice moves it
 let rqErr = null // why 「+ 새 요청」 made none
 let onReqs = false // whether the page was shown at the last render
 let dataAt = 0 // when the run list on hand was asked for
@@ -2377,9 +2377,6 @@ function renderRequests() {
   const names = data.map((p) => p.name)
   // until the person picks one: the project of the run they came from, else of the request shown
   if (!names.includes(rqNew)) rqNew = (lastRun && lastRun.slug && names.includes(lastRun.project) && lastRun.project) || (wp && names.includes(wp) && wp) || names[0] || null
-  const pick = names.length > 1
-    ? `<select id="qrpj" aria-label="새 요청의 프로젝트" title="새 요청을 만들 프로젝트">${names.map((n) => `<option${n === rqNew ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
-    : ""
   const groups = data.filter((p) => p.requests.length).map((p) =>
     `<div class="qgh">${esc(p.name)} <span class="c">${p.requests.length}</span></div>` +
     p.requests.map((q) => {
@@ -2388,7 +2385,7 @@ function renderRequests() {
         `<span class="t">${esc(q.title || "제목 없는 요청")}</span>` +
         `<span class="m">${esc(q.id)} <span class="qpill ${sent ? "sent" : "draft"}">${sent ? "전송됨 · 세션 대기" : "작성 중"}</span></span></button>`
     }).join("")).join("")
-  setHTML($("qlist"), `<div class="qnew"><button type="button" class="qnewbtn" data-qnew${rqNew ? "" : " disabled"}>+ 새 요청</button>${pick}</div>` +
+  setHTML($("qlist"), `<div class="qnew"><button type="button" class="qnewbtn" data-qnew${rqNew ? "" : " disabled"}>+ 새 요청</button></div>` +
     (rqErr ? `<div class="qerr">${esc(rqErr)}</div>` : "") + groups +
     `<div class="qnote">run이 열리면 요청은 이 목록에서 사라지고 run 탭으로 열립니다.</div>`)
   if (!want) {
@@ -2452,8 +2449,8 @@ function drawForm() {
   f.innerHTML = `<div class="qhd"><h1>새 요청 <span class="mono qid">${esc(r.id)}</span></h1>
     <p>spec에 넘길 내용을 채우고 전송하면 Claude Code 세션에 붙여 넣을 명령이 복사됩니다.</p></div>
   <div class="qrow2">
-    <div class="qf"><span class="lb">프로젝트</span><div class="qfix mono">${esc(r.project)}</div>
-      <span class="hint">이 프로젝트 저장소에서 연 세션만 받습니다.</span></div>
+    <div class="qf">${projectField(r)}
+      <span class="hint">이 프로젝트 저장소에서 연 세션만 받습니다.${projectNames().length > 1 ? " 바꾸면 그 프로젝트의 다음 번호로 옮깁니다." : ""}</span></div>
     <div class="qf"><label for="qref">참조 번호 <span class="opt">선택</span></label>
       <input id="qref" class="mono" maxlength="100" autocomplete="off" placeholder="#42, ISSUE-123" value="${esc(r.doc.ref)}">
       <span class="hint">비우면 spec이 물어봅니다. 커밋 메시지에 들어갑니다.</span></div>
@@ -2474,6 +2471,15 @@ function drawForm() {
     r.focus = false
     $("qed").focus()
   }
+}
+
+const projectNames = () => data.map((p) => p.name)
+
+// the project of the request: a choice when there are more than one
+function projectField(r) {
+  const all = projectNames()
+  if (all.length < 2) return `<span class="lb">프로젝트</span><div class="qfix mono">${esc(r.project)}</div>`
+  return `<label for="qpj">프로젝트</label><select id="qpj" class="mono">${all.map((n) => `<option${n === r.project ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`
 }
 
 const EXT_CLS = { pdf: "pdf", ppt: "ppt", pptx: "ppt", xls: "xls", xlsx: "xls", csv: "xls" }
@@ -2531,13 +2537,14 @@ function syncRequest() {
   drawBar()
 }
 
-// the editor and 참조 are held while a save is out, so what is typed is not
+// the editor, 참조 and the project are held while a save is out, so what is typed is not
 // drawn over by the answer, whose image names may have changed
 function holdForm(on) {
   const e = $("qed")
   const ref = $("qref")
   if (e) e.contentEditable = on ? "false" : "true"
   if (ref) ref.disabled = on
+  if ($("qpj")) $("qpj").disabled = on
 }
 
 // save the request in the form (send marks it sent); the form is drawn again
@@ -2609,6 +2616,51 @@ async function newRequest() {
   sel.rid = j.id
   openRequest(project, j.id, Date.now())
   render()
+}
+
+// to another project, under its next number; what was changed is saved first
+async function moveRequest(r, to) {
+  const back = () => { if (rq === r && $("qpj")) $("qpj").value = r.project }
+  if (!r.doc || r.busy || r.up > 0 || to === r.project) return back()
+  if (r.dirty) {
+    await saveRequest(r)
+    if (r.dirty || rq !== r) return back()
+  }
+  r.busy = true
+  r.err = null
+  holdForm(true)
+  drawBar()
+  let j
+  try {
+    j = await postReq({ op: "move", project: r.project, id: r.id, to })
+  } catch (e) {
+    r.busy = false
+    r.err = `프로젝트를 바꾸지 못했습니다. ${e.message}`
+    if (rq === r) {
+      holdForm(false)
+      back()
+      drawBar()
+    }
+    return
+  }
+  const from = data.find((x) => x.name === r.project)
+  const item = from && from.requests.find((q) => q.id === r.id)
+  if (from) from.requests = from.requests.filter((q) => q.id !== r.id)
+  const dest = data.find((x) => x.name === to)
+  if (dest && !dest.requests.some((q) => q.id === j.id)) dest.requests.unshift({ ...(item || { state: r.doc.state, title: "", at: null }), id: j.id })
+  r.project = to
+  r.id = j.id
+  // kept in the list until a run list asked for after the move names it
+  r.born = Date.now()
+  r.busy = false
+  r.copied = null
+  rqLast = { project: to, id: j.id }
+  rqNew = to
+  sel.rp = to
+  sel.rid = j.id
+  if (rq === r) drawForm()
+  render()
+  load()
 }
 
 async function deleteRequest(r) {
@@ -2765,7 +2817,7 @@ $("reqs").addEventListener("input", (e) => {
 })
 
 $("reqs").addEventListener("change", (e) => {
-  if (e.target.id === "qrpj") rqNew = e.target.value
+  if (e.target.id === "qpj" && rq) moveRequest(rq, e.target.value)
   else if (e.target.id === "qfi") {
     addFiles([...e.target.files])
     e.target.value = ""

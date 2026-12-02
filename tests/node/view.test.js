@@ -284,6 +284,28 @@ test("a request is created with a number never given again, and listed in the ru
   assert.strictEqual((await v.op({ op: "create", project: "nope" })).code, 400)
 })
 
+test("a request moved to another project takes that project's next number, with its files and state", async t => {
+  const v = await requestsOn(t)
+  fs.mkdirSync(path.join(v.root, "shop", "active", "member0101"), { recursive: true })
+  await v.call("POST", "/api/requests", JSON.stringify({ op: "create", project: "shop" }), { "content-type": "application/json" })
+  await v.op({ op: "create" })
+  await v.op({ op: "create" })
+  await v.up("req-2", "image=1", Buffer.from("A"), "image/png")
+  await v.op({ op: "save", id: "req-2", ref: "#7", body: "회원 목록\n![](brief/request-1.png)", send: true })
+  const m = await v.op({ op: "move", id: "req-2", to: "shop" })
+  assert.deepStrictEqual([m.code, m.body.id], [200, "req-2"])
+  assert.ok(!fs.existsSync(v.dir("req-2")))
+  const g = await v.call("GET", "/api/request?project=shop&id=req-2")
+  assert.deepStrictEqual([g.body.state, g.body.ref, g.body.body, g.body.files.map(f => f.name)], ["sent", "#7", "회원 목록\n![](brief/request-1.png)", ["request-1.png"]])
+  // the number it left is not given again, nor the one it took
+  assert.strictEqual((await v.op({ op: "create" })).body.id, "req-3")
+  assert.strictEqual((await v.call("POST", "/api/requests", JSON.stringify({ op: "create", project: "shop" }), { "content-type": "application/json" })).body.id, "req-3")
+  // the same project leaves it as it is; one that is not there is refused
+  assert.strictEqual((await v.op({ op: "move", id: "req-1", to: "proj" })).body.id, "req-1")
+  assert.strictEqual((await v.op({ op: "move", id: "req-1", to: "nope" })).code, 400)
+  assert.strictEqual((await v.op({ op: "move", id: "req-9", to: "shop" })).code, 404)
+})
+
 test("images of the body are numbered in the order they stand when saved, and ones it dropped are removed", async t => {
   const v = await requestsOn(t)
   await v.op({ op: "create" })
