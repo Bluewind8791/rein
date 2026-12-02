@@ -10,7 +10,7 @@
   --now: #2f62c9; --done: #1f7a52; --bad: #c2412d; --work: #b45309;
   --nowbg: #e6edfb; --donebg: #e3f3ea; --workbg: #fdf0e3; --badbg: #fde8e4;
   --now-ink: #2a52a8; --done-ink: #1a6b47; --work-ink: #8a4b0f; --bad-ink: #a3321f;
-  --nowln: #b9cbef; --workln: #efcfa8;
+  --nowln: #b9cbef; --workln: #efcfa8; --doneln: #b5dcc6; --line3: #c9c9c4;
   --sel: #dde7fa; --selink: #1c1d1f; --selmute: #62666d;
   --onacc: #ffffff; --pdfbg: #e9e9e6; --shadow: rgba(0,0,0,.14);
   --stbg: #e6edfb; --stln: #cdd9f3; --stink: #2a3a5e;
@@ -26,7 +26,7 @@
   --now: #7aa2f7; --done: #5fbf8f; --bad: #f0806e; --work: #e0a84f;
   --nowbg: #1d2230; --donebg: #17271f; --workbg: #2a2216; --badbg: #2d1a17;
   --now-ink: #a9c2fa; --done-ink: #8fd6b0; --work-ink: #ecc27f; --bad-ink: #f6a596;
-  --nowln: #34436b; --workln: #5a4521;
+  --nowln: #34436b; --workln: #5a4521; --doneln: #285a40; --line3: #3a3d43;
   --sel: #23293a; --selink: #e6e7e9; --selmute: #8b9099;
   --onacc: #0d0e10; --pdfbg: #0d0e10; --shadow: rgba(0,0,0,.5);
   --stbg: #1d2230; --stln: #2c3550; --stink: #b9c6e8;
@@ -712,3 +712,109 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .doc.ckdoc { max-width: 1080px; }
 .xh .rlx.fold { margin: 0 0 0 auto; }
 .pane > .doc { padding-top: 22px; }
+
+/* the 워크플로우 안내 page (guide.js), in place of the explorer and editor: the stage map and a card
+   per stage, or one stage's steps with the one picked explained on the right */
+.guide[hidden] { display: none; }
+.guide { min-height: 0; overflow-y: auto; background: var(--paper2); }
+.gpage { padding: 26px 36px 36px; display: flex; flex-direction: column; gap: 20px; max-width: 1400px; }
+.gpage code { font: 12px var(--mono); }
+.gpage h1 { margin: 0; font-size: 22px; font-weight: 700; }
+.ghead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ghead p, .gtitle p { margin: 2px 0 0; color: var(--ink2); }
+.gtog { display: flex; gap: 4px; padding: 3px; background: var(--hover); border-radius: 8px; }
+.gtog button { border-radius: 6px; padding: 6px 12px; font: 12px var(--mono); color: var(--mute); }
+.gtog button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
+.gmap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 22px 22px 16px; }
+.gmapin { overflow-x: auto; padding-bottom: 12px; }
+.grow { display: grid; grid-template-columns: repeat(7, minmax(84px, 1fr)); gap: 10px; min-width: 660px; }
+.grow + .grow { margin-top: 10px; }
+.gcol { display: flex; flex-direction: column; gap: 8px; }
+.gnode { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; }
+.gnode:hover { background: var(--hover-now); border-color: var(--nowln); }
+.gnode.wait { border-color: var(--workln); }
+.gnode .num { font: 600 10.5px var(--mono); color: var(--mute); }
+.gnode .id { font: 600 13px var(--mono); }
+.gnode .ko { font-size: 12px; color: var(--ink2); }
+.gwait { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 3px 6px; border-radius: 6px; background: var(--workbg); color: var(--work-ink); font-size: 11.5px; text-align: center; }
+.gwait svg { width: 11px; height: 11px; flex: none; }
+.gauto { padding: 3px 6px; font-size: 11.5px; color: var(--dim); text-align: center; }
+.gback { grid-column: 2 / 6; height: 22px; border: 1.5px dashed var(--bad); border-top: 0; border-radius: 0 0 10px 10px; position: relative; }
+.gback span { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); background: var(--card); padding: 0 8px; font-size: 11.5px; color: var(--bad-ink); white-space: nowrap; }
+.glegend, .gwho { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 11.5px; color: var(--mute); }
+.glegend { margin-top: 12px; }
+.glegend span, .gwho span { display: flex; align-items: center; gap: 6px; }
+.gwho { color: var(--ink2); }
+.gwho .lp { color: var(--bad-ink); }
+.guide .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid var(--line); }
+.guide .sw.wait, .guide .sw.w-me { background: var(--workbg); border-color: var(--workln); }
+.guide .sw.back { border: 1.5px dashed var(--bad); }
+.guide .sw.w-rein { background: var(--nowbg); border-color: var(--nowln); }
+.guide .sw.w-agent { background: var(--card); border-color: var(--line3); }
+.guide .sw.w-hook { background: var(--donebg); border-color: var(--doneln); }
+.gcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.gcard { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-decoration: none; }
+.gcard:hover { border-color: var(--nowln); }
+.gcard .h { display: flex; align-items: baseline; gap: 8px; }
+.gcard .id { font: 600 12px var(--mono); color: var(--mute); }
+.gcard .does { color: var(--ink2); }
+.gcard .you { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--workbg); color: var(--work-ink); }
+.gcard .you.none { background: var(--chrome); color: var(--mute); }
+.gcard .go { margin-top: auto; color: var(--now); font-size: 12px; }
+.gany { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.gany > div { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.gany span { color: var(--ink2); }
+.gbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.gcrumb { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--mute); }
+.gcrumb a { color: var(--now); text-decoration: none; }
+.gcrumb span:last-child { color: var(--ink); }
+.gchain { display: flex; gap: 4px; flex-wrap: wrap; }
+.gchain a { padding: 4px 9px; border-radius: 6px; font: 12px var(--mono); border: 1px solid var(--line); background: var(--card); color: var(--mute); text-decoration: none; }
+.gchain a:hover { color: var(--ink); }
+.gchain a.on { background: var(--now); border-color: var(--now); color: var(--onacc); }
+.gflow { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+.gsteps { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; }
+.gstep { display: flex; gap: 8px 14px; align-items: flex-start; flex-wrap: wrap; }
+.gnodeb { width: 440px; max-width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-align: left; }
+.gnodeb.w-me { background: var(--workbg); border-color: var(--workln); }
+.gnodeb.w-rein { background: var(--nowbg); border-color: var(--nowln); }
+.gnodeb.w-agent { border-color: var(--line3); }
+.gnodeb.w-hook { background: var(--donebg); border-color: var(--doneln); }
+.gnodeb.on { outline: 2px solid var(--now); outline-offset: 1px; box-shadow: 0 0 0 4px var(--sel); }
+.gnodeb .k, .gpanel .k { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--mono); background: var(--card); color: var(--mute); border: 1px solid var(--line); }
+.gnodeb.on .k, .gpanel .k { background: var(--now); border-color: var(--now); color: var(--onacc); }
+.gnodeb .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gnodeb .t b { font-size: 13.5px; }
+.gnodeb .sub { color: var(--ink2); font-size: 12px; }
+.guide .who { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--mute); }
+.guide .who.w-me, .gnodeb.w-me .who { color: var(--work-ink); }
+.guide .who.w-rein, .gnodeb.w-rein .who { color: var(--now-ink); }
+.guide .who.w-hook, .gnodeb.w-hook .who { color: var(--done-ink); }
+.gside { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 6px; }
+.gside span { font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink2); }
+.gside .lp { color: var(--bad-ink); border: 1px dashed var(--bad); background: var(--badbg); }
+.glink { width: 440px; max-width: 100%; height: 18px; position: relative; flex: none; }
+.glink::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--line3); }
+.gnext { width: 440px; max-width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-radius: 10px; border: 1px dashed var(--nowln); background: var(--card); color: var(--now-ink); text-decoration: none; }
+.gnext:hover { background: var(--hover-now); }
+.gbackn { margin-top: 14px; max-width: 640px; padding: 10px 14px; border-radius: 8px; border: 1px dashed var(--bad); background: var(--badbg); color: var(--ink2); font-size: 12.5px; }
+.gbackn b { color: var(--bad-ink); }
+.gpanel { flex: 1 1 340px; max-width: 460px; min-width: 0; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.gpanel .top { display: flex; align-items: center; gap: 8px; }
+.gpanel h2 { margin: -6px 0 0; font-size: 17px; }
+.gpanel p { margin: 0; }
+.gpanel .rows { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line2); }
+.gpanel .rows .l { display: block; margin-bottom: 2px; font-size: 11.5px; font-weight: 600; color: var(--mute); }
+.gpanel .rows .todo .l { color: var(--work-ink); }
+.gpanel .rows .files > span:last-child { font: 12px var(--mono); overflow-wrap: anywhere; }
+.gpanel .note { padding: 8px 10px; border-radius: 8px; background: var(--chrome); color: var(--ink2); font-size: 12px; }
+.gpanel .auto { padding-top: 12px; border-top: 1px solid var(--line2); font-size: 12px; color: var(--now-ink); }
+.gpanel .nav { display: flex; gap: 8px; }
+.gpanel .nav button { flex: 1; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.gpanel .nav button.pri { border-color: var(--now); background: var(--now); color: var(--onacc); font-weight: 600; }
+.gpanel .nav button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) {
+  .gpage { padding: 18px 16px 28px; }
+  .gpanel { position: static; max-width: none; }
+}
+.guide a:hover { text-decoration: none; }

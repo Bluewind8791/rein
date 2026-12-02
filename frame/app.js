@@ -28,6 +28,8 @@ const SUB_STAGE = { brief: "spec", handoff: "land" }
 const RUNS_HASH = "~runs"
 // the location hash of the new-request page, followed by /<project>/<id> of the request shown
 const REQ_HASH = "~requests"
+// the location hash of the 워크플로우 안내 page, followed by /<stage> of the stage shown
+const GUIDE_HASH = "~guide"
 // cards a group of the all-runs page shows before 더 보기
 const LIST_MAX = 6
 
@@ -86,7 +88,8 @@ let cpOff = lsGet("rein.cpoff") === "1"
 const stgOpen = new Map()
 
 // ---------- location hash: #<project>/<slug>/<artifact>[/md][&r=<artifact on the right>] ----------
-// the all-runs page: #~runs (RUNS_HASH); the new-request page: #~requests[/<project>/<id>] (REQ_HASH)
+// the all-runs page: #~runs (RUNS_HASH); the new-request page: #~requests[/<project>/<id>] (REQ_HASH);
+// the 워크플로우 안내 page: #~guide[/<stage>] (GUIDE_HASH)
 
 function readHash() {
   const de = (s) => {
@@ -97,6 +100,10 @@ function readHash() {
   if (main === REQ_HASH || main.startsWith(REQ_HASH + "/")) {
     const [, rp, rid] = main.split("/").map(de)
     return { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: rp || null, rid: rid || null }
+  }
+  if (main === GUIDE_HASH || main.startsWith(GUIDE_HASH + "/")) {
+    const gs = de(main.split("/")[1] || "")
+    return { project: null, slug: null, key: null, view: null, side: null, list: false, guide: true, gs: Guide.has(gs) ? gs : null }
   }
   const p = main.split("/").map(de)
   return { project: p[0] || null, slug: p[1] || null, key: p[2] || null, view: p[3] === "md" || p[3] === "html" ? p[3] : null, side: r ? de(r) || null : null, list: false }
@@ -109,6 +116,11 @@ function writeHash() {
   }
   if (sel.reqs) {
     const h = "#" + REQ_HASH + (sel.rp && sel.rid ? "/" + [sel.rp, sel.rid].map(enc).join("/") : "")
+    if (location.hash !== h) history.replaceState(null, "", h)
+    return
+  }
+  if (sel.guide) {
+    const h = "#" + GUIDE_HASH + (sel.gs ? "/" + sel.gs : "")
     if (location.hash !== h) history.replaceState(null, "", h)
     return
   }
@@ -274,7 +286,7 @@ function closeRtab(id) {
   const r = runById().get(id)
   if (r && r.state === "active") rtabs.shut[id] = r.status
   saveRtabs()
-  if (sel.list || sel.reqs || id !== `${sel.project}/${sel.slug}`) return renderTop(findRun(sel.project, sel.slug), openRuns())
+  if (sel.list || sel.reqs || sel.guide || id !== `${sel.project}/${sel.slug}`) return renderTop(findRun(sel.project, sel.slug), openRuns())
   const near = runById().get(rtabs.open[Math.min(i, rtabs.open.length - 1)])
   if (near) return pick(near.project, near.slug)
   lastRun = null
@@ -335,17 +347,19 @@ function render() {
   if (ro && sel.reqs) sel = { project: null, slug: null, key: null, view: null, side: null, list: false }
   const list = !!sel.list
   const reqs = !!sel.reqs
+  const guide = !!sel.guide
   if (onReqs && !reqs) leaveRequest()
   onReqs = reqs
-  document.querySelector(".body").hidden = list || reqs
+  document.querySelector(".body").hidden = list || reqs || guide
   $("runs").hidden = !list
   $("reqs").hidden = !reqs
+  $("guide").hidden = !guide
   syncRtabs()
-  const run = list || reqs ? null : resolve()
+  const run = list || reqs || guide ? null : resolve()
   if (run) openRtab(run)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
-  document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : "Rein"
+  document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : guide ? "워크플로우 안내 · Rein" : "Rein"
   renderTop(run, openRuns())
   renderHub()
   renderStatus(run)
@@ -356,6 +370,11 @@ function render() {
   }
   if (reqs) {
     renderRequests()
+    writeHash()
+    return tick()
+  }
+  if (guide) {
+    Guide.render($("guide"), sel.gs)
     writeHash()
     return tick()
   }
@@ -391,20 +410,23 @@ const ICON = {
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
   moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
   req: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>`,
+  flow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 5h7a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h7"/></svg>`,
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs and the icon rail: run | 작업 기록 | 새 요청 (not on the hub's page), the theme at its foot
+// the run tabs and the icon rail: run | 작업 기록 | 새 요청 (not on the hub's page) | 워크플로우 안내, the theme at its foot
 let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
 function renderTop(run, tabs) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
   const list = !!sel.list
   const reqs = !!sel.reqs
+  const guide = !!sel.guide
   const nreq = allRequests().length
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
-  setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs, "run", ICON.run, 0) +
+  setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs && !guide, "run", ICON.run, 0) +
     btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)) +
+    btn(`data-guide`, guide, "워크플로우 안내", ICON.flow, 0) +
     `<button type="button" class="theme" id="theme"></button>`)
   setHTML($("tabs"), tabs.map((r) => {
     const on = run && r.project === run.project && r.slug === run.slug ? " on" : ""
@@ -447,6 +469,7 @@ function renderStatus(run) {
     }
   } else if (sel.list) parts.push(`<span>작업 기록 ${allRuns().length}</span>`)
   else if (sel.reqs) parts.push(`<span>새 요청 ${allRequests().length}</span>`)
+  else if (sel.guide) parts.push(`<span>워크플로우 안내${sel.gs ? ` · ${sel.gs}` : ""}</span>`)
   parts.push(`<span>진행 중 run ${activeRuns().length}</span>`)
   setHTML($("sinfo"), parts.join(""))
 }
@@ -2429,21 +2452,32 @@ function tick() {
 $("arail").addEventListener("click", (e) => {
   if (e.target.closest("[data-allruns]")) {
     if (sel.list) return
-    if (!sel.reqs) lastRun = { ...sel }
+    if (!sel.reqs && !sel.guide) lastRun = { ...sel }
     sel = { project: null, slug: null, key: null, view: null, side: null, list: true }
     return render()
   }
   if (e.target.closest("[data-reqs]")) {
     if (sel.reqs) return
-    if (!sel.list) lastRun = { ...sel }
+    if (!sel.list && !sel.guide) lastRun = { ...sel }
     sel = { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: null, rid: null }
     return render()
   }
-  if (!e.target.closest("[data-mode]") || !(sel.list || sel.reqs)) return
+  if (e.target.closest("[data-guide]")) {
+    if (sel.guide && !sel.gs) return
+    if (!sel.list && !sel.reqs && !sel.guide) lastRun = { ...sel }
+    sel = { project: null, slug: null, key: null, view: null, side: null, list: false, guide: true, gs: null }
+    return render()
+  }
+  if (!e.target.closest("[data-mode]") || !(sel.list || sel.reqs || sel.guide)) return
   // the run left for the all-runs page, unless its tab was closed since
   const back = lastRun && rtabs.open.includes(`${lastRun.project}/${lastRun.slug}`)
   sel = back ? { ...lastRun, list: false } : { project: null, slug: null, key: null, view: null, side: null, list: false }
   render()
+})
+
+// the 워크플로우 안내 page (guide.js): its stage links change the hash; the mode and the step picked render here
+$("guide").addEventListener("click", (e) => {
+  if (Guide.click(e, $("guide"))) render()
 })
 
 // ---------- the new-request page ----------
