@@ -22,3 +22,6 @@ Rein은 공개 저장소이고 여러 프로젝트에서 쓴다. 플러그인의
 
 사용자나 유지보수자가 보는 동작이 바뀌면 같은 커밋에서 `docs/`도 고친다: 단계 흐름·훅 관문은 `stages/`, 에이전트는 `agents.md`, run 파일은 `overview.md`, trace 이벤트는 `verification.md`, 명령·설치는 `README.md`·`distribution.md`.
 동작이 그대로인 리팩터링·테스트·지시문 다듬기는 고치지 않는다.
+
+단계 흐름, 단계 안의 걸음과 그 걸음을 누가 하는지, 사람이 멈춰 세우는 곳과 그때 할 일, autopilot이 건너뛰는 곳이 바뀌면 같은 커밋에서 `frame/guide.js`도 고친다.
+이 파일은 프레임의 워크플로우 안내 페이지(`#~guide`)와, `docs/README.md`가 가리키는 공개 페이지(`docs/workflow.html`, GitHub Pages)에 보이는 내용이다. run을 읽지 않고 문장으로 적혀 있어 저절로 따라가지 않는다.

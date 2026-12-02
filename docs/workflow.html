@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The frame's 워크플로우 안내 page on its own, for docs/README.md through GitHub Pages
+     (https://bluewind8791.github.io/rein/docs/workflow.html). It draws frame/guide.js with
+     frame/app.css, so the page and the frame show the same text. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rein 워크플로우</title>
+<link rel="icon" type="image/png" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../frame/app.css">
+<style>#guide { height: 100%; }</style>
+</head>
+<body>
+<div class="guide" id="guide"></div>
+<script src="../frame/guide.js"></script>
+<script>
+"use strict"
+const el = document.getElementById("guide")
+const dark = matchMedia("(prefers-color-scheme: dark)")
+const theme = () => { document.documentElement.dataset.theme = dark.matches ? "dark" : "light" }
+// #~guide/<stage> shows that stage; anything else, the overview
+const draw = () => {
+  const m = /^#~guide\/([^/&]+)$/.exec(location.hash)
+  const stage = m && Guide.has(m[1]) ? m[1] : null
+  Guide.render(el, stage)
+  document.title = stage ? `${stage} · Rein 워크플로우` : "Rein 워크플로우"
+}
+theme()
+dark.addEventListener("change", theme)
+el.addEventListener("click", (e) => { if (Guide.click(e, el)) draw() })
+addEventListener("hashchange", draw)
+draw()
+</script>
+</body>
+</html>
