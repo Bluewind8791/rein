@@ -16,9 +16,12 @@ const fs = require("fs")
 const path = require("path")
 const { pipeline } = require("stream")
 const { spawn } = require("child_process")
-const { NAME_OK } = require("./text.js")
+const { NAME_OK, RETRO_NAMES, retroOpen } = require("./text.js")
 
 const STATES = ["active", "complete", "defer", "drop"]
+// the runs the 작업 기록 page may move to another project or delete. A
+// deferred run is not: resume finds it under its project in the hook's store.
+const CLOSED_STATES = ["complete", "drop"]
 const DEBOUNCE_MS = 200
 const HEARTBEAT_MS = 25 * 1000
 
@@ -286,6 +289,23 @@ function treesOf(frame, load) {
   return []
 }
 
+// the worktree folders of a closed run still on disk: land removes them, and
+// so does 폐기, but 완료 keeps them (as 보류 does)
+function keptTrees(slug, frame, load) {
+  const paths = []
+  if (frame && Array.isArray(frame.trees)) for (const t of frame.trees) if (t && typeof t.repo === "string") paths.push(path.join(t.repo, ".claude", "worktrees", slug))
+  if (load && load.worktree) paths.push(load.worktree)
+  return [...new Set(paths.map(p => path.normalize(p)))].filter(isDir)
+}
+
+// the retro candidates of a run that learn has not taken yet (상태: 후보 or 채택)
+function openRetro(runDir) {
+  for (const n of RETRO_NAMES) {
+    try { return retroOpen(fs.readFileSync(path.join(runDir, ...n.split("/")), "utf8")) } catch {}
+  }
+  return 0
+}
+
 // what the status card says about a run whatever artifact is open
 function summary(runDir, load, frame) {
   const first = names => names.map(n => path.join(runDir, n)).find(f => fs.existsSync(f))
@@ -390,6 +410,8 @@ function stageOf(runDir) {
 // open_run moves request.md and brief/ into the run and removes the folder.
 // requests/next.json keeps the next number, so one is never given again.
 const REQUESTS = "requests"
+// the folders that make a folder under the root a project's
+const PROJECT_PARTS = [...STATES, "knowledge", "rules", REQUESTS]
 const REQ_ID = /^req-[1-9]\d{0,5}$/
 const REQ_IMAGE = /^request-(\d+)\.([a-z]+)$/
 // paste-N is what the hook names the images pasted into the session in the
@@ -523,7 +545,7 @@ function openFile(full) {
   c.unref()
 }
 
-function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUNCE_MS, extra = null, opener = openFile }) {
+function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUNCE_MS, extra = null, opener = openFile, onRun = () => {} }) {
   const ROOT = path.resolve(root)
 
   // a project is a folder directly under the root with a run state folder.
@@ -557,11 +579,26 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       files: rootFiles(runDir),
     }
     if (recordOf) run.pc = (recordOf(project, slug) || {}).pc ?? null
+    // what the 작업 기록 page needs to move or delete a closed run
+    if (!readOnly && CLOSED_STATES.includes(state)) {
+      run.trees = keptTrees(slug, last, trace.load)
+      run.retroOpen = openRetro(runDir)
+    }
     return run
+  }
+
+  // every project folder, also one with no run yet (only its knowledge,
+  // rules or requests): where a run may be moved
+  function projectDirs() {
+    return listDir(ROOT)
+      .filter(d => d.isDirectory() && NAME_OK(d.name) && PROJECT_PARTS.some(s => isDir(path.join(ROOT, d.name, s))))
+      .map(d => d.name)
+      .sort()
   }
 
   function snapshot() {
     return {
+      ...(readOnly ? {} : { targets: projectDirs() }),
       projects: projects().map(name => ({
         name,
         runs: STATES.flatMap(state =>
@@ -880,6 +917,34 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     json(res, 200, { ok: true })
   }
 
+  // the 작업 기록 page moves a closed run to another project folder, or
+  // deletes it; onRun hears of it, so the hub's copy follows
+  async function runOp(req, res) {
+    if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
+    let b
+    try { b = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: "bad body" }) }
+    const { op, project, state, slug, to } = b || {}
+    if (![project, state, slug].every(s => typeof s === "string" && NAME_OK(s)) || !STATES.includes(state)) return json(res, 400, { error: "bad run" })
+    if (op !== "move" && op !== "delete") return json(res, 400, { error: "bad op" })
+    if (!CLOSED_STATES.includes(state)) return json(res, 409, { error: "only a completed or dropped run is moved or deleted" })
+    const dir = path.join(ROOT, project, state, slug)
+    if (!isDir(dir)) return json(res, 404, { error: "no run" })
+    const trees = runOf(project, state, slug).trees
+    if (trees.length) return json(res, 409, { error: `its worktrees remain: ${trees.join(", ")}` })
+    const uid = (readJson(path.join(dir, "agent", "record.json")) || {}).uid
+    if (op === "delete") {
+      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch (e) { return json(res, 500, { error: `the run could not be deleted (${e.code || e.message}); a file in it may be open in another program` }) }
+      onRun({ op, project, runId: slug, uid })
+      return json(res, 200, { ok: true })
+    }
+    if (typeof to !== "string" || to === project || !NAME_OK(to) || !projectDirs().includes(to)) return json(res, 400, { error: "bad project" })
+    if (STATES.some(s => fs.existsSync(path.join(ROOT, to, s, slug)))) return json(res, 409, { error: "a run of that name is in the project" })
+    fs.mkdirSync(path.join(ROOT, to, state), { recursive: true })
+    try { renameHeld(dir, path.join(ROOT, to, state, slug)) } catch (e) { return json(res, 500, { error: `the run could not be moved (${e.code || e.message}); a file in it may be open in another program` }) }
+    onRun({ op, project, runId: slug, uid, to })
+    json(res, 200, { ok: true })
+  }
+
   const clients = new Set()
 
   function broadcast() {
@@ -915,6 +980,10 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
         // a request is written on the PC whose sessions take it
         if (readOnly) return send(res, 405, "text/plain", "read only")
         return await (p === "/api/requests" ? requests(req, res) : upload(url, req, res))
+      }
+      if (req.method === "POST" && p === "/api/run") {
+        if (readOnly) return send(res, 405, "text/plain", "read only")
+        return await runOp(req, res)
       }
       if (req.method === "POST" && p === "/api/open") {
         // the file is on the PC that serves the page, not the one viewing it

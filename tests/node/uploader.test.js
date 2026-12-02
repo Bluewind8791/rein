@@ -344,6 +344,86 @@ test("a change after another PC took the run over shows it lost at once, with no
   assert.deepStrictEqual(h.log, ["GET /api/runs/proj/login-fix"])
 })
 
+test("a run the page moved is moved on the hub and not sent again; a deleted one is deleted there", async t => {
+  const h = await liveHub(t)
+  const dir = homeOf(t, h.url(), { "proj/complete/login-fix": RUN("u1"), "proj/drop/old": { "1-spec.md": "# Old\n" } })
+  const up = uploaderOf(t, dir, h.url())
+  await up.reconcile()
+
+  h.log.length = 0
+  fs.mkdirSync(path.join(dir, "other", "complete"), { recursive: true })
+  fs.renameSync(path.join(dir, "proj", "complete", "login-fix"), path.join(dir, "other", "complete", "login-fix"))
+  up.mark(path.join("other", "complete", "login-fix", "1-spec.md"))
+  await up.follow({ op: "move", project: "proj", runId: "login-fix", uid: "u1", to: "other" })
+  assert.strictEqual(h.record("other", "login-fix").project, "other")
+  assert.strictEqual(h.record("proj", "login-fix"), null)
+  assert.strictEqual(h.file("other/complete/login-fix/1-spec.md"), "# Spec\n")
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepStrictEqual(h.log.filter(l => !l.startsWith("GET ")), ["POST /api/runs/proj/login-fix/move"])
+
+  h.log.length = 0
+  fs.rmSync(path.join(dir, "proj", "drop", "old"), { recursive: true })
+  await up.follow({ op: "delete", project: "proj", runId: "old" })
+  assert.strictEqual(h.record("proj", "old"), null)
+  assert.ok(!fs.existsSync(path.join(h.root, "proj", "drop", "old")))
+  assert.deepStrictEqual(h.log.filter(l => !l.startsWith("GET ")), ["DELETE /api/runs/proj/old"])
+  assert.deepStrictEqual(readJsonFile(path.join(dir, ".hub", "ops.json")), [])
+})
+
+test("offline, a move waits in ops.json, counted unsent, and the moved run is not created under its new project", async t => {
+  const h = await liveHub(t)
+  const dir = homeOf(t, h.url(), { "proj/complete/login-fix": RUN("u1") })
+  const up = uploaderOf(t, dir, h.url())
+  await up.reconcile()
+  await h.down()
+  fs.mkdirSync(path.join(dir, "other", "complete"), { recursive: true })
+  fs.renameSync(path.join(dir, "proj", "complete", "login-fix"), path.join(dir, "other", "complete", "login-fix"))
+  await up.follow({ op: "move", project: "proj", runId: "login-fix", uid: "u1", to: "other" })
+  assert.strictEqual(readJsonFile(path.join(dir, ".hub", "ops.json")).length, 1)
+  await until(() => { const s = statusOf(dir); return s && s.reachable === false && s.unsent === 1 })
+
+  // a restart reads what is left to do
+  up.stop()
+  const again = uploaderOf(t, dir, h.url())
+  h.log.length = 0
+  await h.up()
+  await again.reconcile()
+  assert.strictEqual(h.record("other", "login-fix").project, "other")
+  assert.strictEqual(h.record("proj", "login-fix"), null)
+  assert.deepStrictEqual(h.log.filter(l => !l.startsWith("GET ")), ["POST /api/runs/proj/login-fix/move"])
+  assert.deepStrictEqual(readJsonFile(path.join(dir, ".hub", "ops.json")), [])
+})
+
+test("a deletion or move leaves another PC's run of the same name on the hub alone", async t => {
+  const h = await liveHub(t)
+  const b = makeClient({ server: h.url(), pc: "PC-B" })
+  assert.strictEqual((await b.json("POST", runPath("proj", "login-fix", "create"), { state: "complete", uid: "u9" })).status, 201)
+  const dir = homeOf(t, h.url(), {})
+  const up = uploaderOf(t, dir, h.url())
+  h.log.length = 0
+  await up.follow({ op: "delete", project: "proj", runId: "login-fix", uid: "u1" })
+  await up.follow({ op: "move", project: "proj", runId: "login-fix", uid: "u1", to: "other" })
+  assert.strictEqual(h.record("proj", "login-fix").pc, "PC-B")
+  assert.deepStrictEqual(h.log.filter(l => !l.startsWith("GET ")), [])
+  assert.deepStrictEqual(readJsonFile(path.join(dir, ".hub", "ops.json")), [])
+})
+
+test("a move to a project where the hub has the name already deletes the old copy and sends the run there as any other", async t => {
+  const h = await liveHub(t)
+  const dir = homeOf(t, h.url(), { "proj/complete/login-fix": RUN("u1") })
+  const up = uploaderOf(t, dir, h.url())
+  await up.reconcile()
+  const b = makeClient({ server: h.url(), pc: "PC-B" })
+  assert.strictEqual((await b.json("POST", runPath("other", "login-fix", "create"), { state: "complete", uid: "u9" })).status, 201)
+  fs.mkdirSync(path.join(dir, "other", "complete"), { recursive: true })
+  fs.renameSync(path.join(dir, "proj", "complete", "login-fix"), path.join(dir, "other", "complete", "login-fix"))
+  await up.follow({ op: "move", project: "proj", runId: "login-fix", uid: "u1", to: "other" })
+  assert.strictEqual(h.record("proj", "login-fix"), null)
+  assert.strictEqual(h.record("other", "login-fix").pc, "PC-B")
+  const st = await until(() => { const s = statusOf(dir); return s && s.collisions.length && s })
+  assert.deepStrictEqual(st.collisions, [{ project: "other", runId: "login-fix", pc: "PC-B" }])
+})
+
 test("offline: the unsent files are counted, and sent once the hub is back", async t => {
   const h = await liveHub(t)
   const dir = homeOf(t, h.url(), { "proj/active/login-fix": RUN("u1") })

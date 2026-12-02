@@ -385,3 +385,111 @@ test("two images uploaded at once get two names", async t => {
   assert.notStrictEqual(a.body.name, b.body.name)
   assert.deepStrictEqual(fs.readdirSync(path.join(v.dir("req-1"), "brief")).sort(), ["request-1.png", "request-2.png"])
 })
+
+// a local view over a temp root, its runs { "<project>/<state>/<slug>": { rel: text } };
+// onRun records what the page moved or deleted
+async function runsOn(t, runs, { readOnly = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
+  for (const [run, files] of Object.entries(runs)) {
+    for (const [rel, text] of Object.entries(files)) {
+      const full = path.join(root, run, ...rel.split("/"))
+      fs.mkdirSync(path.dirname(full), { recursive: true })
+      fs.writeFileSync(full, text)
+    }
+  }
+  const heard = []
+  const view = makeView({ root, readOnly, onRun: op => heard.push(op) })
+  const server = http.createServer(view.handle)
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  t.after(() => {
+    server.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  const op = body =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/run", headers: { "content-type": "application/json" } }, res => {
+        const chunks = []
+        res.on("data", c => chunks.push(c))
+        res.on("end", () => {
+          let j = null
+          try { j = JSON.parse(String(Buffer.concat(chunks))) } catch {}
+          resolve({ code: res.statusCode, body: j })
+        })
+      })
+      req.on("error", reject)
+      req.end(JSON.stringify(body))
+    })
+  const run = (p, s, slug) => view.snapshot().projects.find(x => x.name === p).runs.find(r => r.state === s && r.slug === slug)
+  return { root, view, heard, op, run }
+}
+
+const SPEC = { "1-spec.md": "# Spec\n", "agent/record.json": JSON.stringify({ v: 1, uid: "u1" }) }
+
+test("the run list names every project folder a run may move to, also one with no run yet", async t => {
+  const v = await runsOn(t, { "shop/complete/order0101": SPEC, "admin/knowledge/a.md": {}, "notes/x.md": {} })
+  fs.mkdirSync(path.join(v.root, "admin", "knowledge"), { recursive: true })
+  fs.mkdirSync(path.join(v.root, "notes"), { recursive: true })
+  assert.deepStrictEqual(v.view.snapshot().targets, ["admin", "shop"])
+  assert.deepStrictEqual(v.view.snapshot().projects.map(p => p.name), ["shop"])
+})
+
+test("a completed or dropped run moves to another project folder, and the hub is told", async t => {
+  const v = await runsOn(t, { "shop/complete/order0101": SPEC, "shop/drop/member0101": { "1-spec.md": "x" } })
+  fs.mkdirSync(path.join(v.root, "admin", "rules"), { recursive: true })
+  const r = await v.op({ op: "move", project: "shop", state: "complete", slug: "order0101", to: "admin" })
+  assert.strictEqual(r.code, 200)
+  assert.strictEqual(fs.readFileSync(path.join(v.root, "admin", "complete", "order0101", "1-spec.md"), "utf8"), "# Spec\n")
+  assert.ok(!fs.existsSync(path.join(v.root, "shop", "complete", "order0101")))
+  assert.deepStrictEqual(v.heard, [{ op: "move", project: "shop", runId: "order0101", uid: "u1", to: "admin" }])
+  assert.strictEqual((await v.op({ op: "move", project: "shop", state: "drop", slug: "member0101", to: "admin" })).code, 200)
+  assert.deepStrictEqual(v.heard[1], { op: "move", project: "shop", runId: "member0101", uid: undefined, to: "admin" })
+})
+
+test("a completed or dropped run is deleted, and the hub is told", async t => {
+  const v = await runsOn(t, { "shop/drop/order0101": SPEC })
+  assert.strictEqual((await v.op({ op: "delete", project: "shop", state: "drop", slug: "order0101" })).code, 200)
+  assert.ok(!fs.existsSync(path.join(v.root, "shop", "drop", "order0101")))
+  assert.deepStrictEqual(v.heard, [{ op: "delete", project: "shop", runId: "order0101", uid: "u1" }])
+})
+
+test("an active or deferred run, one with its worktree left, a taken name or an unknown project is refused", async t => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "rein-repo-"))
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(repo, ".claude", "worktrees", "tree0101"), { recursive: true })
+  const v = await runsOn(t, {
+    "shop/active/order0101": SPEC,
+    "shop/defer/order0102": SPEC,
+    "shop/complete/tree0101": { ...SPEC, "agent/frame.json": JSON.stringify({ trees: [{ repo, branch: "rein/tree0101", start: "main" }] }) },
+    "shop/complete/same0101": SPEC,
+    "admin/drop/same0101": SPEC,
+  })
+  const before = v.view.snapshot()
+  for (const [state, slug] of [["active", "order0101"], ["defer", "order0102"]]) {
+    assert.strictEqual((await v.op({ op: "delete", project: "shop", state, slug })).code, 409)
+    assert.strictEqual((await v.op({ op: "move", project: "shop", state, slug, to: "admin" })).code, 409)
+  }
+  const tree = await v.op({ op: "delete", project: "shop", state: "complete", slug: "tree0101" })
+  assert.strictEqual(tree.code, 409)
+  assert.match(tree.body.error, /worktrees remain/)
+  assert.deepStrictEqual(v.run("shop", "complete", "tree0101").trees, [path.join(repo, ".claude", "worktrees", "tree0101")])
+  assert.strictEqual((await v.op({ op: "move", project: "shop", state: "complete", slug: "same0101", to: "admin" })).code, 409)
+  for (const to of ["shop", "nope", "../admin", undefined]) assert.strictEqual((await v.op({ op: "move", project: "shop", state: "complete", slug: "same0101", to })).code, 400)
+  assert.strictEqual((await v.op({ op: "delete", project: "shop", state: "complete", slug: "none0101" })).code, 404)
+  assert.strictEqual((await v.op({ op: "rename", project: "shop", state: "complete", slug: "same0101" })).code, 400)
+  assert.deepStrictEqual(v.view.snapshot(), before)
+  assert.deepStrictEqual(v.heard, [])
+})
+
+test("a closed run tells the page how many retro candidates learn has not taken", async t => {
+  const retro = "## 후보 1\n상태: 후보\n\n## 후보 2\n상태: 채택\n\n## 후보 3\n상태: 반영\n"
+  const v = await runsOn(t, { "shop/drop/order0101": { ...SPEC, "7-retro.md": retro }, "shop/complete/order0102": SPEC })
+  assert.strictEqual(v.run("shop", "drop", "order0101").retroOpen, 2)
+  assert.strictEqual(v.run("shop", "complete", "order0102").retroOpen, 0)
+})
+
+test("the hub's page moves and deletes nothing", async t => {
+  const v = await runsOn(t, { "shop/drop/order0101": SPEC }, { readOnly: true })
+  assert.strictEqual((await v.op({ op: "delete", project: "shop", state: "drop", slug: "order0101" })).code, 405)
+  assert.strictEqual(v.view.snapshot().targets, undefined)
+  assert.ok(fs.existsSync(path.join(v.root, "shop", "drop", "order0101")))
+})

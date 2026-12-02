@@ -26,7 +26,7 @@ async function hubOn(t, peerOk = () => true) {
   const call = (method, p, { pc = "PC-A", body, headers = {} } = {}) =>
     new Promise((resolve, reject) => {
       const data = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))
-      const req = http.request({ host: "127.0.0.1", port: at.port, method, path: p, headers: { host: `127.0.0.1:${at.port}`, ...(pc ? { "x-rein-pc": pc } : {}), ...headers } }, res => {
+      const req = http.request({ host: "127.0.0.1", port: at.port, method, path: p, headers: { host: `127.0.0.1:${at.port}`, ...(pc ? { "x-rein-pc": pc } : {}), ...(data ? { "content-length": data.length } : {}), ...headers } }, res => {
         const chunks = []
         res.on("data", c => chunks.push(c))
         res.on("end", () => {
@@ -152,6 +152,45 @@ test("a state move goes to the new folder and merges into one already there", as
     ["1-spec.md", "agent/trace.jsonl", "left.md"].map(f => fs.readFileSync(path.join(dest, f), "utf8")),
     ["spec", "new\n", "left"],
   )
+})
+
+test("the holder deletes a closed run, or moves it to another project", async t => {
+  const h = await hubOn(t)
+  await h.call("POST", `${R}/create`, { body: { state: "complete", uid: "u1" } })
+  await h.put(`${R}/files/1-spec.md`, "# Spec\n")
+  // only the holder, only this very run, only a project name
+  assert.strictEqual((await h.call("POST", `${R}/move`, { pc: "PC-B", body: { to: "other", uid: "u1" } })).status, 409)
+  assert.strictEqual((await h.call("POST", `${R}/move`, { body: { to: "other", uid: "u2" } })).json.error, "another run")
+  assert.strictEqual((await h.call("POST", `${R}/move`, { body: { to: "../x" } })).status, 400)
+  assert.strictEqual((await h.call("POST", `${R}/move`, { body: { to: "proj" } })).status, 400)
+
+  const moved = await h.call("POST", `${R}/move`, { body: { to: "other", uid: "u1" } })
+  assert.strictEqual(moved.status, 200)
+  assert.deepStrictEqual([moved.json.record.project, moved.json.record.state, moved.json.record.uid, moved.json.record.by], ["other", "complete", "u1", "move"])
+  assert.strictEqual(fs.readFileSync(path.join(h.root, "other", "complete", "login-fix", "1-spec.md"), "utf8"), "# Spec\n")
+  assert.ok(!fs.existsSync(path.join(h.root, "proj", "complete", "login-fix")))
+  assert.ok(!fs.existsSync(h.recordFile("proj", "login-fix")))
+  assert.strictEqual((await h.call("GET", "/api/runs/other/login-fix")).json.record.project, "other")
+
+  // the name taken in the target project
+  await h.call("POST", "/api/runs/third/login-fix/create", { pc: "PC-B", body: { state: "complete", uid: "u9" } })
+  const taken = await h.call("POST", "/api/runs/other/login-fix/move", { body: { to: "third", uid: "u1" } })
+  assert.deepStrictEqual([taken.status, taken.json.error], [409, "exists"])
+
+  assert.strictEqual((await h.call("DELETE", "/api/runs/other/login-fix", { pc: "PC-B", body: { uid: "u1" } })).status, 409)
+  const gone = await h.call("DELETE", "/api/runs/other/login-fix", { body: { uid: "u1" } })
+  assert.strictEqual(gone.status, 200)
+  assert.ok(!fs.existsSync(path.join(h.root, "other", "complete", "login-fix")))
+  assert.ok(!fs.existsSync(h.recordFile("other", "login-fix")))
+  assert.strictEqual((await h.call("DELETE", "/api/runs/other/login-fix")).status, 404)
+})
+
+test("a run that is not closed on the hub is neither deleted nor moved", async t => {
+  const h = await hubOn(t)
+  await h.call("POST", `${R}/create`, { body: { state: "defer" } })
+  assert.strictEqual((await h.call("DELETE", R)).status, 422)
+  assert.strictEqual((await h.call("POST", `${R}/move`, { body: { to: "other" } })).status, 422)
+  assert.ok(fs.existsSync(h.recordFile("proj", "login-fix")))
 })
 
 test("a closed run's retro takes a write from any PC with a precondition", async t => {

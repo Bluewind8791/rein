@@ -9,7 +9,9 @@
 // reports sends that run's differences DEBOUNCE_MS later. A run whose hub
 // record has another uid is a collision, whichever PC holds it; a run another
 // PC holds is lost when both have the same uid, a collision when either has
-// none. Either is sent nothing. <root>/.hub/status.json says how it went. At start, on kick
+// none. Either is sent nothing. A closed run the 작업 기록 page moved or
+// deleted (follow) is moved or deleted on the hub first, from
+// <root>/.hub/ops.json. <root>/.hub/status.json says how it went. At start, on kick
 // and on reconnect, the domain catalog and the shared rules are synced too
 // (catalog.js).
 //
@@ -67,6 +69,11 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
   // { elsewhere: <pc> } when the hub's record is not this run's, kept across
   // restarts so an offline start counts only what changed since
   const seen = new Map(Object.entries(readJson(SEEN) || {}))
+  // the closed runs the 작업 기록 page moved or deleted, oldest first, for
+  // the hub's copy to follow ({ op: "move" | "delete", project, runId, uid,
+  // to }); kept across restarts until the hub has done each
+  const OPS = path.join(root, ".hub", "ops.json")
+  let ops = (readJson(OPS) || []).filter(o => o && (o.op === "move" || o.op === "delete"))
   const state = { reachable: null, checkedAt: null, lastOkAt: null, error: null, sending: null }
   // the catalog and rules edits not sent, as last counted offline
   let catalogUnsent = 0
@@ -86,7 +93,7 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
     return {
       v: 1, pid: process.pid, pc, server,
       reachable: state.reachable, checkedAt: state.checkedAt, lastOkAt: state.lastOkAt, error: state.error,
-      unsent: counts.reduce((a, n) => a + n, 0) + catalogUnsent, unsentRuns: counts.filter(n => n > 0).length, sending: state.sending,
+      unsent: counts.reduce((a, n) => a + n, 0) + catalogUnsent + ops.length, unsentRuns: counts.filter(n => n > 0).length, sending: state.sending,
       lost: [...lost.values()], collisions: [...collisions.values()], conflicts: [...conflicts.values(), ...((kept && kept.conflicts) || [])],
       catalog: kept && { at: kept.at, updated: kept.updated, pathsChanged: kept.pathsChanged },
     }
@@ -301,6 +308,51 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
     try { await writeAtomic(SEEN, JSON.stringify(Object.fromEntries(seen))) } catch {}
   }
 
+  // ---------- runs moved or deleted here ----------
+
+  async function saveOps() {
+    try { await writeAtomic(OPS, JSON.stringify(ops)) } catch {}
+  }
+
+  // a run moved here waits for the hub to move its copy, or it would be
+  // sent again under its new project
+  const waitsMove = key => ops.some(o => o.op === "move" && `${o.to}/${o.runId}` === key)
+
+  // the hub has no copy of key now; a run moved there is compared by the listing
+  async function forget(key) {
+    seen.delete(key)
+    known.delete(key)
+    try { await writeAtomic(SEEN, JSON.stringify(Object.fromEntries(seen))) } catch {}
+  }
+
+  // what the page did, done on the hub too, before any run is compared
+  // (listed is the hub's listing, kept up to date). Only the record of this
+  // very run follows; another PC's run, or another run of the same name,
+  // stays. A move to a project where the hub has the name already deletes
+  // the old copy, and the run is then compared there as any other.
+  async function drain(listed) {
+    while (ops.length) {
+      const o = ops[0]
+      const key = `${o.project}/${o.runId}`
+      const to = `${o.to}/${o.runId}`
+      const row = listed.get(key)
+      if (row && whose(row.record, o.uid) === "mine") {
+        let r = o.op === "move"
+          ? await hub.json("POST", runPath(o.project, o.runId, "move"), { to: o.to, uid: o.uid })
+          : await hub.json("DELETE", runPath(o.project, o.runId), { uid: o.uid })
+        if (o.op === "move" && r.status === 200 && r.json && r.json.record) listed.set(to, { record: r.json.record, digest: row.digest })
+        if (o.op === "move" && r.status === 409 && r.json && r.json.error === "exists") r = await hub.json("DELETE", runPath(o.project, o.runId), { uid: o.uid })
+        // gone, another PC's or not closed on the hub: nothing to follow
+        if (r.status !== 404 && r.status !== 409 && r.status !== 422) ok(r, key)
+        listed.delete(key)
+      }
+      await forget(key)
+      ops.shift()
+      await saveOps()
+      touch()
+    }
+  }
+
   // ---------- retro of a closed run ----------
 
   const agree = (tree, rel, hash) => withBase(b => { b[tree] = { ...(b[tree] || {}), [rel]: hash } }, root)
@@ -404,8 +456,12 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
       if (!failed(e)) return
       catalogUnsent = catalog.unsent(root)
     }
+    if (state.reachable) {
+      try { await drain(listed) } catch (e) { failed(e) }
+    }
     for (const run of runs) {
       const key = `${run.project}/${run.runId}`
+      if (waitsMove(key)) continue
       try { await lockRun(key, () => syncRun(run, listed.get(key) || null)) } catch (e) { failed(e) }
     }
     if (refresh && state.reachable) {
@@ -441,7 +497,7 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
   // a changed run is sent once its changes pause
   async function flush(key) {
     const run = localRuns(root).find(r => `${r.project}/${r.runId}` === key)
-    if (!run) return
+    if (!run || waitsMove(key)) return
     // a run another PC held may be this PC's again (resumed from the hub)
     const last = known.get(key)
     try { await lockRun(key, () => syncRun(run, last && !last.elsewhere ? last : undefined)) } catch (e) { failed(e) }
@@ -482,6 +538,14 @@ function makeUploader({ root, server, pc = pcName(), times = {}, onStatus = () =
     stop,
     mark,
     reconcile,
+    // a run the 작업 기록 page moved or deleted: the hub's copy follows now,
+    // or once the hub is reached
+    follow: op => {
+      ops.push(op)
+      saveOps()
+      touch()
+      return reconcile()
+    },
     // a kick: compare every run now, and sync the catalog and rules
     kick: () => {
       refresh = true

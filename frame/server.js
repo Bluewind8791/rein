@@ -47,8 +47,13 @@ const VERSION = (readJson(path.join(__dirname, "..", ".claude-plugin", "plugin.j
 let uploader = null
 
 // the runs, the page and the checklist writes; the run list carries the
-// uploader's status as hub, with canStart on the PC that runs the hub
-const view = makeView({ root: ROOT, extra: () => ({ hub: uploader ? { ...uploader.status(), canStart: hubRootOf(ROOT) !== null } : null }) })
+// uploader's status as hub, with canStart on the PC that runs the hub. A run
+// the page moved or deleted is moved or deleted on the hub too.
+const view = makeView({
+  root: ROOT,
+  extra: () => ({ hub: uploader ? { ...uploader.status(), canStart: hubRootOf(ROOT) !== null } : null }),
+  onRun: op => uploader && uploader.follow(op),
+})
 
 // the hub on this PC, when sync.json names its folder (hubRoot): looked at
 // every HUB_CHECK_MS and started again when its process is gone, or at once

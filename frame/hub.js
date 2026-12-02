@@ -337,6 +337,30 @@ function makeHub({ root, peerOk = tailnet }) {
       return json(res, 200, { size: st.size, hash: req.headers["x-rein-hash"] })
     }
 
+    // a closed run the holder deleted or moved to another project on its
+    // 작업 기록 page; a uid that is not the record's is another run's
+    if ((m === "DELETE" && op === "") || (m === "POST" && op === "move")) {
+      const b = (await readBody(req)) || {}
+      if (m === "POST" && (!PROJECT_OK(b.to) || b.to === project)) return json(res, 400, { error: "bad body" })
+      const rec = holder(res, project, runId, pc)
+      if (!rec) return
+      if (rec.uid && typeof b.uid === "string" && b.uid !== rec.uid) return json(res, 409, { error: "another run", record: rec })
+      if (!CLOSED.has(rec.state)) return json(res, 422, { error: "not closed" })
+      if (m === "DELETE") {
+        fs.rmSync(runDir(rec), { recursive: true, force: true, maxRetries: 5 })
+        fs.rmSync(recFile(project, runId), { force: true })
+        return json(res, 200, { ok: true })
+      }
+      const had = recordOf(b.to, runId)
+      if (had) return json(res, 409, { error: "exists", record: had })
+      const moved = { ...rec, project: b.to }
+      moveRun(runDir(rec), runDir(moved))
+      fs.mkdirSync(path.dirname(recFile(b.to, runId)), { recursive: true })
+      const record = save(moved, {}, "move")
+      fs.rmSync(recFile(project, runId), { force: true })
+      return json(res, 200, { record })
+    }
+
     if (m === "DELETE" && op === "files") {
       const rec = holder(res, project, runId, pc)
       if (!rec) return

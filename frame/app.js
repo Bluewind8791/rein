@@ -570,14 +570,164 @@ function runCard(r, many, named) {
     const to = Date.parse(r.closed)
     when = fmtDate(r.closed || r.touched) + (!isNaN(to) && !isNaN(opened) ? ` · ${fmtSpan(to - opened)}` : "")
   }
-  return `<button class="rcard" type="button" data-p="${esc(r.project)}" data-s="${esc(r.slug)}">` +
+  // the ⋯ menu sits beside the card's button, not in it: a button holds no button
+  const menu = ro ? "" : `<button class="rc-more" type="button" data-rm data-p="${esc(r.project)}" data-s="${esc(r.slug)}" aria-label="run 메뉴" title="옮기기·삭제">⋯</button>`
+  return `<div class="rcw${ro ? "" : " m"}"><button class="rcard" type="button" data-p="${esc(r.project)}" data-s="${esc(r.slug)}">` +
     `<div class="rc-h"><span class="sl">${esc(r.slug)}</span>${pj}<span class="rst ${r.status}">${esc(label)}</span></div>` +
     `<div class="rc-t">${plain(s.title || r.slug)}</div>` +
     (s.goal ? `<div class="rc-g">${plain(s.goal)}</div>` : "") +
     `<div class="rc-r"><span class="k">참조</span><span class="v">${ref}</span></div>` +
     mid +
-    `<div class="rc-f"><span class="fx">${facts}</span><span class="w">${when}</span></div></button>`
+    `<div class="rc-f"><span class="fx">${facts}</span><span class="w">${when}</span></div></button>${menu}</div>`
 }
+
+// ---------- 작업 기록: move a closed run to another project, or delete it ----------
+// Only a completed or dropped run with no worktree left: an active run is
+// worked on, and resume finds a deferred one under its project.
+
+let targets = [] // every project folder a run may move to (/api/runs targets)
+const rop = { run: null, op: null, to: null, busy: false, err: null, btn: null }
+
+// why the run can be neither moved nor deleted, or null when it can
+function lockedWhy(r) {
+  if (r.state === "active") return "진행 중인 run은 옮기거나 지울 수 없습니다. 버림이나 완료로 닫은 뒤에 하세요."
+  if (r.state === "defer") return "보류 run은 옮기거나 지울 수 없습니다. 이어가기가 원래 프로젝트에서 이 run을 찾습니다. 이어가서 버림으로 닫은 뒤에 하세요."
+  if (r.trees && r.trees.length) return `워크트리가 남아 있어 옮기거나 지울 수 없습니다: ${r.trees.join(", ")}`
+  return null
+}
+
+const moveTargets = (r) => targets.filter((n) => n !== r.project)
+
+function closeRunMenu() {
+  $("rmenu").hidden = true
+  if (rop.btn) rop.btn.classList.remove("on")
+  rop.btn = null
+}
+
+function openRunMenu(btn) {
+  const r = findRun(btn.dataset.p, btn.dataset.s)
+  if (!r) return
+  rop.run = r
+  rop.btn = btn
+  btn.classList.add("on")
+  const why = lockedWhy(r)
+  const m = $("rmenu")
+  setHTML(m, `<button type="button" data-rop="move"${why || !moveTargets(r).length ? " disabled" : ""}>다른 프로젝트로 옮기기…</button>` +
+    `<div class="sep"></div><button type="button" class="bad" data-rop="delete"${why ? " disabled" : ""}>삭제…</button>` +
+    (why ? `<div class="why">${esc(why)}</div>` : ""))
+  m.hidden = false
+  const b = btn.getBoundingClientRect()
+  m.style.left = Math.max(8, Math.min(b.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"
+  m.style.top = Math.max(8, Math.min(b.bottom + 4, innerHeight - m.offsetHeight - 8)) + "px"
+}
+
+function renderRunDialog() {
+  const d = $("rdlg")
+  const r = rop.run
+  if (!rop.op || !r) return void (d.hidden = true)
+  const box = `<div class="mrun"><div class="h"><span>${esc(r.project)} / ${esc(r.slug)}</span><span class="st">${STATUS[r.status]}</span></div>` +
+    `<div class="t">${plain((r.summary && r.summary.title) || r.slug)}</div></div>`
+  const err = rop.err ? `<div class="merr">${esc(rop.err)}</div>` : ""
+  const hubOn = !!hub
+  let body
+  let go
+  if (rop.op === "move") {
+    const taken = (n) => { const p = data.find((x) => x.name === n); return !!p && p.runs.some((x) => x.slug === r.slug) }
+    const count = (n) => { const p = data.find((x) => x.name === n); return p ? p.runs.length : 0 }
+    const opts = moveTargets(r).map((n) => {
+      const off = taken(n)
+      const on = rop.to === n
+      return `<label class="${off ? "off" : on ? "on" : ""}"><input type="radio" name="rto" value="${esc(n)}"${off ? " disabled" : ""}${on ? " checked" : ""}>` +
+        `<span class="nm">${esc(n)}</span><span class="n">${off ? "같은 이름 run이 있음" : `run ${count(n)}`}</span></label>`
+    }).join("")
+    const to = rop.to ? esc(rop.to) : "&lt;프로젝트&gt;"
+    body = `<h2>다른 프로젝트로 옮기기</h2>${box}<div class="mlab">옮길 프로젝트</div><div class="mproj">${opts}</div>` +
+      `<div class="mnote">run 폴더를 통째로 옮깁니다.<br><code>~/.rein/${esc(r.project)}/${r.state}/${esc(r.slug)}</code><br>→ <code>~/.rein/${to}/${r.state}/${esc(r.slug)}</code><br>` +
+      `${hubOn ? "허브 서버의 사본도 함께 옮깁니다. " : ""}저장소의 커밋·코드는 그대로 둡니다.</div>`
+    go = `<button type="button" class="go" data-rgo${rop.to && !rop.busy ? "" : " disabled"}>옮기기</button>`
+  } else {
+    const items = [`산출물·trace·회고 등 run 폴더의 모든 파일`]
+    if (hubOn) items.push("허브 서버의 사본도 지웁니다")
+    if (r.retroOpen) items.push(`learn이 아직 반영하지 않은 회고 후보 ${r.retroOpen}개도 함께 지워집니다`)
+    body = `<h2>run 삭제</h2>${box}<div class="mwarn">run을 지웁니다. 되돌릴 수 없습니다.<ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` +
+      `<div class="mnote">저장소의 커밋·코드는 그대로 둡니다.</div>`
+    go = `<button type="button" class="go bad" data-rgo${rop.busy ? " disabled" : ""}>삭제</button>`
+  }
+  setHTML(d, `<div class="mbox" role="dialog" aria-modal="true">${body}${err}<div class="mbtns"><button type="button" data-rno>취소</button>${go}</div></div>`)
+  d.hidden = false
+}
+
+function closeRunDialog() {
+  if (rop.busy) return
+  rop.op = null
+  $("rdlg").hidden = true
+}
+
+let toastT = 0
+function toast(text) {
+  const t = $("toast")
+  t.textContent = text
+  t.hidden = false
+  clearTimeout(toastT)
+  toastT = setTimeout(() => (t.hidden = true), 3000)
+}
+
+async function runOpGo() {
+  const r = rop.run
+  rop.busy = true
+  rop.err = null
+  renderRunDialog()
+  try {
+    const res = await fetch("/api/run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: rop.op, project: r.project, state: r.state, slug: r.slug, to: rop.op === "move" ? rop.to : undefined }),
+    })
+    const j = await res.json().catch(() => ({}))
+    rop.busy = false
+    if (!res.ok) {
+      rop.err = `${rop.op === "move" ? "옮기지" : "지우지"} 못했습니다${j.error ? `: ${j.error}` : ` (${res.status})`}`
+      return renderRunDialog()
+    }
+    toast(rop.op === "move" ? `${r.slug}를 ${rop.to} 프로젝트로 옮겼습니다` : `${r.slug}를 지웠습니다`)
+    closeRunDialog()
+    load()
+  } catch {
+    rop.busy = false
+    rop.err = "프레임 서버에 닿지 않습니다."
+    renderRunDialog()
+  }
+}
+
+$("rmenu").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rop]")
+  if (!b || b.disabled) return
+  closeRunMenu()
+  Object.assign(rop, { op: b.dataset.rop, to: null, err: null, busy: false })
+  renderRunDialog()
+})
+
+$("rdlg").addEventListener("change", (e) => {
+  if (e.target.name !== "rto") return
+  rop.to = e.target.value
+  renderRunDialog()
+})
+
+$("rdlg").addEventListener("click", (e) => {
+  if (e.target === $("rdlg") || e.target.closest("[data-rno]")) return closeRunDialog()
+  const g = e.target.closest("[data-rgo]")
+  if (g && !g.disabled) runOpGo()
+})
+
+document.addEventListener("click", (e) => {
+  if (!$("rmenu").hidden && !e.target.closest("#rmenu") && !e.target.closest("[data-rm]")) closeRunMenu()
+})
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return
+  closeRunMenu()
+  if (!$("rdlg").hidden) closeRunDialog()
+})
+document.addEventListener("scroll", () => { if (!$("rmenu").hidden) closeRunMenu() }, true)
 
 function extLabel(a) {
   if (a.md && a.html) return "md·html"
@@ -2937,6 +3087,13 @@ $("arail").addEventListener("click", (e) => {
 })
 
 $("runs").addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-rm]")
+  if (rm) {
+    const again = rop.btn === rm
+    closeRunMenu()
+    if (!again) openRunMenu(rm)
+    return
+  }
   const f = e.target.closest("[data-rf]")
   if (f) {
     rv.filter = f.dataset.rf || null
@@ -3272,7 +3429,8 @@ async function load() {
       skew = j.now - Date.now()
       ro = j.readOnly === true
       hub = j.hub && typeof j.hub === "object" ? j.hub : null
-      data = j.projects.map((p) => ({ name: p.name, runs: p.runs.map((r) => decorate(p.name, r)), requests: Array.isArray(p.requests) ? p.requests : [] }))
+      targets = Array.isArray(j.targets) ? j.targets : []
+      data =j.projects.map((p) => ({ name: p.name, runs: p.runs.map((r) => decorate(p.name, r)), requests: Array.isArray(p.requests) ? p.requests : [] }))
       dataAt = at
       render()
     } catch {}
