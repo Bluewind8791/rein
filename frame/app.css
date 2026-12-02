@@ -1,5 +1,6 @@
 /* Tokens and layout from the Claude Design canvas "Rein 프레임 시안", option B (워크벤치).
    Light is the default; [data-theme="dark"] on <html> switches every token. */
+@font-face { font-family: "Pretendard Variable"; src: url("vendor/pretendard/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; font-display: swap; }
 :root {
   color-scheme: light;
   --paper: #ffffff; --paper2: #f8f8f6; --card: #ffffff; --hover: #efefec; --hover-now: #f1f5fd;
@@ -13,7 +14,7 @@
   --sel: #dde7fa; --selink: #1c1d1f; --selmute: #62666d;
   --onacc: #ffffff; --pdfbg: #e9e9e6; --shadow: rgba(0,0,0,.14);
   --stbg: #e6edfb; --stln: #cdd9f3; --stink: #2a3a5e;
-  --sans: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --sans: "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, "D2Coding", monospace;
 }
 :root[data-theme="dark"] {

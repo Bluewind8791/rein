@@ -33,6 +33,7 @@ const STATIC = {
   // pdf.js draws the planning documents beside 1-mockup.html
   "/vendor/pdfjs/pdf.min.js": ["vendor/pdfjs/pdf.min.js", "text/javascript; charset=utf-8"],
   "/vendor/pdfjs/pdf.worker.min.js": ["vendor/pdfjs/pdf.worker.min.js", "text/javascript; charset=utf-8"],
+  "/vendor/pretendard/PretendardVariable.woff2": ["vendor/pretendard/PretendardVariable.woff2", "font/woff2"],
 }
 
 const TYPES = {

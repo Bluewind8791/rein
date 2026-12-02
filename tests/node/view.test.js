@@ -205,6 +205,17 @@ test("the page loads pdf.js from the plugin, not the internet", async t => {
   }
 })
 
+test("the page loads its Korean font from the plugin, not the internet", async t => {
+  const v = await commentsOn(t)
+  const server = http.createServer(v.view.handle)
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  t.after(() => server.close())
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/vendor/pretendard/PretendardVariable.woff2`)
+  assert.strictEqual(res.status, 200)
+  assert.strictEqual(res.headers.get("content-type"), "font/woff2")
+  assert.ok((await res.arrayBuffer()).byteLength > 1000000)
+})
+
 test("a download the client drops does not keep the file open", async t => {
   const { streamFile } = require("../../frame/view.js")
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rein-stream-"))
