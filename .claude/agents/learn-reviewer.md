@@ -46,7 +46,7 @@ For 열림 only, plan the change: the files to change and what changes in each, 
   - A hook change names the test in `tests/` to write first.
   - Follow `CLAUDE.md` on rule IDs: no new `D###`; a new refusal explains itself in its message.
   - Follow `CLAUDE.md` on domain content: the plugin carries no one project's screen codes, menu or button names, business terms, accounts, people's names or run names. Plan such a candidate in generalized form, with made-up examples; the project-specific part goes to the domain knowledge or rules instead.
-  - Name the human docs in `docs/` (`docs/stages/<n>-<stage>.md` and others) to update when behaviour changes.
+  - Name the human docs in `docs/` (`docs/stages/<n>-<stage>.md` and others) to update only when the flow changes (a step, who does it, where a person stops), as `CLAUDE.md` says; a detail (a label, a rule name, a message) is not in the docs.
   - When the fix is a new hook check, plan it, and also plan the change in the skill or agent instructions that would do without it. The learn skill picks one by how many runs show the problem.
 
 ## Answer

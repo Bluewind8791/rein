@@ -1,6 +1,6 @@
 // The 워크플로우 안내 page of the frame: an overview of the stages a run goes
 // through (#~guide) and, for each stage, the steps inside it with who takes
-// each one (#~guide/<stage>). The text follows docs/stages/; it reads no run.
+// each one (#~guide/<stage>). The text follows the skills and hooks; it reads no run.
 // docs/workflow.html draws the same page for GitHub Pages.
 "use strict"
 
