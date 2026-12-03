@@ -15,7 +15,7 @@
   --onacc: #ffffff; --pdfbg: #e9e9e6; --shadow: rgba(0,0,0,.14);
   --stbg: #e6edfb; --stln: #cdd9f3; --stink: #2a3a5e;
   --sans: "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Consolas, "D2Coding", monospace;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, "D2Coding", "Pretendard Variable", monospace;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
