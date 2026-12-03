@@ -176,6 +176,9 @@ describe("the ego path's pieces", () => {
     const tasks = (check: Check) => [driverTask(e2e, check, k, "f", undefined, 1000), judgeTask(check, k, "f", "f/judge.md", undefined)]
     const [drive, judge] = tasks({ ...base, kind: "변경" })
     expect(drive).toContain("one measure noted `레이아웃`")
+    expect(drive).toContain("the sum of its columns' widths (from the grid's API, or else from the widths of its header cells in the DOM)")
+    // values read after a load step come from its answer, not the screen before it.
+    expect(drive).toContain("After a step that loads data (a search, a tab), wait in the same round until its request has answered")
     expect(judge).toContain("add one more part, `레이아웃`")
     expect(judge).toContain("wider than its widest content plus 60px")
     expect(judge).toContain("differ by more than 3px")
