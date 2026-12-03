@@ -38,7 +38,7 @@ const Guide = (() => {
         { who: "agent", title: "첫 그림 1-mockup.html", sub: "화면 배치가 바뀔 때만. rein:as-is가 지금 화면, rein:sketcher가 바뀐 화면", side: [br("기획서 그림이 있으면 rein:layout-verifier가 배치를 비교")],
           what: "as-is는 코드와 도메인 지식으로 지금 화면 전체를, sketcher는 `1-spec.md`와 기획서 그림으로 바뀐 화면 전체를 그립니다. 훅이 둘을 합쳐 `1-mockup.html`을 씁니다. 아직 정하지 않은 곳에는 ? 핀이 붙습니다.",
           todo: "지금 화면이 실제와 다르면 말하고, 고칠 곳에는 코멘트를 답니다.", see: "프레임에서 1-mockup.html이 기획서 옆에 열림", files: "1-mockup.html" },
-        { who: "agent", title: "rein:grader 채점", sub: "1-spec.md만 읽고 모호도를 계산", side: [br("모호도 0.25 이하이고 범위 표가 다 차면 「승인 전 확인」으로")],
+        { who: "agent", title: "rein:grader 채점", sub: "1-spec.md만 읽고 모호도를 계산", side: [br("모호도 0.25 이하이고 범위 표가 다 차고 묻지 않은 결정이 없으면 「승인 전 확인」으로")],
           what: "문제, 완료 판정, 경계 조건, 현행 동작, 영향 범위를 차원마다 매기고 작업 유형별 가중치로 모호도를 냅니다.",
           todo: "없음", see: "질문 첫 줄에 [완료 판정 0.4 · 모호도 0.42] 같은 상태", files: "agent/grade.md", note: "채점자는 대화를 보지 않습니다. 답은 1-spec.md에 적혀야 점수에 들어갑니다." },
         { who: "me", title: "질문에 하나씩 답하기", sub: "앞선 결정이 정해진 질문부터. 추천안이 첫 선택지", side: [lp("답 3개마다 다시 채점"), br("「충분」이면 남은 빈칸을 미해결 질문으로 넘김"), br("「나중에」라고 한 질문은 미해결 질문으로")],

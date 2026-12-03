@@ -26,7 +26,7 @@ import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, s
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, asideSection, progressSection, allChecked, carriedPass, carriedTick, asideTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, parseResult, qaIntegration, remember, resultOf, runnerCheck, runnerRow, sameE2e, settleAside, tick, unchecked, UNSHOT, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
-import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES } from "./stages/spec.ts"
+import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
 
 // Kickoff step 5, every stage. The run opens through the open_run tool,
@@ -1717,6 +1717,11 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     const why = graded ? "1-spec.md changed since its last grade" : "1-spec.md has no grade yet"
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D175", reason: why })
     return { deny: `D175: ${why}. Spawn rein:grader, then call advance again; no answer is taken until then.` }
+  }
+  const asked = run.stage === "spec" ? undecided(shown) : []
+  if (asked.length > 0) {
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: "decisions still open" })
+    return { deny: `These decisions in \`## 결정 트리\` are still 열림, so 1-spec.md is not asked for approval yet:\n${asked.join("\n")}\nAsk the user each from the frontier, one at a time, as the rein:spec skill says, then grade and call advance again. When the user puts one off, or says it is enough, mark it 미룸 and write it under \`## 미해결 질문\`.` }
   }
   const more = graded !== undefined && !passes(graded, shown)
   // the spec's visuals, when the sketcher drew any, sit beside 1-spec.md;

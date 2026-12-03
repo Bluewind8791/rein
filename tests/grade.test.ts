@@ -252,6 +252,22 @@ describe("approval with the grade (D175)", () => {
     expect(questions[0]).toContain("열어 둔 질문 1개 — 이대로 승인하면 build의 planner가 각각의 가정을 설계의 결정 사항에 적고 설계합니다:\n```text\n> - 관리자도 잠기는가\n```")
   })
 
+  test("a decision still 열림 in ## 결정 트리 is asked before approval, even when the grade passes; one the user put off is not", async ($, on) => {
+    const tree = (status: string) => `${SPEC_TEXT}\n## 결정 트리\n\n- Q1 상태 조건의 기본값 — 선행: 없음 — 위치: 요구사항 — 결정: 전체 (사용자, 2026-12-03)\n- Q2 표의 첫 정렬 — 선행: Q1 — 위치: 요구사항 — ${status}\n`
+    const files: Record<string, string> = { [SPEC]: tree("열림") }
+    const questions: string[] = []
+    world(on, files, q => (questions.push(q), "승인"))
+    await grade($)
+    const r = await relay($, ADVANCE)
+    expect(r).toEqual(refused("decisions in `## 결정 트리` are still 열림"))
+    expect(r).toEqual(refused("- Q2 표의 첫 정렬"))
+    expect(r).not.toEqual(refused("Q1 상태 조건의 기본값"))
+    expect(questions).toEqual([])
+    files[SPEC] = tree("미룸 (사용자, 2026-12-03)")
+    await grade($)
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+  })
+
   test("an undecided ## 범위 row fails the grade under the threshold: the summary and the question say so", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT.replace("| 권한·설정 | 제외 (닿지 않음) |", "| 권한·설정 | [?] |") }, q => (questions.push(q), undefined))

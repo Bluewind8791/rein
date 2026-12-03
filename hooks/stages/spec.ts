@@ -206,6 +206,13 @@ export function openQuestions(text: string): string[] {
   return (section?.split(/\r?\n/) ?? []).filter(l => /^\s*[-*]\s+\S/.test(l)).map(l => l.trim())
 }
 
+// the lines of `## 결정 트리` still 열림: decisions not asked yet. The user
+// puts one off with 미룸; until then the spec is not approved.
+export function undecided(text: string): string[] {
+  const section = sectionText(text, "결정 트리")
+  return (section?.split(/\r?\n/) ?? []).filter(l => /^\s*[-*]\s+\S.*—\s*열림\s*$/.test(l)).map(l => l.trim())
+}
+
 // what keeps `## 범위` from deciding the scope: no table, a row of
 // SCOPE_ROWS left out, or a row whose 상태 is neither 대상 nor 제외 ([?],
 // 미확정, empty). Empty when it decides it.
@@ -258,7 +265,11 @@ export function gradeSummary(grades: Grade[], specText: string): string {
   const scope = scopeGaps(specText)
   const scores = grade.dims.map(d => `${d.name} ${d.score}${d.capped ? " (capped: no quote found)" : ""}`).join(", ")
   const head = `D175: 1-spec.md graded: ambiguity ${grade.ambiguity} (passes at ${THRESHOLD} or less). Scores: ${scores}.`
-  if (passes(grade, specText)) return `${head} It passes. Tell the user, then call mcp__rein__advance.`
+  if (passes(grade, specText)) {
+    const open = undecided(specText)
+    if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림: ask them from the frontier, one at a time, before approval; advance refuses until each is decided or put off (미룸).`
+    return `${head} It passes. Tell the user, then call mcp__rein__advance.`
+  }
   const facts = grade.dims.filter(d => isFact(d.name) && d.gap)
   const weakest = grade.dims.filter(d => !isFact(d.name) && d.gap).sort((a, b) => a.score - b.score)[0]
   const steps = [

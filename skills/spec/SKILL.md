@@ -99,6 +99,7 @@ The grader checks that the completion line covers every result on the list not m
   - `[?] <what is undecided>`: the request or the document leaves it open or contradicts itself, or it is not settled yet.
 - Only the user changes, puts off or leaves out a requirement. When you think one should change, ask; never write `변경`, `보류` or `제외` on your own.
 - When the user settles something about a requirement during the questions, rewrite its line at once.
+- For each part of a new or changed screen that a person uses or reads (a search condition, a button, a table, a card), the lines say how it behaves, not only that it is there: an input's kind (dropdown, text, date), its choices and its default; what it filters or changes on the screen; a table's first order, its row count and its alignment. A picture shows where a part sits, not how it behaves. Where the request, the document and the as-is do not say, write the line `[?]` and add it to `## 결정 트리`.
 - These lines are the requirements of the screens. Do not copy them into other sections; `## 문제` says why the work is needed.
 
 ### Planning document
@@ -190,7 +191,7 @@ A grader that sees only `1-spec.md` scores it, and you close its gaps one questi
    - The dimensions: 문제, 완료 판정 and 경계 조건, which the user decides; 현행 동작 and 영향 범위, which are facts. Each `유형` weighs them its own way, and the grader scores each against anchors for 0.2, 0.6 and 1.0 written for that `유형`.
    - Ambiguity = 1 − Σ(score × weight). It passes at 0.25 or less, unless a hard gate holds: a `## 범위` that is missing, lacks a row of the template, or has a row neither `대상` nor `제외`.
    - The grader cannot be spawned again until `1-spec.md` changes.
-2. If the grade passes, go to End.
+2. If the grade passes and `## 결정 트리` has no `열림` line, go to End. A line still `열림` is asked from the frontier, one question at a time, as in step 3, even when the grade passes: advance refuses while one is left, until the user decides it or puts it off (`미룸`).
 3. Otherwise do what the summary says:
    - A fact with a gap (현행 동작, 영향 범위): read the code and fill it in. Never ask the user for a fact.
    - Add the gap of the weakest dimension the summary names to `## 결정 트리`, with the decisions it rests on, unless a line holds it already. Then ask the user **one** question with `AskUserQuestion`, from the tree's frontier (see Decision tree), citing the anchor of the screen region it is about when there is a picture.
