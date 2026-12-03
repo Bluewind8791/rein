@@ -45,6 +45,8 @@ reviewer·review-splitter와 몫이 끝난 에이전트의 Bash는 읽기만 하
 
 worker는 강제를 최소로 둡니다. 쓰기는 `.git` 안, `.rein/config.json`, `1-spec.md`만 거부하고, Bash는 git의 이력·브랜치 쓰기(commit, push, reset, checkout 등)만 거부합니다. 설계와 다르게 한 것은 `agent/deviations.md`에 남기고, reviewer가 판단합니다.
 
+planner는 메인 세션의 도우미로 둡니다. 훅이 쓰기·Bash를 막지 않고, 쓴 파일은 설계의 파일일 때만 run의 파일로 셉니다. 코드를 쓰지 않는 것은 지시문(`agents/planner.md`)이 정합니다.
+
 ## 결정 — `advance`
 
 훅은 사람에게 묻지 않습니다. 메인 세션이 사용자에게 묻거나 스스로 정해서 `advance({ answer, said })`로 라벨을 넘깁니다.

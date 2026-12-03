@@ -183,6 +183,11 @@ describe("the worker", () => {
     expect(await $.agent.spawn(SPAWN_WORKER)).toEqual(denied("D50: the worker cannot build from agent/plan.md yet: these repositories have no usable .rein/config.json: E:/proj/api/.rein/config.json (it does not exist). Invoke the rein:setup skill"))
     files[PLAN_FILE] = PLAN.replace("### `src/login.ts`", "### E:/loose/a.ts")
     expect(await $.agent.spawn(SPAWN_WORKER)).toEqual(denied("D51: the worker cannot build from agent/plan.md yet: these files of agent/plan.md's `## 상세 설계` are not in a git repository, or lie under"))
+    // another project's folder under ~/.rein is refused too, a git repository or not.
+    files["C:/Users/u/.rein/other/.git/HEAD"] = ""
+    files["C:/Users/u/.rein/other/.rein/config.json"] = QA
+    files[PLAN_FILE] = PLAN.replace("### `src/login.ts`", "### C:/Users/u/.rein/other/rules/a.md")
+    expect(await $.agent.spawn(SPAWN_WORKER)).toEqual(denied("D51: the worker cannot build from agent/plan.md yet: these files of agent/plan.md's `## 상세 설계` are not in a git repository, or lie under C:/Users/u/.rein: C:/Users/u/.rein/other/rules/a.md"))
     expect(spawned).toEqual([])
   })
 

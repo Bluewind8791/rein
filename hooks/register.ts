@@ -19,7 +19,7 @@ import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, send
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, MAIN, type Activity, type End, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
-import { hasPrecheck, normalizeRun, precheckRepos, projectOf, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
+import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
 import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
@@ -1821,7 +1821,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
 // its own or above it) and those of the paths 1-spec.md's `## 영향 범위`
 // names, none under ~/.rein. A path in no repository adds none.
 async function entryRepos($: EngineInterface, c: Ctx): Promise<string[]> {
-  const rein = projectOf(c.dir)
+  const rein = reinHome(c.dir)
   const repos: string[] = []
   const add = async (path: string) => {
     for (const dir of [path, ...repoCandidates(path)]) {
@@ -3155,7 +3155,7 @@ async function judgePlan($: EngineInterface, c: Ctx, path: string, also: string[
   const plan = await $.fs.read(path)
   const parsed = parsePlan(plan, c.root)
   if (!parsed.ok) return { ok: false, rule: parsed.rule, reason: parsed.reason, fix: again }
-  const rein = projectOf(c.dir)
+  const rein = reinHome(c.dir)
   const repos: string[] = []
   const stray: string[] = []
   const files: string[] = []

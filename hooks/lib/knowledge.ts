@@ -24,8 +24,8 @@ export const KNOWLEDGE_FILE = "agent/knowledge.md"
 // says otherwise; the retrospective reads it for fixes of the knowledge.
 export const DRIFT_FILE = "agent/knowledge-drift.md"
 
-// the block the main session gets with its first message, and again after a
-// compaction or /clear, in a run or not: each domain's folder and how many
+// the block the main session gets with its first message, once per
+// session, in a run or not: each domain's folder and how many
 // files and folders it holds, not the index, since it goes into every
 // session; undefined when there is no knowledge.
 export function knowledgeDomains(items: Knowledge[]): string | undefined {

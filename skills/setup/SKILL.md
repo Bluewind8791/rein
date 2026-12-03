@@ -106,7 +106,7 @@ If `ego-browser` is not found, ego lite is not installed or Claude Code started 
 
 ## 6. Domains
 
-The hub server (step 7) keeps the catalog of domain rules and knowledge. Each domain is a folder there: `domain.json` with the `name` the user sees and a one-line `description`, `rules/*.md` and `knowledge/`, whose `.md` files may sit in folders. Do this step once, after the last repository; skip it when the plan stage invoked this skill for a missing config. A taken domain is copied to `~/.rein/<project>/rules/<domain>/` and `~/.rein/<project>/knowledge/<domain>/`. `~` is the home directory (`USERPROFILE` on Windows). `<project>` is the session root's folder name; when the session root is a linked worktree (its `.git` is a file reading `gitdir: <main repository>/.git/worktrees/<name>`), it is the main repository's folder name.
+The hub server (step 7) keeps the catalog of domain rules and knowledge. Each domain is a folder there: `domain.json` with the `name` the user sees and a one-line `description`, `rules/*.md` and `knowledge/`, whose `.md` files may sit in folders. Do this step once, after the last repository; skip it when a run invoked this skill for a missing config. A taken domain is copied to `~/.rein/<project>/rules/<domain>/` and `~/.rein/<project>/knowledge/<domain>/`. `~` is the home directory (`USERPROFILE` on Windows). `<project>` is the session root's folder name; when the session root is a linked worktree (its `.git` is a file reading `gitdir: <main repository>/.git/worktrees/<name>`), it is the main repository's folder name.
 
 The rules `review` checks are the ones frozen when a run opens: a domain taken now applies from the next run. Knowledge reaches the agents at once. Once taken, the copies stay current on their own: at each session start the local frame server downloads what changed on the hub and sends what changed here.
 
@@ -130,7 +130,7 @@ Every command below is `node ${CLAUDE_PLUGIN_ROOT}/frame/sync.js <command>`, run
 
 ## 7. Hub server
 
-Rein can send each run's files to a hub server, so another PC can see the run or take it up, and keeps the domain catalog there. The hub is `node frame/hub.js serve --root <folder>` on an always-on PC of the user's Tailscale network, and answers only that network. Each PC names it in `~/.rein/sync.json`; without `server` there nothing is sent and runs stay on this PC. Do this step once, after step 6; skip it when the plan stage invoked this skill for a missing config.
+Rein can send each run's files to a hub server, so another PC can see the run or take it up, and keeps the domain catalog there. The hub is `node frame/hub.js serve --root <folder>` on an always-on PC of the user's Tailscale network, and answers only that network. Each PC names it in `~/.rein/sync.json`; without `server` there nothing is sent and runs stay on this PC. Do this step once, after step 6; skip it when a run invoked this skill for a missing config.
 
 1. If `~/.rein/sync.json` has `server`, show it to the user and check it as in 3. Change it only if they ask (from 2); otherwise go to 6.
 2. Ask with `AskUserQuestion` for the hub's address, `http://<magicdns-name>:7380`: the hub PC's Tailscale MagicDNS name, and 7380 unless the hub runs with another `--port`. The other option is `지금은 안 함`; then stop here. Say that no code is sent, but the run files are (`1-spec.md`, `agent/plan.md` with its file list and design, and the code and output `review.md` and `qa.md` quote).
@@ -143,7 +143,7 @@ Rein can send each run's files to a hub server, so another PC can see the run or
 
 ## 8. Remove the Herdr App block
 
-Rein used to show a run's progress in a block of the Herdr App layout (the desktop app `herdr-app`, not the Herdr TUI `herdr`): the `rein` mod, which read `~/.rein/pane/<session id>.json`. The frame page now shows it, and the hook writes neither file nor block any more. This step removes what an earlier `/rein:setup` installed on this PC. Do it once, after step 7. Skip it when the plan stage invoked this skill for a missing config.
+Rein used to show a run's progress in a block of the Herdr App layout (the desktop app `herdr-app`, not the Herdr TUI `herdr`): the `rein` mod, which read `~/.rein/pane/<session id>.json`. The frame page now shows it, and the hook writes neither file nor block any more. This step removes what an earlier `/rein:setup` installed on this PC. Do it once, after step 7. Skip it when a run invoked this skill for a missing config.
 
 1. The Herdr App's home is `$HERDR_APP_HOME`, else `~/.config/herdr-app/`. Look for:
    - the folder `<home>/mods/rein/`;

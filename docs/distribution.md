@@ -89,7 +89,7 @@ claude plugin uninstall rein@rein
 claude plugin marketplace remove rein
 ```
 
-run 기록과 상태(기본), 룰, 지식, `.rein/config.json`을 무리마다 물어보고 고른 것만 지웁니다.
+run 기록과 상태(허브 주소·프레임 서버 정보 포함, 기본), 룰, 지식, `.rein/config.json`을 무리마다 물어보고 고른 것만 지웁니다. 허브 PC의 허브 폴더(`hubRoot`)는 지우지 않습니다.
 
 ## 개발 루프
 

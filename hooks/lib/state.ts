@@ -124,6 +124,12 @@ export function projectOf(dir: string): string {
   return up.slice(0, up.lastIndexOf("/"))
 }
 
+// ~/.rein, the folder above every project folder.
+export function reinHome(dir: string): string {
+  const project = projectOf(dir)
+  return project.slice(0, project.lastIndexOf("/"))
+}
+
 // what happened in the current qa visit. passed: a hook run
 // of the qa commands passed (only then may the D141 answers enter
 // integration); reruns: the reruns the user asked for; failed: the last hook
