@@ -6,10 +6,7 @@ run은 잘 끝난 것처럼 보입니다. `D47`(run이 없으면 막지 않음) 
 통과시킨 호출·종료 판정의 조건별 결과·단계 전이는 어디에도 남지 않습니다.
 
 이 문서는 **다른 세션에서 돈 run을 이 세션에서 읽고 정상인지 판정하는 방법**을
-적습니다. 두 가지에 씁니다.
-
-- **착수 전 실측** — 함수 훅 환경, `~/.rein` 쓰기, aside 출력처럼 한 번 확인하면 되는 것
-- **하네스 동작 확인** — 훅을 고칠 때마다, 실사용 run마다 필요한 것
+적습니다. 훅을 고칠 때마다, 실사용 run마다 씁니다.
 
 ```mermaid
 sequenceDiagram
@@ -35,7 +32,6 @@ sequenceDiagram
 | 생존 신호 | run 시작 때의 `load` 줄. `/rein:spec`을 돌렸는데 없으면 훅이 안 돈 것 (`D104`) |
 | 구동 | headless가 기본 — 검증 세션이 `claude -p`로 띄움. 사람 게이트·UI만 사람이 돌림 (`D105`) |
 | 판정 | 검증 세션이 trace를 읽고 설계와 대조. 차단은 일부러 어기는 입력으로 확인. 반복되는 확인만 나중에 스크립트로 (`D106`) |
-| 착수 전 실측 도구 | 착수 1번을 **기록만 하는 Mod**로 시작. 그 trace가 탐침 (`D107`) |
 | 시험 장소 | 실제 저장소의 `git worktree`. 끝나면 제거 (`D108`) |
 | 기록 실패 | 경고만. run은 계속 (`D109`) |
 
@@ -118,7 +114,7 @@ run을 열거나 이어갈 때는 서버가 이미 떠 있어도 메인 세션�
 띄웠을 때만 알립니다. 무엇을 보여 줄지(`hooks/lib/pane.ts`의 `frameStatus`)와
 언제 쓰고 서버를 부르는지는 `claude plugin test`가 단언합니다. 실제 모습은 사람이 브라우저에서 봅니다.
 
-페이지 맨 위에는 run이 브라우저 탭처럼 놓입니다. 진행 중인 run은 처음 보일 때 저절로 탭이 되고, 작업 기록 페이지에서 고른 run도 탭이 됩니다. 탭은 ×로 닫을 때까지 남고, run이 끝나도 남습니다. 지금 보던 탭을 닫으면 옆 탭으로, 남은 탭이 없으면 작업 기록 페이지로 갑니다. 닫은 진행 중 run은 질문이나 멈춤에 들어설 때 다시 탭이 되고, 닫힌 뒤 이어가면 새로 탭이 됩니다. 탭이 많으면 폭이 줄고, 그래도 넘치면 가로로 스크롤됩니다. 왼쪽에는 아이콘 막대(run·작업 기록)와 탐색기가 있고, 탐색기는 상태 카드, 단계별 산출물 트리, 저장소를 보여 줍니다. 상태 카드의 게 그림(`frame/crab.js`, Pixel HQ의 Claude 게를 옮긴 것)은 run 상태마다 동작이 다릅니다: 진행 중은 타이핑, 질문 대기는 손 흔들기, 멈춤은 급하게 흔들기, 완료는 환호, 보류·버림은 커피 휴식. 단계는 처음에 모두 펼쳐져 있고, 탐색기는 목업을 볼 때도 열려 있습니다(«로 접음). 가운데는 편집기 탭으로 연 산출물입니다. 맨 아래 상태 줄은 단계, 경과 시간, 시작 시각, 허브 연결을 보여 줍니다. 아이콘 막대의 작업 기록은 탐색기와 편집기 자리에 작업 기록 페이지(`#~runs`)를 엽니다. run마다 카드 한 장이고, 진행 중·완료·보류·버림으로 묶입니다. 여러 프로젝트에 run이 있으면 왼쪽에 프로젝트 목록이 놓이고, 하나를 고르면 그 프로젝트의 run만 보입니다. 상태 칩과 함께 걸리며, 칩의 개수도 고른 프로젝트 기준입니다. 카드는 spec의 제목과 목표, 참조를 보여 줍니다. 참조가 `없음`이면 참조 줄은 비워 둡니다. 진행 중 run은 단계 막대, 지금 단계에서 보낸 시간, 미해결 질문·돌고 있는 에이전트·가정 수를, 닫힌 run은 `agent/land.json`의 파일 수·더하고 뺀 줄 수·커밋과 기간을 보여 줍니다. 묶음마다 6장까지 보이고 나머지는 더 보기로 펼칩니다. 카드를 누르면 그 run이 열리고, 아이콘 막대의 run을 누르면 작업 기록 페이지를 열기 전에 보던 run으로 돌아갑니다. 카드에 마우스를 올리면 오른쪽 위에 ⋯ 메뉴가 나오고, 완료·버림 run을 다른 프로젝트로 옮기거나 지웁니다. 대상 프로젝트는 `~/.rein` 아래의 프로젝트 폴더 전부입니다(run 없이 knowledge·rules·requests만 있는 폴더도). 대상 프로젝트에 같은 이름의 run이 있으면 고를 수 없습니다. 진행 중·보류 run과 워크트리가 남은 run은 메뉴 항목이 꺼지고 그 이유가 보입니다. 보류 run은 이어가기가 원래 프로젝트에서 찾기 때문입니다. 삭제는 확인 대화상자에서 한 번 더 누르며, learn이 아직 반영하지 않은 회고 후보(`상태: 후보`·`채택`)가 있으면 그 수를 경고합니다. 프로젝트 폴더는 마지막 run을 지워도 남습니다. 허브를 쓰는 PC에서는 허브의 사본도 함께 옮기거나 지웁니다([distribution.md](./distribution.md)의 허브 서버). 허브 페이지에는 메뉴가 없습니다. 아이콘 막대의 워크플로우 안내는 run 하나가 거치는 단계를 보여 주는 페이지(`#~guide`)를 엽니다. 단계마다 사람이 멈춰 세우는 곳과 할 일을 `/rein:spec` 기본과 `/rein:autopilot`으로 바꿔 보고, 단계를 누르면 그 단계 안의 걸음(`#~guide/<단계>`)이 누가 하는지(나·메인 세션·서브에이전트·훅)와 함께 나옵니다. 내용은 `frame/guide.js`에 적혀 있어 run을 읽지 않고, 허브 페이지에도 있습니다. 같은 파일을 `docs/workflow.html`이 그려 GitHub Pages(저장소 루트를 내보냄, `.nojekyll`)로 공개하고, `docs/README.md`가 그 주소를 가리킵니다. 단계 흐름이 바뀌면 `docs/stages/`와 함께 고칩니다. 아이콘 막대 맨 아래 버튼으로 다크·라이트를 바꿉니다. 테마, run 탭, run마다 열어 둔 편집기 탭은 브라우저가 기억합니다.
+프레임 페이지가 무엇을 보여 주는지는 [overview.md](./overview.md#프레임)에 있습니다.
 
 `--plugin-dir`은 [distribution.md](./distribution.md)의 개발 루프 그대로입니다. 설치본을
 거치지 않으므로 `version`을 올릴 필요가 없습니다.
@@ -194,124 +190,6 @@ worktree 세션의 `<project>`는 원래 저장소의 폴더명입니다(`D162`)
 - `review.md` 형태가 틀린 쓰기는 `exit`이 아니라 `tool` `deny` `D116`으로 찍힌다
 - `allow`된 쓰기 경로가 그 단계의 `D46` 목록 안에 있다
 
-## 착수 전 실측
-
-착수 1번을 **차단 없이 기록만 하는 Mod**로 시작합니다 (`D107`). `load` 줄과 모든
-`tool.call`을 trace에 적습니다. 이 탐침이 곧 제품의 trace 코드라서 버릴 것이 없습니다.
-
-run 개념이 붙기 전이므로 `<runId>` 자리에 `probe-<세션 ID>`를 씁니다.
-
-| 실측 항목 | 확인 방법 |
-|---|---|
-| 함수 훅 활성화 조건 (`U39`) | 환경변수를 넣고·빼고 두 번 돌려 `load` 줄이 찍히는지 |
-| `hooks/hooks.json` 등록 형태 | 같음 — 틀리면 `load` 줄이 없음 |
-| `-p`에서 함수 훅이 도는가 (`U60`) | headless run에서 `load` 줄이 찍히는지. 안 찍히면 `D105`를 다시 봄 |
-| `$.fs`의 쓰기 범위·덧붙이기 (`U59`) | trace가 `~/.rein/`에 생기는지. 덧붙이기 API가 타입 선언에 있는지 |
-| `$.store` 4 MiB | 넘겨 보지 않고 한계로 둠. store에는 run 기록만 있고 `complete`·`drop`이면 지워짐(`D145`·`D148`). 기록 하나에 승인된 `1-spec.md`와 build가 통과한 `agent/plan.md` 전문(`D160`)이 들어 수십 KB라, `U44`의 닫힌 세션 기록이 100개 안팎 쌓이면 닿음. 3 MiB부터의 경고는 `claude plugin test`가 단언 |
-| 에이전트 `Write`의 `~/.rein` 권한 (`U56`) | headless run에서 `~/.rein/.../x.md` `Write`를 시켜 stream-json에 권한 거부가 찍히는지 |
-| `tool.call`이 `Bash` stdout을 받는가 (`U58`) | `tool` 줄에 `next()` 뒤의 출력을 적어 봄 |
-| `aside exec`의 동작 (`U58`) | 훅 없이 터미널에서 `aside exec`를 직접 — 끝날 때까지 기다리는지, stdout 형식, 강제로 끊은 뒤 `aside session list`·`stop` |
-
-### 결과 (2026-09-23, 2.1.280)
-
-| 항목 | 결과 |
-|---|---|
-| `U39` | 활성화 변수가 **여전히 필요**. 없으면 trace가 안 생김 |
-| 등록 형태 | 문서대로. `claude plugin validate` 통과, `load` 줄 찍힘 |
-| `U60` | `-p`에서 로드됨 (`"interactive":false`) |
-| `U59` | `~/.rein/`에 확인 없이 씀. 덧붙이기 없음 |
-| `U58` 중 `Bash` stdout | 받음 — `next()` 결과의 `text` |
-| `U56` | 기본 권한 모드에서 거부됨. `tool.check`가 `allow`로 답하면 통과 (`D110`) |
-| `$.store` 4 MiB | 타입 선언으로만 확인. 넘겨 보지는 않음 — 한계로 둠(아래 실측 마무리) |
-| aside CLI | 미확인. 뒤에 터미널에서 실측 — 아래 착수 5번 결과 (`U58` 해소, `D131`) |
-| 훅이 묻는 질문 (`D112`, `D82`가 미룬 항목) | 대화형에서 `tool.call` 안의 `$.ui.ask`가 질문 창을 띄우고 고른 라벨을 받음. `-p`에서는 `AskUserQuestion`이 없어 실패 |
-
-### 결과 — 착수 5번 (2026-09-24, 2.1.281)
-
-| 항목 | 결과 |
-|---|---|
-| `claude plugin test` | **통과.** 161개. 단계마다 허용 목록·종료 판정·되돌림·사람 질문의 갈래 |
-| 판정 에이전트의 프롬프트 교체·foreground (`D125`) | 실제 엔진에서 적용됨 |
-| 읽기 전용 git 강화 (`D128`) | 엔진이 훅이 고친 명령을 그대로 돌림 |
-| `land`의 git 무력화 (`D134`) | Git for Windows에서 훅·서명이 꺼진 채 커밋됨 |
-| 훅의 셸 (`D129`) | `$SHELL`(Git Bash)로 돎. PATH의 `bash`가 WSL이면 실패 |
-| aside 출력 (`U58`) | 터미널 실측(2026-09-23, aside 1.26.916) — 세션 ID는 stderr 첫 줄, 판정은 마지막 줄, exit code는 판정 아님 (`D131`) |
-
-### 결과 — 실측 마무리 (2026-09-24, aside 1.26.916)
-
-| 항목 | 결과 |
-|---|---|
-| 끊긴 CLI의 세션 | `timeout 25s aside exec "..."`가 exit 124로 끝남. 세션 ID는 끊기기 전에 stderr 첫 줄에 찍힘. 세션은 `aside session list`에 `running`으로 남고 갱신 시각이 계속 바뀜 — 브라우저 조작이 이어짐 |
-| `aside session stop <ID>` | `interrupted`, exit 0. list에서 `interrupted`가 되고 15초 뒤에도 갱신 없음. 그래서 훅이 직접 멈춤 (`D156`) |
-| `$.store` 4 MiB | 넘겨 보지 않고 한계로 둠. store에는 run 기록(run마다 KB 단위)만 있고 `complete`·`drop`이면 지워짐(`D145`·`D148`). 쌓이는 것은 `U44`의 닫힌 세션 기록뿐이라 4 MiB까지 수천 개가 필요함 |
-| 직선 한 바퀴 | **대화형 미실행.** headless는 `$.ui.ask`를 못 넘어 `spec` 승인에서 멈춤 — 사람이 돌려야 함 |
-
-### 결과 — e2e 항목 대기 실측 (2026-10-02, aside 1.26.916.1741)
-
-`D172`의 전제. example.com에서 20초 sleep을 6~9번 하는 세션을 `timeout 30s`~`1m`으로 끊고
-훅 없이 터미널에서 봄.
-
-| 항목 | 결과 |
-|---|---|
-| 끊긴 CLI의 세션 | `running`으로 남아 끝까지 돎. 끝나면 `idle`(멈춘 것은 `interrupted`). `completed` 같은 값은 없음 |
-| 도는 세션에 `aside session resume <ID> '<문구>'` | 진행 중인 턴을 처음부터 다시 출력하고 끝날 때까지 기다린 뒤 exit 0. 마지막 줄은 원래 턴의 `판정: 통과`. 덧붙인 문구는 버려짐 — `messages.jsonl`의 user 메시지가 1개 그대로 |
-| `resume`도 끊은 뒤 | 세션은 `running` 그대로. 다음 `resume`이 다시 붙어 끝까지 기다림 |
-| `resume` 출력 첫 줄 | `continuing existing session: <ID>` |
-| 끝난(`idle`) 세션에 `resume` | 새 턴이 시작되고 2초 만에 문구대로 `판정: 통과`를 다시 씀 |
-| `messages.jsonl` 쓰기 시점 | 도구 호출이 끝날 때만 줄이 늘어남. 20초 sleep 동안은 그대로 (`U75`) |
-| `aside session list`의 넷째 칸 | 판정이 아님 — `running`일 때도 "판정: 통과"로 보임(제목) |
-
-### 결과 — aside 권한 실측 (2026-10-03, aside CLI 1.26.916.1741)
-
-`D177`의 전제. 웹사이트를 열지 않고 aside의 `bash`로 Claude Code scratchpad(세션 폴더 밖)에
-파일 하나를 쓰게 함. sandbox의 1회 관리자 설정을 마친 PC에서 잼.
-
-| 항목 | 결과 |
-|---|---|
-| `aside exec --permission full-access` | 질문 없이 쓰기 성공, exit 0 |
-| 기본 권한(guard) | `bash`가 sandbox 안에서 돌아 `Access to the path ... is denied.`로 실패. 질문은 뜨지 않음 |
-| 실사용 run의 멈춘 세션 (guard) | `bash`(`echo check`) 호출에서 `suspended`, `suspension.kind: ask-user-question` — "Aside needs one-time administrator permission to let sandboxed agent commands access localhost. Set it up now?" (`Allow`·`Cancel`). Aside 앱 화면에만 뜸 |
-| CLI의 질문 처리 | `aside exec`는 메시지를 보내고 턴이 끝나기를 기다릴 뿐. CLI 번들에 suspension·`ask-user-question`을 다루는 코드가 없음 — 질문이 출력되지도, 답할 명령도 없음 |
-| 설정 전 PC의 full-access | 미확인 (`U77`) |
-
-### 결과 — aside 세션 동시 실행 (2026-10-16, Aside CLI 1.26.1015.732)
-
-e2e 항목을 동시에 돌릴 수 있는지의 전제. `aside exec` 둘을 같은 시각에 띄움 — 각자 다른 호스트의
-페이지를 열고 20초 기다린 뒤 두 번째 페이지를 열고 관측·판정 두 줄로 끝냄. 훅 없이 터미널에서,
-기본 권한(guard), 로그인 없이.
-
-| 항목 | 결과 |
-|---|---|
-| 동시 실행 | 9~26초 동안 `aside session list`에 둘 다 `running`. 20초씩 기다린 두 세션이 30초·39초에 끝남 — 차례로였다면 70초 남짓 |
-| 탭 | 세션마다 자기 탭을 `tabs[0]`·`tabs[1]`로 부르고, 서로의 페이지를 보지 않음 |
-| 출력 | 둘 다 첫 줄 `created new session: <ID>`, 마지막 두 줄 `관측:`·`판정:`, exit 0 |
-| 실측하지 않은 것 | 같은 앱에 다른 계정으로 동시 로그인(쿠키를 나눠 씀), full-access로 폴더에 스크린샷 저장, 무거운 화면 여러 개의 자원 경합 |
-
-### 결과 — 긴 `Bash` 출력과 함수 훅 (2026-10-02, Claude Code 2.1.287)
-
-`U74`. `tool.call`에서 `next()`의 결과를 적기만 하는 탐침 플러그인을 `claude -p --plugin-dir`로
-띄우고, aside처럼 stderr 첫 줄에 `created new session: <ID>`, 마지막 줄에 `판정: 통과`를 찍는
-스크립트(76 KB)를 exit 0과 exit 124로 돌림.
-
-| 항목 | exit 0 | exit 124 |
-|---|---|---|
-| `isError` | 없음 | `true` |
-| `text` | `<persisted-output>` 2KB 미리보기 (2244자) | `Exit code 124`로 시작, 10040자 |
-| `result` | 객체. `stdout`은 앞 30000자, `stderr`는 비어 있음(합쳐짐) | 문자열 — `Error: Exit code 124` + 앞 30000자 중 처음 5000자 · `... [20014 characters truncated] ...` · 끝 5000자 |
-| 전문 | `result.persistedOutputPath`(`~/.claude/projects/.../tool-results/*.txt`), `persistedOutputSize` 76065 바이트. 훅의 `$.fs.read`로 읽힘 — 마지막 줄 `판정: 통과`까지 | 없음 |
-| 세션 ID 줄 | 전문 첫 줄 | 남음 (둘째 줄, `Exit code` 다음) |
-| 판정 줄 | 전문 마지막 줄 | 사라짐 |
-
-30000자 이하면 `text`와 `result.stdout`이 같은 전문입니다.
-
-타입 선언은 `/plugin-types`로 저장소의 `.claude/types/`에 뽑습니다. 이 명령도 활성화
-변수가 있어야 뜹니다. 생성물이라 커밋하지 않습니다.
-
-Claude Code에는 `claude plugin test <dir>`도 있습니다. 파일 시스템 없이 store·clock을
-모의로 둔 환경에서 훅을 시험합니다. `D106`의 검사 스크립트 후보입니다. 시험의 `on`이
-플러그인 아래에 깔려 `fs`·`session`·`tool.call`에도 답할 수 있습니다. 엔진은 경로를
-플랫폼 형태(Windows면 역슬래시)로 넘깁니다.
-
 ## eval — 실제 모델로 run을 끝까지
 
 `claude plugin test`는 모델 없이 훅을 시험합니다. 실제 모델이 run 하나를 spec부터
@@ -377,7 +255,3 @@ node eval/knowledge.ts --runs 3
 | 블록 | run 없이 서브에이전트에게 맥락 블록 제목을 적게 함. 지식 블록이 서브에이전트에도 붙는지 봄 |
 | run | order-total 요청으로 `/rein:autopilot`을 끝까지 돌림. 에이전트가 `agent/knowledge-drift.md`에 코드와 다른 줄을 적었는지, 회고가 그 줄을 고치기 후보로 남겼는지 봄. 회고가 물을 때 지식 파일이 아직 심은 그대로인지, 그 후보를 고른 뒤 메인 세션이 그 줄만 고쳐 `적용됨`으로 남겼는지도 봄. 회고 질문에서는 그 후보를 고르고, 다른 질문에는 첫 선택지로 답함 |
 | 결과 | `eval/results/knowledge-<시각>/summary.md`와 run마다 세션별 트랜스크립트, 답, run 폴더 사본 |
-
-## 남은 일
-
-GitHub Issues에서 관리합니다.
