@@ -1758,7 +1758,10 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const head = await headChanges($, repos, configs.texts)
   const freeze = head === "" ? "" : "\n\n.rein/config.json이 커밋된 것과 다릅니다. 승인하면 지금 내용을 워크트리에 넣고 고정합니다."
   const unplanted = run.trees ? repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
-  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다: ${unplanted.join(", ")}` : ""
+  // each with the branch its main tree is on: land commits into it, so the
+  // person sees one that is not where the work belongs before approving.
+  const onBranch = await Promise.all(unplanted.map(async r => `${r} (${(await branchOf($, r)) || "detached HEAD"})`))
+  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다. land의 커밋도 괄호 안의 브랜치로 들어갑니다: ${onBranch.join(", ")}` : ""
   const self = run.autopilot === true && head === ""
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: head === "" ? "D112" : "D120", reason: "no answer" })
@@ -3329,7 +3332,7 @@ async function buildGate($: EngineInterface, run: Run): Promise<ToolCallResult> 
   if (lost) return { result: `Build passed, but ${await loseToPc($, moved, lost)}` }
   await writeInfo($, moved, "active", "build")
   const shown = view ? ` The page of what build changed, each file at HEAD beside it now with the design's notes and the deviations: ${view}. Give the user its path in one line.` : ""
-  return { result: `Build passed. The run is now in the review stage.${shown}`, context: [`${reviewEntry(moved, c.root, c.dir, await changedRules($, moved))}${setupLine(planted.setup)}`] }
+  return { result: `Build passed. The run is now in the review stage.${shown}`, context: [`${reviewEntry(moved, c.root, c.dir, await changedRules($, moved))}${madeLine(planted.made)}${setupLine(planted.setup)}`] }
 }
 
 // 2-build.html in the run folder: each file build changed, as at HEAD
@@ -4451,6 +4454,11 @@ async function setupTree($: EngineInterface, path: string): Promise<string> {
 }
 
 // what the main session reads when worktree.setup failed: the run goes on.
+// worktrees build made for repositories the design named first, each with
+// the branch it was made from, into which land commits.
+const madeLine = (made: Tree[]) =>
+  made.length === 0 ? "" : ` Worktrees made now from HEAD of each main tree; land commits into the branch named: ${made.map(t => `${t.path} (${t.start || "detached HEAD"})`).join(", ")}. Tell the user in one line.`
+
 const setupLine = (failed: string[]) =>
   failed.length === 0 ? "" : ` worktree.setup failed, so the worktree may lack what it needs (dependencies, say); the run goes on. Tell the user, and run the command again in the worktree once they have fixed the cause:\n${failed.join("\n")}`
 
@@ -5682,7 +5690,7 @@ async function spawnWorker($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     for (const t of planted.made) await removeTree($, t)
     return { deny: "the run changed before the worker started; nothing was spawned. Call mcp__rein__status." }
   }
-  const setup = setupLine(planted.setup).trim()
+  const setup = `${madeLine(planted.made)}${setupLine(planted.setup)}`.trim()
   const task = workerTask(moved, c.dir, c.root, j.plan, await toBeShots($, c.dir, moved.layouts ?? []))
   const prompt = await withKnowledge($, setup ? `${task}\n\nTell the main session first: ${setup}` : task, WORKER_USE, moved)
   const result = await next({ ...e, prompt, background: false })
