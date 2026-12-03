@@ -153,6 +153,28 @@ describe("the seal of what build handed on (D176)", () => {
     expect(record().sealed?.[SRC]).not.toBe("stale")
   })
 
+  test("a sealed file changed again is not told again; a change after a new seal is, and so is another file changing after it", async ($, on) => {
+    const OTHER = "E:/proj/src/lock.ts"
+    const files: Record<string, string> = { [SPEC]: SPEC_TEXT, [PLAN]: FROZEN_PLAN, [SRC]: "x", [OTHER]: "a" }
+    world(on, files, undefined, { ...QA_RUN, planFiles: [SRC, OTHER], writes: [], sealed: { [SRC]: "stale", [OTHER]: "stale" } })
+    const look = async () => context(await $.tool.call({ tool: "Bash", command: "npm test" } as never))
+    // both changed since the seal: told once, with both.
+    expect(await look()).toContain(`these files changed after build passed: ${SRC}, ${OTHER}`)
+    files[SRC] = "y"
+    expect(await look()).not.toContain("these files changed after build passed")
+    files[OTHER] = "b"
+    expect(await look()).not.toContain("these files changed after build passed")
+    // a new seal: a change after it is told.
+    await $.tool.call({ tool: "mcp__rein__goto", stage: "review" } as never)
+    store.set("runs:proj/login-fix", { ...record(), stage: "qa" })
+    files[SRC] = "z"
+    expect(await look()).toContain(`these files changed after build passed: ${SRC}`)
+    files[SRC] = "w"
+    expect(await look()).not.toContain("these files changed after build passed")
+    files[OTHER] = "c"
+    expect(await look()).toContain(`these files changed after build passed: ${SRC}, ${OTHER}`)
+  })
+
   test("a file off the design is the main session's environment and moves nothing", async ($, on) => {
     world(on, { ...REPO, [SPEC]: SPEC_TEXT, [PLAN]: FROZEN_PLAN, [SRC]: "x" }, undefined, BUILD_RUN)
     await $.tool.call(deviations)

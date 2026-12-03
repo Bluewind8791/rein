@@ -5100,7 +5100,8 @@ async function broken($: EngineInterface, seal: Seal): Promise<{ changed: string
 // does not move the run either: the ground of each judgment is measured
 // at each judgment (advance, a judged file, resume) and right after the
 // main session's writes and commands, and each change is told once (told
-// keeps its key). 1-spec.md and the design note against what was frozen,
+// keeps its key; for the seal, each set of changed files once per seal, so
+// editing a told file again is not told again). 1-spec.md and the design note against what was frozen,
 // the changed and handoff files against build's seal.
 // Whether the run goes back is the main session's to decide, with goto.
 async function drifted($: EngineInterface): Promise<string[]> {
@@ -5127,8 +5128,8 @@ async function drifted($: EngineInterface): Promise<string[]> {
   }
   const sealed = run.sealed
   if (sealed && SEALED.has(run.stage) && !run.finished) {
-    const { changed, now } = await broken($, sealed)
-    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${now[p]}`).join(" ")}`, line: `these files changed after build passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.` })
+    const { changed } = await broken($, sealed)
+    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${sealed[p]}`).join(" ")}`, line: `these files changed after build passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.` })
   }
   const keyed = await Promise.all(found.map(async f => ({ ...f, key: await sha256Text(f.key) })))
   const fresh = keyed.filter(f => !(run.told ?? []).includes(f.key))
