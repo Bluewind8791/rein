@@ -540,11 +540,21 @@ describe("ego halts, a halt for Aside from before, production backends, and the 
     expect(ran.filter(x => x.argv[0] === "aside")).toHaveLength(0)
   })
 
-  test("a plan from before the checks runs its completion check in ego; ego not answering halts it", async ($, on) => {
-    world(on, E2E_ONLY(), undefined, RUN, host())
+  test("a plan from before the checks runs its completion check in ego; ego not answering halts it in qa-integration, where advance asks", async ($, on) => {
+    const files = E2E_ONLY()
+    world(on, files, undefined, RUN, host())
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain("ego-unavailable: the qa commands passed")
+    expect(context(r)).toContain("the run is halted in qa-integration")
     expect(ran.filter(x => x.argv[0] === "aside")).toHaveLength(0)
+    const s = await status($)
+    expect(s).toContain("stage: qa-integration\n")
+    expect(s).toContain("halt: ego-unavailable")
+    expect(await $.tool.call(ADVANCE)).toEqual(asks('"Ego를 켰음, 다시 확인", "e2e 없이 진행"'))
+    const skipped = await $.tool.call({ tool: "mcp__rein__advance", answer: "e2e 없이 진행" } as never)
+    expect(skipped).toEqual(expect.objectContaining({ result: "The user chose to go on without e2e." }))
+    expect(files[QAI]).toContain("ego를 쓸 수 없어 사용자가 e2e 없이 진행하기로 함")
+    expect(await status($)).not.toContain("halt:")
   })
 
   test("a qa halt for Aside from an older version: advance drops it and the visit's pass, and the next advance runs the qa commands", async ($, on) => {

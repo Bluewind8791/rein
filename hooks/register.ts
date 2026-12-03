@@ -3616,11 +3616,13 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
   const file = `${c.dir}/agent/e2e.md`
   const ready = (r: Run | undefined): r is Run => r?.stage === from && (from === "qa" || r.halt !== undefined || r.e2e?.path === "wait")
   const open = checks.filter(k => kept(k) === undefined)
+  // a halt here waits in qa-integration, whose gate (egoGate) asks the
+  // user, even when the entry came straight from qa.
   const halted = async (halt: NonNullable<Run["halt"]>): Promise<string> => {
-    const moved = await mutate($, r => (ready(r) ? { ...r, halt } : undefined))
+    const moved = await mutate($, r => (ready(r) ? { ...r, stage: "qa-integration", halt, busy: undefined, verifier: undefined, qaVisit: undefined } : undefined))
     if (!moved) return `The run left ${from} before the e2e entry.`
-    await trace($, run, { ev: "halt", stage: from, halt })
-    return `${halt.rule}: ${lead}, but ${halt.reason}. Nothing ran; the run is halted in ${from}. Tell the user, then call mcp__rein__advance: it says what to ask them.`
+    await trace($, run, from === "qa" ? { ev: "stage", from, to: "qa-integration", e2e: "ego", halt } : { ev: "halt", stage: from, halt })
+    return `${halt.rule}: ${lead}, but ${halt.reason}. Nothing ran; the run is halted in qa-integration. Tell the user, then call mcp__rein__advance: it says what to ask them.`
   }
   let ids: Record<string, string> = {}
   if (open.length > 0) {
