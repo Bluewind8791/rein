@@ -334,6 +334,20 @@ describe("hub (D219-D222)", () => {
     expect(kicks()).toHaveLength(1)
   })
 
+  test("status shows the hub's refusal when it is reached but files wait with an error and nothing is being sent", async ($, on) => {
+    reset()
+    const files: Record<string, string> = { ...syncFile() }
+    world(on, files, () => undefined, null, { fetch: fakeHub, run: host(files), env: { COMPUTERNAME: "PC-A" } })
+    const refused = { reachable: true, lastOkAt: "2026-11-18T08:00:00.000Z", error: "the hub answered 405 for proj/a: method not allowed", unsent: 4 }
+    Object.assign(files, statusFile(refused))
+    const s = (await $.tool.call(STATUS)) as { result: string }
+    expect(s.result).toContain(`Hub ${SERVER}: reached 2026-11-18T08:00:00.000Z, 올리지 못함 4건 (the hub answered 405 for proj/a: method not allowed); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the hub PC's frame page restarts it. Tell the user.`)
+    // while a file is being sent the error is an earlier one's
+    Object.assign(files, statusFile({ ...refused, sending: "proj/a/1-spec.md" }))
+    const busy = (await $.tool.call(STATUS)) as { result: string }
+    expect(busy.result).toContain(`Hub ${SERVER}: reached 2026-11-18T08:00:00.000Z, 4 files still to send`)
+  })
+
   test("a sync.json naming only the git remote gets the hint, and the git sync's send queue goes", async ($, on) => {
     reset()
     const files: Record<string, string> = { ...syncFile({ remote: "https://github.com/u/rein-runs.git" }) }

@@ -60,14 +60,18 @@ const view = makeView({
 // from the page's button
 const HUB_CHECK_MS = 60 * 1000
 
+const portOf = server => {
+  const url = new URL(server)
+  return Number(url.port) || (url.protocol === "https:" ? 443 : 80)
+}
+
 // start hub.js unless its process runs (it holds 127.0.0.1:<its port>, even
 // while it waits for a Tailscale address); true when it was started
 async function startHub() {
   const hubRoot = hubRootOf(ROOT)
   const server = serverOf(ROOT)
   if (!hubRoot || !server) return false
-  const url = new URL(server)
-  const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80)
+  const port = portOf(server)
   if (await listening(port)) return false
   spawn(process.execPath, [path.join(__dirname, "hub.js"), "serve", "--root", hubRoot, "--port", String(port)], {
     detached: true,
@@ -77,6 +81,24 @@ async function startHub() {
   // the uploader looks again once the new hub has had time to listen
   setTimeout(() => uploader && uploader.kick(), 5000).unref()
   return true
+}
+
+// the page's restart button: stop the hub this PC runs and start it again
+// from this copy, so a hub started before an update runs the code it has
+// now. The pid comes from the hub's hub.json, and only while something
+// listens at the address the hub wrote beside it there; false when no hub
+// of this PC runs.
+async function restartHub() {
+  const hubRoot = hubRootOf(ROOT)
+  const server = serverOf(ROOT)
+  if (!hubRoot || !server) return false
+  const info = readJson(path.join(hubRoot, ".hub", "hub.json"))
+  if (!info || !Number.isInteger(info.pid) || !info.ip || !(await listening(info.port, info.ip))) return false
+  try { process.kill(info.pid) } catch { return false }
+  // its 127.0.0.1 lock goes with the process
+  const port = portOf(server)
+  for (let i = 0; i < 50 && (await listening(port)); i++) await new Promise(r => setTimeout(r, 200))
+  return startHub()
 }
 
 // sync.json read (again): the uploader follows its server
@@ -112,6 +134,7 @@ function handler(port) {
         return json(res, 200, { ok: true, hub: uploader !== null })
       }
       if (req.method === "POST" && p === "/api/hub/start") return json(res, 200, { ok: true, started: await startHub() })
+      if (req.method === "POST" && p === "/api/hub/restart") return json(res, 200, { ok: true, restarted: await restartHub() })
       if (req.method === "POST" && p === "/api/quit") {
         res.on("finish", quit)
         return json(res, 200, { ok: true })
@@ -224,10 +247,10 @@ function alive(pid) {
   }
 }
 
-// whether something takes a connection on port
-function listening(port) {
+// whether something takes a connection on host:port
+function listening(port, host = "127.0.0.1") {
   return new Promise(resolve => {
-    const sock = net.connect({ host: "127.0.0.1", port, timeout: 300 }, () => {
+    const sock = net.connect({ host, port, timeout: 300 }, () => {
       sock.destroy()
       resolve(true)
     })

@@ -1118,9 +1118,13 @@ async function hubLines($: EngineInterface): Promise<string> {
     return `\nHub ${hub.server}: the local frame server is not running; nothing is being sent. It was started now.`
   }
   const unsent = st.unsent ?? 0
+  // reached, but the hub refused what waits: it is tried again at the next comparison only
+  const refused = unsent > 0 && st.error && !st.sending
   const head = st.reachable === false
     ? `Hub ${hub.server}: 서버에 닿지 않음, 미전송 ${unsent}건 (last reached ${st.lastOkAt ?? "never"}${st.error ? `; ${clip(st.error)}` : ""})`
-    : `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, ${unsent > 0 ? `${unsent} files still to send` : "nothing unsent"}`
+    : refused
+      ? `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, 올리지 못함 ${unsent}건 (${clip(st.error!)}); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the hub PC's frame page restarts it. Tell the user.`
+      : `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, ${unsent > 0 ? `${unsent} files still to send` : "nothing unsent"}`
   const project = await projectName($)
   const lines = [
     ...(st.lost ?? []).filter(l => l.project === project).map(l => `- ${l.runId}: PC ${l.pc} took it over on the hub (D220), so this PC's copy${l.local ? ` (${l.local})` : ""} is not sent; resuming it here or moving it on lets this copy go to ${hub.home}/${project}/.lost/. Tell the user.`),

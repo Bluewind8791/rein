@@ -475,7 +475,10 @@ function renderHub() {
   b.hidden = !hub
   if (!hub) return
   const off = hub.reachable === false
-  const text = off ? `서버에 닿지 않음, 미전송 ${hub.unsent}건` : hub.unsent > 0 ? `올리는 중 ${hub.unsent}건` : hub.reachable ? "서버 연결됨" : "서버 확인 중"
+  // reached, but the hub refused what waits: it is tried again at the next
+  // comparison only
+  const refused = !off && hub.unsent > 0 && hub.error && !hub.sending
+  const text = off ? `서버에 닿지 않음, 미전송 ${hub.unsent}건` : refused ? `올리지 못함 ${hub.unsent}건` : hub.unsent > 0 ? `올리는 중 ${hub.unsent}건` : hub.reachable ? "서버 연결됨" : "서버 확인 중"
   const tip = [hub.server]
   if (hub.unsent > 0) tip.push(`미전송 파일 ${hub.unsent}건 · run ${hub.unsentRuns}개`)
   if (off) tip.push(`마지막 연결: ${hub.lastOkAt ? fmtDate(hub.lastOkAt) : "없음"}`)
@@ -486,26 +489,28 @@ function renderHub() {
   const warn = hub.lost.length + hub.collisions.length + hub.conflicts.length > 0
   setHTML(b, `${warn ? `<span class="wd"></span>` : ""}${esc(text)}`)
   b.title = tip.join("\n")
-  b.classList.toggle("off", off)
+  b.classList.toggle("off", off || refused)
   if (hub.reachable) b.href = hub.server
   else b.removeAttribute("href")
   const go = $("hubgo")
-  go.hidden = !(off && hub.canStart)
+  go.hidden = !(hub.canStart && (off || hub.reachable))
   go.disabled = Date.now() < hubStarting
-  go.textContent = go.disabled ? "허브 서버 켜는 중…" : "허브 서버 켜기"
+  go.textContent = off ? (go.disabled ? "허브 서버 켜는 중…" : "허브 서버 켜기") : go.disabled ? "허브 재시작 중…" : "허브 재시작"
 }
 
 // until when the start button waits for the hub it started (ms)
 let hubStarting = 0
 
-// the hub PC's button: the frame server starts the hub, and the badge turns
-// when the uploader reaches it
+// the hub PC's button: the frame server starts the hub, or stops it and
+// starts it again while it runs, and the badge turns when the uploader
+// reaches it
 $("hubgo").addEventListener("click", async () => {
+  const restart = hub && hub.reachable !== false
   hubStarting = Date.now() + 15000
   renderHub()
   setTimeout(renderHub, 15000)
   try {
-    const res = await fetch("/api/hub/start", { method: "POST" })
+    const res = await fetch(restart ? "/api/hub/restart" : "/api/hub/start", { method: "POST" })
     if (!res.ok) throw new Error(String(res.status))
   } catch {
     hubStarting = 0

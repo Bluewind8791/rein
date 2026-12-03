@@ -22,6 +22,7 @@ export type HubStatus = {
   lastOkAt?: string
   error?: string
   unsent?: number
+  sending?: string | null
   lost?: { project: string; runId: string; pc: string; local?: string; at?: string }[]
   collisions?: { project: string; runId: string; pc: string }[]
   conflicts?: { kind: string; path?: string; project?: string; runId?: string }[]
