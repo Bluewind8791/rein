@@ -103,4 +103,4 @@ If the user wants to stop, put aside or abandon the run, call `mcp__rein__park` 
 ## Do not
 
 - Write `review.md`, `review-groups.md` or `review-<n>.md`. Only the reviewer's and the splitter's writes count; yours moves nothing.
-- Fix code unless the user asks you to. A failure goes back to `build`; a design file you change now is reviewed with the rest, and one you change after review is told to you (`mcp__rein__goto` with `review` has it reviewed again).
+- Fix code unless the user asks you to. A failure goes back to `build`; a design file you change now is reviewed with the rest, and one you change after review is told to you (`mcp__rein__goto` with `review` has it reviewed again). Record a fix the user asked for in `agent/deviations.md` first, one line per file: `- <path>: <what you changed> — 사용자 결정: <their words>`, so the reviewer judges it by the spec and the rules instead of failing it as off the design.
