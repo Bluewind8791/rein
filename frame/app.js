@@ -54,7 +54,7 @@ let fav = "done"
 let shown = null // { id, sig } of what the right pane shows
 const openQ = new Set() // "<project>/<slug>" of runs whose open questions are unfolded
 let doc = null // { src, run } of the markdown on screen
-let drawn = null // { run, a, src, plan } of the spec or land view on screen
+let drawn = null // { run, a, src, plan } of the spec, land or retro view on screen
 let ui = {} // what the person picked in the drawn view: tab, page, row, filter, why
 const folded = { active: false, complete: false, defer: true, drop: true }
 // 1-mockup.html is shown with the planning documents on its left. The
@@ -872,7 +872,7 @@ function renderLeft(run, rail = false) {
 }
 
 // the ways an artifact can be shown, its default first: the frame's own
-// view of 1-spec.md or 6-land.md, the HTML, the raw markdown, the file
+// view of 1-spec.md, 6-land.md or 7-retro.md, the HTML, the raw markdown, the file
 function viewsOf(a) {
   const out = []
   if (DRAWN[a.key] && a.md) out.push("draw")
@@ -1420,7 +1420,7 @@ function reloadFrame(iframe) {
   }
 }
 
-// ---------- drawn views: 1-spec.md and 6-land.md ----------
+// ---------- drawn views: 1-spec.md, 6-land.md and 7-retro.md ----------
 
 // the sections of 1-spec.md the spec view shows, in this order; the others
 // (완료 판정, 전제 확인, 현행 동작, 영향 범위, ...) are for the agents.
@@ -1428,7 +1428,7 @@ function reloadFrame(iframe) {
 // A section without its own drawing below is shown as markdown.
 const SPEC_SHOWN = ["문제", "범위", "요구사항", "기획서 대조"]
 
-const DRAWN = { "1-spec": { draw: drawSpec }, "6-land": { draw: drawLand, plan: true } }
+const DRAWN = { "1-spec": { draw: drawSpec }, "6-land": { draw: drawLand, plan: true }, "7-retro": { draw: drawRetro }, "agent/retro.md": { draw: drawRetro } }
 
 async function showDraw(run, a, keep) {
   const id = shown && shown.id
@@ -2255,6 +2255,78 @@ function drawLand(pane, d) {
     }
   }
   pane.innerHTML = `${strip}<div class="lcols"><div class="lcol">${l}</div><div class="lcol">${r}</div></div>`
+}
+
+// ----- retro -----
+
+// an item of 7-retro.md is a "## <title>" section of these fields, each
+// running on over the lines after it (agents/retro.md)
+const RETRO_FIELD = /^(종류|상태|근거|문제|제안|대상):\s*(.*)$/
+// the states learn has not taken yet; the others are done with
+const RETRO_OPEN = ["후보", "채택"]
+const RETRO_ORDER = ["후보", "채택", "적용됨", "불필요", "기각", "중복"]
+const RETRO_TONE = { 후보: "work", 채택: "now", 적용됨: "done" }
+
+function retroItems(src) {
+  return [...sectionsOf(src)].map(([title, lines]) => {
+    const f = {}
+    let cur = null
+    let fence = false
+    for (const l of lines) {
+      const m = !fence && RETRO_FIELD.exec(l)
+      if (m) f[(cur = m[1])] = [m[2]]
+      else if (cur) f[cur].push(l)
+      if (/^\s*(`{3,}|~{3,})/.test(l)) fence = !fence
+    }
+    const text = (k) => (f[k] ? f[k].join("\n").trim() : "")
+    // learn writes what it did after the state: 적용됨 <commit>, 불필요 <why>
+    const [status = "", ...tail] = text("상태").split(/\s+/)
+    return { title, kind: text("종류"), status, tail: tail.join(" "), why: text("근거"), problem: text("문제"), proposal: text("제안"), target: text("대상") }
+  }).filter((x) => x.status)
+}
+
+// 7-retro.md as cards: a summary to filter by state, then the items learn
+// has not taken, open, and the ones done with, folded
+function drawRetro(pane, d) {
+  const { run, src } = d
+  const md = (t) => Md.render(t, { href: linkHref(run) })
+  const items = retroItems(src).map((x, i) => ({ ...x, no: i + 1 }))
+  if (!items.length) {
+    pane.innerHTML = `<div class="sdoc"><div class="doc">${md(src)}</div></div>`
+    return
+  }
+  ui.ro = ui.ro || {}
+  ui.rw = ui.rw || {}
+  const open = (x) => RETRO_OPEN.includes(x.status)
+  const tone = (s) => RETRO_TONE[s] || "off"
+  const count = (p) => items.filter(p).length
+  const rank = (s) => (RETRO_ORDER.indexOf(s) + 1) || RETRO_ORDER.length + 1
+  const states = [...new Set(items.map((x) => x.status))].sort((a, b) => rank(a) - rank(b))
+  const fb = (key, label, n, t) => `<button type="button" class="rtf${(ui.rf || "") === key ? " on" : ""}" data-rf="${esc(key)}" aria-pressed="${(ui.rf || "") === key}">` +
+    `<i class="rtdot ${t}"></i>${esc(label)}<b>${n}</b></button>`
+  const filters = fb("", "전체", items.length, "all") + states.map((s) => fb(s, s, count((x) => x.status === s), tone(s))).join("")
+  const kinds = [...new Set(items.map((x) => x.kind).filter(Boolean))].map((k) => `<span>${esc(k)} <b>${count((x) => x.kind === k)}</b></span>`).join("")
+
+  const field = (k, v) => (v ? `<div class="rtk">${k}</div><div class="rtv">${md(v)}</div>` : "")
+  const card = (x) => {
+    const on = ui.ro[x.no] ?? open(x)
+    const body = !on ? "" : `<div class="rtbd">` +
+      (x.tail ? `<div class="rttail">${esc(x.tail)}</div>` : "") +
+      `<div class="rtgrid">${field("문제", x.problem)}${field("제안", x.proposal)}` +
+      (x.target ? `<div class="rtk">대상</div><div class="rtv"><code class="rttg">${esc(x.target)}</code></div>` : "") + `</div>` +
+      (x.why ? `<div class="rtwhy"><button type="button" data-rw="${x.no}" aria-expanded="${!!ui.rw[x.no]}">${ui.rw[x.no] ? "▾" : "▸"} 근거</button>` +
+        (ui.rw[x.no] ? `<div class="rtwt">${md(x.why)}</div>` : "") + `</div>` : "") + `</div>`
+    return `<div class="rtcard${open(x) ? "" : " past"}"><button type="button" class="rthd" data-ro="${x.no}" aria-expanded="${on}">` +
+      `<span class="no">${x.no}</span><span class="tt">${esc(x.title)}</span>` +
+      (x.kind ? `<span class="rtkind">${esc(x.kind)}</span>` : "") +
+      `<span class="rtst ${tone(x.status)}">${esc(x.status)}</span><span class="cv">${on ? "▾" : "▸"}</span></button>${body}</div>`
+  }
+  const shown = items.filter((x) => !ui.rf || x.status === ui.rf)
+  const sec = (label, note, xs) => (xs.length ? `<div class="rtsec"><h2>${label}</h2><span class="n">${xs.length}</span><span class="s">${note}</span></div>` + xs.map(card).join("") : "")
+  pane.innerHTML = `<div class="rtdoc"><h1>회고</h1><p>run이 닫힌 뒤 rein:retro가 남긴 후보 ${items.length}개. 남은 후보는 learn이 하나씩 묻고 반영한다.</p>` +
+    `<div class="rtsum"><div class="rtfs" role="group" aria-label="상태로 거르기">${filters}</div>${kinds ? `<div class="rtkinds">종류 ${kinds}</div>` : ""}</div>` +
+    sec("남은 후보", "후보·채택: learn이 아직 반영하지 않음", shown.filter(open)) +
+    sec("처리됨", "눌러서 펼침", shown.filter((x) => !open(x))) + `</div>`
 }
 
 // ---------- 5-checklist.md: who ticked a check, and its evidence ----------
@@ -3363,6 +3435,21 @@ $("main").addEventListener("click", (e) => {
     return
   }
   if (!drawn) return
+  const rf = e.target.closest("[data-rf]")
+  if (rf) {
+    ui.rf = rf.dataset.rf || null
+    return paint()
+  }
+  const ro = e.target.closest("[data-ro]")
+  if (ro) {
+    ui.ro[ro.dataset.ro] = ro.getAttribute("aria-expanded") !== "true"
+    return paint()
+  }
+  const rw = e.target.closest("[data-rw]")
+  if (rw) {
+    ui.rw[rw.dataset.rw] = !ui.rw[rw.dataset.rw]
+    return paint()
+  }
   const t = e.target.closest("[data-tab]")
   if (t) {
     openSide(t.dataset.tab)
