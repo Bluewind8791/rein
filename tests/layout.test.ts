@@ -88,7 +88,6 @@ describe("the layout boxes of 5-checklist.md", () => {
   const filesWith = (): Record<string, string> => ({ "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"] }), [`${DIR}/1-spec.md`]: SPEC, [HTML]: DRAWN })
   const host: Host = {
     run: argv => {
-      if (argv[0] === "aside") return { exitCode: 1 }
       if (argv[0] === "git" && gitSub(argv) === "status") return { exitCode: 0, stdout: " M src/login.ts\0" }
       if (argv[0] === "git") return { exitCode: 0, stdout: "abc123\n" }
       return { exitCode: 0, stdout: "ok\n" }

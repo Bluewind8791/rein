@@ -3,7 +3,7 @@ import { checkConfig } from "./parse.ts"
 // a repository's .rein/config.json, as qa reads it. plan made
 // sure `qa` is there (checkConfig); the rest is optional.
 
-// one app aside or ego drives: where it opens, and how to log in (free
+// one app the e2e checks drive: where it opens, and how to log in (free
 // text: the account, its password, the way to log in). note, what every
 // check of the app must mind (a dialog after login, say), free text the
 // person reads too, so no password. On the ego path, profile, the ego
@@ -16,8 +16,6 @@ export type E2e = {
   production: string[]
   backends: string[] // the hosts the apps send their requests to
   timeout?: number // minutes per check, default 30, max 60
-  model?: string
-  effort?: string
 }
 
 // setup: `worktree.setup`, what the hook runs in a worktree it just made
@@ -72,8 +70,6 @@ export function readConfig(raw: string): Config {
             production: strings(e2e.production),
             backends: strings(e2e.backends),
             timeout: typeof e2e.timeout === "number" ? e2e.timeout : undefined,
-            model: text(e2e.model),
-            effort: text(e2e.effort),
           }
         : undefined,
   }
@@ -81,20 +77,20 @@ export function readConfig(raw: string): Config {
 
 // what the person approved of a config, kept at every freeze so the
 // next approval question can show what changed: the commands and every e2e
-// field (where e2e may go, as whom, how long, on which model). precheck is
+// field (where e2e may go, as whom, how long). precheck is
 // there only when the config has any; review runs it from here.
 export type ConfigView = {
   qa: string[]
   precheck?: string[]
-  e2e?: { apps: Record<string, App>; production: string[]; backends: string[]; timeout?: number; model?: string; effort?: string }
+  e2e?: { apps: Record<string, App>; production: string[]; backends: string[]; timeout?: number }
 }
 
 export function viewOf(config: Config): ConfigView {
   const e2e = config.e2e
   const head = { qa: config.qa, ...(config.precheck.length > 0 ? { precheck: config.precheck } : {}) }
   if (!e2e) return head
-  const { apps, production, backends, timeout, model, effort } = e2e
-  return { ...head, e2e: { apps, production, backends, timeout, model, effort } }
+  const { apps, production, backends, timeout } = e2e
+  return { ...head, e2e: { apps, production, backends, timeout } }
 }
 
 // the lines that differ between the approved view and the file as it
@@ -114,8 +110,6 @@ export function changeLines(path: string, before: ConfigView | undefined, now: s
     ["e2e.production", v => v.e2e?.production],
     ["e2e.backends", v => v.e2e?.backends],
     ["e2e.timeout", v => v.e2e?.timeout],
-    ["e2e.model", v => v.e2e?.model],
-    ["e2e.effort", v => v.e2e?.effort],
   ]
   const lines = fields
     .filter(([, get]) => before === undefined || show(get(before)) !== show(get(after)))

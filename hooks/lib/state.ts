@@ -1,7 +1,7 @@
 import type { ToolCallResult } from "claude-code"
 import type { ConfigView } from "./config.ts"
 import type { Check, Layout } from "./parse.ts"
-import { isOpen, startable } from "./aside.ts"
+import { isOpen } from "./e2e.ts"
 import { egoStartable, judgeable } from "./ego.ts"
 import { same } from "./paths.ts"
 
@@ -57,10 +57,9 @@ export type Run = {
   reviewGroups?: ReviewGroup[] // the split review's groups from review-groups.md, kept across a build retry and a goto to review on the same design while they hold every changed file; gone by any other goto
   verifier?: string // agentId of the integration qa reviewer (trace only)
   e2e?: E2eState // decided by the hook on entering qa-integration
-  passed?: Passed[] // aside checks that passed, kept past a move back to build or review, and past a build pass for a check it gives as it was with no config changed; gone when a config is approved
+  passed?: Passed[] // checks that passed, kept past a move back to build or review, and past a build pass for a check it gives as it was with no config changed; gone when a config is approved
   impact?: Impact // rein:impact's judgment of the passes whose files changed since, for the seal it was asked under
-  halt?: { rule: "D100" | "D101" | "D120" | "D141" | "D173" | "D174" | "completion-failed" | "ego-unavailable" | "ego-profile-missing" | "layout-unchecked" | "failure-route"; reason: string; file?: string } // G11, an environment problem; the run stays (D141: in qa or qa-integration; D120: a config changed during integration qa; D173: an aside or ego check failed; D174: the handoff files may not be applied yet, only a run halted by an older version; completion-failed: the completion check failed, and the main session decides where the run goes; ego-unavailable: the user chose Ego and ego-browser did not answer; ego-profile-missing: the user chose Ego and a check has no ego profile; layout-unchecked: integration qa passed, and a layout box of 5-checklist.md is still empty; failure-route: in review, qa or qa-integration, a failure at the hidden cap, and the main session sends the run to build, which reads file)
-  browser?: "aside" | "ego" // the browser the user last chose for e2e (/rein:e2e); absent: ego
+  halt?: { rule: "D100" | "D101" | "D120" | "D141" | "D173" | "D174" | "completion-failed" | "ego-unavailable" | "ego-profile-missing" | "layout-unchecked" | "failure-route"; reason: string; file?: string } // G11, an environment problem; the run stays (D141: e2e configured and Aside unavailable, only a run halted by a version that ran e2e in Aside; D120: a config changed during integration qa; D173: a check failed; D174: the handoff files may not be applied yet, only a run halted by an older version; completion-failed: the completion check failed, and the main session decides where the run goes; ego-unavailable: the user chose Ego and ego-browser did not answer; ego-profile-missing: the user chose Ego and a check has no ego profile; layout-unchecked: integration qa passed, and a layout box of 5-checklist.md is still empty; failure-route: in review, qa or qa-integration, a failure at the hidden cap, and the main session sends the run to build, which reads file)
   configHashes?: Record<string, string> // SHA-256 of each repository's config.json when build passed
   configSeen?: Record<string, ConfigView> // what the person last approved of each config (spec's approval, build or a freeze)
   landRepos?: string[] // G10, repositories with a planned file changed, fixed on entering land
@@ -140,41 +139,39 @@ export type QaVisit = { passed?: true; reruns: number; failed?: true }
 // the first failing command of a hook rerun and the tail of its output.
 export type QaFailure = { root: string; cmd: string; exit: number; tail: string }
 
-// the e2e path; on the aside path every check of
-// the design's `## e2e 확인` with its runner and what was captured for it;
+// the e2e path; on the ego path every check of
+// the design's `## e2e 확인` with its agents and what was found for it;
 // the `## e2e` section the hook wrote
 // itself (every path). wait: the hook wrote 5-checklist.md and nothing ran
 // yet; the person tests by hand or runs /rein:e2e. manual: the person
-// checked every box of 5-checklist.md.
+// checked every box of 5-checklist.md. aside: only in a record from a
+// version that ran e2e in Aside.
 export type E2eState = {
   path: "aside" | "ego" | "none" | "wait" | "manual"
   checks?: CheckRun[]
   written?: string
 }
 
-// one aside check as it runs: its limit and the minutes
-// spent by calls that timed out; runner, the rein:e2e-runner agent that
-// took it (a claim until the agent started), and running, its aside call is
-// on its way; the session, the 관측 line and the verdict its runner wrote;
-// over, its time ran out and the hook stopped its session, so it has no
-// verdict; person, the person passed its failure as what the code did
-// before (기존 동작으로 진행). evidence, the folder aside saves its
-// screenshots in, relative to the run directory; shots, the PNGs found
-// there with the verdict; unshot, aside said 통과 but saved none, so the
-// hook counts it 실패. todo, expect, account, app and saves, the check as
-// the design gave it, for the runner and ## e2e (absent in a record from
-// before they were kept). carried, its pass is from an earlier visit, none
+// one check as it runs: its limit and the minutes spent;
+// runner, the rein:ego-driver that took it (a claim until the agent
+// started), and running, its round is on its way; session, its ego space,
+// the 관측 line and the verdict its judge gave; over, its time ran out, so
+// it has no verdict; person, the person passed its failure as what the code
+// did before (기존 동작으로 진행). evidence, its evidence folder, relative
+// to the run directory; shots, the PNGs its judge cited. todo, expect,
+// account, app and saves, the check as the design gave it, for the driver
+// and ## e2e (absent in a record from before they were kept). carried, its pass is from an earlier visit, none
 // of its files changed since, or rein:impact found the change does not
 // touch it (cleared). checked, its pass is the person's: they
 // checked every box of its expectation in 5-checklist.md before /rein:e2e,
-// so nothing ran it. exec and varied, only in a record from before
-// runners: the command the hook built, and a run in another form. ego, the
-// check's state on the ego path (runner is then its rein:ego-driver);
+// so nothing ran it. exec and varied, only in a record from a version that
+// ran e2e in Aside: the command the hook built, and a run in another form.
+// ego, the check's state on the ego path;
 // cited, the evidence files the judge's passed parts cite; used, the
 // judge's `데이터:` line, the data the check ran on; noData, the judge
 // found no data that fits its 데이터 조건 and none could be made (it counts
 // as 실패, for the person to prepare data).
-export type CheckRun = { name: string; minutes: number; spent: number; exec?: string; todo?: string; expect?: string; account?: string; app?: string; saves?: true; runner?: string; running?: true; session?: string; observed?: string; verdict?: "통과" | "실패"; over?: true; person?: true; evidence?: string; shots?: string[]; unshot?: true; varied?: true; carried?: true; cleared?: true; checked?: true; cited?: string[]; used?: string; noData?: true; ego?: EgoCheck }
+export type CheckRun = { name: string; minutes: number; spent: number; exec?: string; todo?: string; expect?: string; account?: string; app?: string; saves?: true; runner?: string; running?: true; session?: string; observed?: string; verdict?: "통과" | "실패"; over?: true; person?: true; evidence?: string; shots?: string[]; varied?: true; carried?: true; cleared?: true; checked?: true; cited?: string[]; used?: string; noData?: true; ego?: EgoCheck }
 
 // one check on the ego path. profile, the ego profile id it runs in;
 // space, its TaskSpace's name for this attempt; spentMs, the time it used
@@ -204,7 +201,7 @@ export type EgoCheck = {
   parts?: string[]
 }
 
-// an aside or ego check that passed, with the seal's value as it passed of
+// a check that passed, with the seal's value as it passed of
 // each file its `- 파일:` names, or of every sealed file when it names none.
 export type Passed = CheckRun & { files: Seal }
 
@@ -275,12 +272,11 @@ export function renderRun(run: Run): string {
         ? `판정: ${k.verdict}${k.person ? " (사람 판단: 기존 동작)" : ""}${k.varied ? " (hook 명령과 다르게 실행됨)" : ""}${session}`
         : k.ego ? egoLine(k)
           : k.over ? `ran past its ${k.minutes} minutes and the hook stopped it${session}`
-            : k.runner ? `rein:e2e-runner ${k.runner} on it${session}, ${k.spent} of ${k.minutes} minutes spent` : `waiting for a runner, limit ${k.minutes} minutes`
+            : "no verdict; it was run in Aside, which Rein no longer uses"
       lines.push(`e2e check ${k.name}: ${at}`)
       if (k.observed !== undefined && k.verdict !== "통과") lines.push(`  관측: ${k.observed}`)
     }
-    const start = run.halt || e2e.path !== "aside" ? 0 : startable(e2e.checks ?? []).length
-    if (start > 0) lines.push(`e2e runners to spawn now: ${start} rein:e2e-runner, in the background, in one message`)
+    if (e2e.path === "aside" && !run.halt && (e2e.checks ?? []).some(isOpen)) lines.push("e2e in Aside: Rein no longer runs Aside, so these checks wait for nothing; call mcp__rein__goto with qa-integration, and the run waits for the user's integration test again (/rein:e2e runs it in ego)")
     if (e2e.path === "ego" && !run.halt && e2e.written === undefined) {
       const checks = e2e.checks ?? []
       const drivers = egoStartable(checks).length

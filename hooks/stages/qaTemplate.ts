@@ -3,7 +3,7 @@
 //
 // `{{name}}` is a value the hook fills; a line that is only `{{name}}` goes
 // when its value is empty. `<!-- check -->` … `<!-- /check -->` repeats once
-// per aside or ego check, and goes on a path without checks. `<...>` is
+// per check, and goes on a path without checks. `<...>` is
 // what the completion reviewer fills.
 //
 // The hook reads its own lines back, so keep these as they are: the

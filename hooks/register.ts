@@ -1,5 +1,5 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, PromptOrigin, Register, ToolCallResult } from "claude-code"
-import { ASIDE_BASH_TIMEOUT, AT_ONCE, CALL_MINUTES, captureAside, checkMinutes, exitCodeOf, isOpen, productionTargets, runnerTask, sessionStatus, startable } from "./lib/aside.ts"
+import { AT_ONCE, checkMinutes, isOpen, productionTargets } from "./lib/e2e.ts"
 import { changeLines, readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
 import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "./lib/egoHarness.ts"
 import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
@@ -24,7 +24,7 @@ import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTR
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
-import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, asideSection, progressSection, allChecked, carriedPass, carriedTick, asideTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, parseResult, qaIntegration, remember, resultOf, runnerCheck, runnerRow, sameE2e, settleAside, tick, unchecked, UNSHOT, withHistory } from "./stages/qaIntegration.ts"
+import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, sameE2e, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
 import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
@@ -84,13 +84,10 @@ const AS_BEFORE = "기존 동작으로 진행"
 const NEW_CONFIG = "새 config 승인"
 const KEEP_CONFIG = "그대로"
 const END_RUN = "run 종료"
-const ASIDE_ON = "Aside를 켰음, 다시 확인"
 const NO_E2E = "e2e 없이 진행"
-const E2E_ASIDE = "e2e 실행 (Aside)"
 const E2E_EGO = "e2e 실행 (Ego)"
 const EGO_ON = "Ego를 켰음, 다시 확인"
 const SETUP_DONE = "rein:setup으로 채웠음, 다시 확인"
-const AS_ASIDE = "Aside로 실행"
 const HANDED_DONE = "끝냈음, 이어서"
 const BY_PERSON = "이 check는 사람이 확인"
 const BY_HAND = "직접 확인 완료"
@@ -130,7 +127,7 @@ const USER_LINES_JS = "const rl = require('readline').createInterface({ input: r
 const RENAME_JS = "const fs = require('fs'); for (let i = 0; ; i++) { try { fs.renameSync(process.env.REIN_FROM, process.env.REIN_TO); break } catch (e) { if (i >= 5 || (e.code !== 'EPERM' && e.code !== 'EBUSY')) { try { fs.unlinkSync(process.env.REIN_FROM) } catch {} console.error(e.message); process.exit(1) } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)) } }"
 const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')) })"
 // how each stage moves on, for the advance tool and its refusals.
-const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175; what advance shows also names a config that differs from the one committed at HEAD, D120); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns; a config changed while the commands ran stops the run for your decision; a config changed since build, by advance with the approval; e2e configured but Aside unavailable, by advance with the decision); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want aside or ego to run the checks (/rein:e2e, which asks which), or found a problem (back to build); on the aside path once a rein:e2e-runner agent ran each check of the design's ## e2e 확인 and wrote its result (up to 5 at once, in the background; mcp__rein__status says how many to spawn now), on the ego path once a rein:ego-driver drove each check and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed aside check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
+const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175; what advance shows also names a config that differs from the one committed at HEAD, D120); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns; a config changed while the commands ran stops the run for your decision; a config changed since build, by advance with the approval); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want ego to run the checks (/rein:e2e), or found a problem (back to build); once a rein:ego-driver drove each check of the design's ## e2e 확인 and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
 // what the main session reads when the completion check failed.
 const COMPLETION_FAILED = "the completion check in e2e.md failed, so the run is halted in qa-integration. Tell the user what failed and decide with them where the run goes, then call mcp__rein__goto: build to fix it, spec when the completion line itself is wrong, land to accept the evidence as it is, qa-integration to run the integration entry again (checks that passed stay passed) and the completion check after it, or any other stage."
 const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit"])
@@ -429,7 +426,7 @@ function mutate($: EngineInterface, fn: (run: Run | undefined) => Run | undefine
 // any subagent Rein did not spawn, is master: it writes and runs anything.
 // A Rein agent is judged by its role while the run counts on it: the
 // worker in build, the reviewer in review and the integration reviewer in qa-integration
-// by their stage's rules; a rein:e2e-runner or rein:ego-driver by its
+// by their stage's rules; a rein:ego-driver by its
 // check's row while the check is open, a rein:ego-judge by its own. Once its part is over it writes nothing.
 async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined): Promise<{ c: Ctx; spec: StageSpec; main: boolean }> {
   const c = await ctxOf($, run, agentId)
@@ -441,8 +438,6 @@ async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined
     const judged = run.e2e.checks?.find(k => k.ego?.judge === agentId && isOpen(k))
     if (judged) return { c, spec: judgeRow(judged), main: false }
   }
-  const check = run.stage === "qa-integration" && run.e2e?.path !== "ego" ? runnerCheck(run, agentId) : undefined
-  if (check) return { c, spec: runnerRow(check), main: false }
   if (counts(run, agentId)) return { c, spec: run.stage === "qa" ? impactRow() : stageOf(run), main: false }
   const recorded = [run.worker, run.reviewer, run.splitter, run.verifier, run.grader, run.sketcher, run.asIs, run.sketchCheck?.agent, run.impact?.agent].includes(agentId)
   if (reinAgents.has(agentId) || graders.has(agentId) || sketchers.has(agentId) || asIsAgents.has(agentId) || layoutVerifiers.has(agentId) || recorded) return { c, spec: retired(`its part in the run is over (the run is in ${run.stage})`), main: false }
@@ -464,7 +459,7 @@ function counts(run: Run, agentId: string): boolean {
 const MAIN_FILES: Partial<Record<Stage, string[]>> = { build: [DEVIATIONS_FILE], qa: ["agent/qa.md"] }
 
 // the main session's row. Every write goes through and every command
-// runs as given; aside it runs counts for no check.
+// runs as given; a check it drives counts for nothing.
 function master(stage: Stage): StageSpec {
   return { write: () => ({ allow: true }), artifacts: MAIN_FILES[stage] ?? [] }
 }
@@ -1677,7 +1672,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   if (run.stage === "build") return buildGate($, run)
   if (run.stage === "review") return precheckGate($, run)
   if (run.stage === "qa") return qaGate($, run, answer)
-  if (run.stage === "qa-integration" && run.halt?.rule === "D141") return asideGate($, run, answer)
+  if (run.stage === "qa-integration" && run.halt?.rule === "D141") return asideHalt($, run)
   if (run.stage === "qa-integration" && run.halt?.rule === "D173") return failGate($, run, answer)
   if (run.stage === "qa-integration" && (run.halt?.rule === "ego-unavailable" || run.halt?.rule === "ego-profile-missing")) return egoGate($, run, answer)
   if (run.stage === "qa-integration" && run.halt?.rule === "completion-failed") {
@@ -1868,8 +1863,9 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   if (typeof input.stage !== "string" || !GOTO_STAGES.includes(to)) return { deny: `stage takes one of ${GOTO_STAGES.join(", ")}.` }
   const c = await ctxOf($, run)
   if (c.run.busy) return { deny: `the hook is running a judgment's commands (${c.run.busy.what}); wait for its result, then call goto again.` }
-  // entering again while checks run would drop what their agents find.
-  const open = run.stage === "qa-integration" && to === "qa-integration" ? (run.e2e?.checks ?? []).filter(isOpen).map(k => k.name) : []
+  // entering again while checks run would drop what their agents find. A
+  // check left open in Aside by an older version has no agent to wait for.
+  const open = run.stage === "qa-integration" && to === "qa-integration" && run.e2e?.path !== "aside" ? (run.e2e?.checks ?? []).filter(isOpen).map(k => k.name) : []
   if (open.length > 0) return { deny: `integration checks are still open (${open.join(", ")}); running the entry again now would drop what their agents find. Call mcp__rein__status and wait for them; once no check is open, call goto again if it is still needed.` }
   let judged: Extract<PlanJudgment, { ok: true }> | undefined
   let planted: { trees?: Tree[]; made: Tree[]; setup: string[] } = { made: [], setup: [] }
@@ -1995,12 +1991,12 @@ async function precheckGate($: EngineInterface, run: Run): Promise<ToolCallResul
 }
 
 // Work qa: a config that changed since build comes first, since nothing
-// can run past it; then the halt for e2e with no Aside; else the hook
-// runs the qa commands, asking first after a failed run.
+// can run past it; then a halt for e2e with no Aside from an older
+// version; else the hook runs the qa commands, asking first after a failed run.
 async function qaGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const frozen = await frozenConfigs($, run)
   if ("problem" in frozen) return approveConfigs($, run, answer)
-  if (run.halt?.rule === "D141") return asideGate($, run, answer)
+  if (run.halt?.rule === "D141") return asideHalt($, run)
   if (run.impact && !run.impact.verdicts && run.qaVisit?.passed) return impactGate($, run)
   return runQa($, run, answer)
 }
@@ -2066,57 +2062,31 @@ async function impactWait($: EngineInterface, c: Ctx, run: Run, doubt: ReturnTyp
   }
   await $.fs.write(`${c.dir}/${IMPACT_DIFF}`, parts.join("\n"))
   const names = doubt.map(d => d.name)
-  // a D141 halt goes: the entry after the judgment asks for Aside again.
   const moved = await mutate($, r => (r?.stage === "qa" ? { ...r, halt: undefined, qaVisit: { ...(r.qaVisit ?? { reruns: 0 }), passed: true as const }, impact: { sealed: r.sealed ?? {}, doubt: names } } : undefined))
   if (!moved) return "The run left qa before the e2e entry."
   await trace($, run, { ev: "impact", stage: "qa", doubt: names })
   return `${lead}. These checks passed in an earlier visit, but files they rest on changed since: ${names.join(", ")}. Before the checklist is written, spawn rein:impact in the foreground (prompt \`judge the impact\`; the hook writes its task): it judges from the diff whether the change touches each. When it writes ${IMPACT_FILE}, the hook writes 5-checklist.md; a check it finds untouched comes checked and does not run again. The run stays in qa until then.`
 }
 
-// e2e is configured but aside cannot run and nothing else would run
-// it, so the run halted rather than pass with no e2e. The person either
-// starts Aside, and the entry runs again, or goes on without e2e. A config
-// changed since it was frozen gets the D50 question first, never a silent
-// approval. In qa either answer enters integration only when a hook rerun of
-// the qa commands passed in this qa visit (qaVisit.passed).
-async function asideGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const from = run.stage === "qa" ? "qa" : "qa-integration"
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
-  const unchecked = "D141: the qa commands have not passed a hook run in this qa visit, so e2e cannot be decided yet. Tell the user."
-  if (from === "qa" && !run.qaVisit?.passed) {
-    // Only a record from an older version halts here: the halt stands on no pass,
-    // so it goes, and the next advance runs the qa commands.
-    await mutate($, r => (r?.stage === "qa" && r.halt?.rule === "D141" && !r.qaVisit?.passed ? { ...r, halt: undefined } : undefined))
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D141", reason: "qa not passed in this visit; halt dropped" })
-    return { deny: "D141: the qa commands have not passed a hook run in this qa visit, so e2e cannot be decided yet; the halt is dropped. Call advance again: the hook runs the qa commands (D153)." }
-  }
-  if ((await ctxOf($, run)).run.busy) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
-  if (answer === undefined) {
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D141", reason: "no answer" })
-    return unanswered("D141", `e2e가 설정돼 있지만 Aside를 쓸 수 없습니다 (앱이 꺼져 있거나 설치되지 않음). 어떻게 할까요? (${run.halt!.reason})`, [ASIDE_ON, NO_E2E])
-  }
-  if (answer !== ASIDE_ON && answer !== NO_E2E) return offLabel("D141", answer, [ASIDE_ON, NO_E2E])
-  const token = await takeBusy($, from, "entry")
-  if (token === undefined) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
-  try {
-    const now = await getRun($)
-    if (!now || now.halt?.rule !== "D141") return { deny: "D141: the run changed while the question was open; nothing was done." }
-    if (from === "qa" && !now.qaVisit?.passed) return { deny: unchecked }
-    const again = await frozenConfigs($, now)
-    if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
-    await trace($, now, { ev: "release", stage: now.stage, halt: now.halt, answer })
-    // a halt from before ego was the default holds no browser: the user's answer is Aside.
-    const chosen = answer === ASIDE_ON ? await chooseBrowser($, "aside") : now
-    if (!chosen) return { deny: "D141: the run changed while the question was open; nothing was done." }
-    const context = await integrationEntry($, await ctxOf($, chosen), chosen, again.configs, from, answer === NO_E2E)
-    const after = await getRun($)
-    if (answer === ASIDE_ON && after?.halt?.rule === "D141") {
-      return { deny: `D141: Aside is still unavailable (\`aside session list\` did not exit 0); the run stays halted in ${after.stage}. Tell the user; once Aside runs, call advance again.` }
-    }
-    return { result: entryOutcome(after, answer === NO_E2E), context: [context] }
-  } finally {
-    await dropBusy($, token)
+// a D141 halt (e2e configured, Aside unavailable), kept by a version that
+// ran e2e in Aside. Rein no longer uses Aside, so advance drops it: in qa
+// the next advance runs the qa commands again, and in qa-integration the
+// run waits for the person's integration test again, where /rein:e2e runs
+// it in ego.
+async function asideHalt($: EngineInterface, run: Run): Promise<ToolCallResult> {
+  if ((await ctxOf($, run)).run.busy) return { deny: "D79: the hook is busy; wait for its result." }
+  const moved = await mutate($, r => {
+    if ((r?.stage !== "qa" && r?.stage !== "qa-integration") || r.halt?.rule !== "D141") return undefined
+    return r.stage === "qa" ? { ...r, halt: undefined, qaVisit: r.qaVisit && { ...r.qaVisit, passed: undefined } } : { ...r, halt: undefined, e2e: { path: "wait" as const } }
+  })
+  if (!moved) return { deny: "D141: the run changed; nothing was done. Call advance again." }
+  await trace($, run, { ev: "release", stage: run.stage, halt: run.halt, reason: "Rein no longer uses Aside" })
+  const c = await ctxOf($, moved)
+  return {
+    result: "The halt for Aside is dropped: Rein no longer uses Aside.",
+    context: [moved.stage === "qa"
+      ? "D141: the run was halted because Aside was unavailable, but Rein no longer uses Aside, so the halt is dropped. Call advance again: the hook runs the qa commands (D153)."
+      : `D141: the run was halted because Aside was unavailable, but Rein no longer uses Aside, so the halt is dropped and the run waits for the user's integration test again. Tell the user: they test by ${c.dir}/5-checklist.md by hand and check every box, then run /rein:land; or run /rein:e2e for the ego browser; or tell you a problem they found.`],
   }
 }
 
@@ -2198,7 +2168,7 @@ async function runQa($: EngineInterface, run: Run, given: string | undefined): P
 // in work qa, or in a halted qa-integration, a
 // config.json missing, unusable or changed since it was frozen stops the
 // run. advance shows the person what changed; their approval freezes the
-// configs as they are now. In qa that also drops the D141 halt and the
+// configs as they are now. In qa that also drops a halt and the
 // visit's last run, pass or fail, since it ran under the old config: the
 // next advance runs the commands again, unasked.
 async function approveConfigs($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
@@ -2220,15 +2190,15 @@ async function approveConfigs($: EngineInterface, run: Run, answer: string | und
   // in a halted qa-integration the checks ran under the old config, so
   // their results go; a halt on a failed check becomes a rerun question.
   // A run waiting for the person ran nothing, so it keeps waiting.
-  const voided = (r: Run): Partial<Run> => (r.e2e?.path === "wait" ? {} : { e2e: undefined, ...(r.halt?.rule === "D173" ? { halt: { rule: "D120" as const, reason: "a config changed after the aside checks ran, so their results are void" } } : {}) })
-  // an approved config whose e2e changed voids every earlier aside pass.
+  const voided = (r: Run): Partial<Run> => (r.e2e?.path === "wait" ? {} : { e2e: undefined, ...(r.halt?.rule === "D173" ? { halt: { rule: "D120" as const, reason: "a config changed after the checks ran, so their results are void" } } : {}) })
+  // an approved config whose e2e changed voids every earlier pass.
   const again = await refreezeConfigs($, run, stage, (r, hashes, views) => ({ ...(stage === "qa" ? { ...fresh(r), halt: undefined } : voided(r)), passed: sameE2e(r, hashes, views) ? r.passed : undefined }))
   if ("problem" in again) return { deny: `D50: the user approved, but the configs are still not usable: ${again.problem}. The run stays in ${stage}. ${fixIt}` }
   const next = stage === "qa"
     ? "D50: the configs are frozen as they are now. Call advance again: the hook runs the qa commands under them (D153)."
     : run.e2e?.path === "wait" && !run.halt
       ? "D50: the configs are frozen as they are now. The run still waits for the user's integration test; call advance again with their answer."
-      : `D50: the configs are frozen as they are now; the run is still halted (${run.halt?.rule}). Call advance again: it says what to ask the user ${run.halt?.rule === "D141" ? "about Aside (D141)" : "whether to run integration qa again (D132)"}.`
+      : `D50: the configs are frozen as they are now; the run is still halted (${run.halt?.rule}). Call advance again: it says what to ask the user.`
   return { result: "The user approved the current configs.", context: [next] }
 }
 
@@ -2317,7 +2287,7 @@ async function releaseHalt($: EngineInterface, run: Run, answer: string | undefi
   if (token === undefined) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
   try {
     const now = await getRun($)
-    if (!now?.halt || now.halt.rule === "D141" || now.halt.rule === "D173") {
+    if (!now?.halt || now.halt.rule === "D173") {
       return { deny: `${halt.rule}: the run changed while the question was open; nothing was done. Call advance again.` }
     }
     const again = await frozenConfigs($, now)
@@ -2330,7 +2300,7 @@ async function releaseHalt($: EngineInterface, run: Run, answer: string | undefi
   }
 }
 
-// an aside check failed, and a failure there is often
+// a check failed, and a failure there is often
 // the environment, the data, or what the code did before, not the change.
 // The person decides: back to build (a problem of the code or its design),
 // the failed checks again (they fixed the environment or the data),
@@ -2344,7 +2314,7 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
   if (c.run.busy) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
   const file = `${c.dir}/agent/e2e.md`
   const failed = (run.e2e?.checks ?? []).filter(k => k.verdict === "실패")
-  const shown = failed.map(k => `${k.name} — 세션 ${k.session ?? "없음"} — 판정: ${k.noData ? NO_DATA_WORDS : "실패"}\n  관측: ${k.observed ?? "(없음)"}${k.unshot ? `\n  증거: ${UNSHOT}` : ""}`).join("\n")
+  const shown = failed.map(k => `${k.name} — 세션 ${k.session ?? "없음"} — 판정: ${k.noData ? NO_DATA_WORDS : "실패"}\n  관측: ${k.observed ?? "(없음)"}`).join("\n")
   // the parts of the completion line only the failed checks cover: with
   // 기존 동작으로 진행 the completion check finds them not shown. A check
   // whose only failed part is 레이아웃 still shows its 기대.
@@ -2362,7 +2332,7 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
   ].join("\n")
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D173", reason: "no answer" })
-    return unanswered("D173", `${run.e2e?.path === "ego" ? "ego" : "aside"} 확인 항목이 실패했습니다 (D173). 어떻게 할까요?\n${quoted(shown)}\n\n${meaning}\n\n전문: ${file}`, [TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
+    return unanswered("D173", `e2e 확인 항목이 실패했습니다 (D173). 어떻게 할까요?\n${quoted(shown)}\n\n${meaning}\n\n전문: ${file}`, [TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
   }
   if (![TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT].includes(answer)) return offLabel("D173", answer, [TO_BUILD, RERUN_FAILED, AS_BEFORE, KEEP_HALT])
   if (answer === KEEP_HALT) {
@@ -2398,7 +2368,7 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
     const moved = await mutate($, r => {
       if (r?.stage !== "qa-integration" || r.halt?.rule !== "D173" || !r.e2e?.checks) return undefined
       const checks = r.e2e.checks.map(k => (k.verdict === "실패" ? { ...k, person: true as const } : k))
-      written = r.e2e.path === "ego" ? egoSection(checks) : asideSection(checks)
+      written = egoSection(checks)
       return { ...r, halt: undefined, verifier: undefined, e2e: { ...r.e2e, checks, written } }
     })
     if (!moved) return changed
@@ -2417,8 +2387,7 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
 
 // the user chose Ego and nothing ran: ego did not answer
 // (ego-unavailable), or a check has no ego profile (ego-profile-missing).
-// They fix it and the entry runs again in ego, run it in Aside instead, or go
-// on without e2e. A config changed since it was frozen is asked about first.
+// They fix it and the entry runs again in ego, or go on without e2e. A config changed since it was frozen is asked about first.
 async function egoGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const rule = run.halt!.rule as "ego-unavailable" | "ego-profile-missing"
   const frozen = await frozenConfigs($, run)
@@ -2426,7 +2395,7 @@ async function egoGate($: EngineInterface, run: Run, answer: string | undefined)
   const busy = { deny: "D79: the hook is already running the integration entry; wait for its result." }
   if ((await ctxOf($, run)).run.busy) return busy
   const retry = rule === "ego-unavailable" ? EGO_ON : SETUP_DONE
-  const labels = [retry, AS_ASIDE, NO_E2E]
+  const labels = [retry, NO_E2E]
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule, reason: "no answer" })
     const what = rule === "ego-unavailable"
@@ -2443,9 +2412,7 @@ async function egoGate($: EngineInterface, run: Run, answer: string | undefined)
     const again = await frozenConfigs($, now)
     if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
     await trace($, now, { ev: "release", stage: now.stage, halt: now.halt, answer })
-    const chosen = answer === AS_ASIDE ? await chooseBrowser($, "aside") : now
-    if (!chosen) return { deny: `${rule}: the run changed while the question was open; nothing was done.` }
-    const context = await integrationEntry($, await ctxOf($, chosen), chosen, again.configs, "qa-integration", answer === NO_E2E)
+    const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration", answer === NO_E2E)
     const after = await getRun($)
     if (answer === retry && after?.halt?.rule === rule) return { deny: `${rule}: still the same (${after.halt.reason}); the run stays halted. Tell the user; once it is fixed, call advance again.` }
     return { result: entryOutcome(after, answer === NO_E2E), context: [context] }
@@ -2499,10 +2466,10 @@ function settledRun(r: Run, checks: CheckRun[], settled: ReturnType<typeof settl
 // what the main session is told once an ego check closed.
 async function egoSettledLine($: EngineInterface, run: Run, settled: ReturnType<typeof settleEgo>): Promise<string> {
   const dir = (await ctxOf($, run)).dir
-  if (!settled || settled.wait) await writeChecks($, `${dir}/agent/e2e.md`, "ego")
+  if (!settled || settled.wait) await writeChecks($, `${dir}/agent/e2e.md`)
   if (!settled) return "Other ego checks are still open; spawn the agents mcp__rein__status asks for."
   if (settled.wait) return `No ego check is open now; the checks the user takes by hand are left. The run waits for them again (e2e: wait): ${dir}/5-checklist.md has the passed checks ticked. Tell the user: they test the unticked ones by hand and check them, then run /rein:land; or run /rein:e2e again; or tell you a problem.`
-  return settledLine($, run, settled, "ego")
+  return settledLine($, run, settled)
 }
 
 // screen id's box in 5-checklist.md, checked by rein:layout-verifier.
@@ -2547,9 +2514,8 @@ async function tickBox($: EngineInterface, dir: string, name: string, why: strin
 // the work qa passed with checks to run, and the hook wrote
 // 5-checklist.md; integration qa waits for the person. They tested by hand
 // and checked every box (직접 확인 완료, from /rein:land: ## e2e says so and
-// the run goes to land with no completion check), want aside or ego to run
-// the checks (e2e 실행 (Aside) or (Ego), from /rein:e2e: the entry runs in
-// that browser, kept in the run for its reruns), or
+// the run goes to land with no completion check), want ego to run
+// the checks (e2e 실행 (Ego), from /rein:e2e), or
 // found a problem (build로 보냄: what they found is in 5-checklist.md;
 // back to build with it). A changed config is asked about first.
 async function waitGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
@@ -2563,13 +2529,12 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: "no answer" })
     const meaning = [
       `${BY_HAND}: 체크리스트대로 직접 확인했고 모든 칸을 체크함 — land로 갑니다 (/rein:land).`,
-      `${E2E_ASIDE}: aside가 항목을 확인합니다. 항목마다 rein:e2e-runner가 맡고, 최대 ${AT_ONCE}개를 동시에 돌립니다 (/rein:e2e).`,
       `${E2E_EGO}: ego 브라우저에서 항목마다 rein:ego-driver가 조작하며 증거를 남기고, rein:ego-judge가 증거로 판정합니다. driver는 최대 ${AT_ONCE}개를 동시에 돌립니다 (/rein:e2e).`,
       `${TO_BUILD}: 문제를 찾음 — 찾은 것을 체크리스트에 적고 build로 보냅니다.`,
     ].join("\n")
-    return unanswered("", `작업 qa가 통과했고, 통합 테스트가 사용자를 기다립니다. 어떻게 할까요?\n체크리스트: ${list}\n\n${meaning}`, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD])
+    return unanswered("", `작업 qa가 통과했고, 통합 테스트가 사용자를 기다립니다. 어떻게 할까요?\n체크리스트: ${list}\n\n${meaning}`, [BY_HAND, E2E_EGO, TO_BUILD])
   }
-  if (![BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD].includes(answer)) return offLabel("", answer, [BY_HAND, E2E_ASIDE, E2E_EGO, TO_BUILD])
+  if (![BY_HAND, E2E_EGO, TO_BUILD].includes(answer)) return offLabel("", answer, [BY_HAND, E2E_EGO, TO_BUILD])
   if (answer === BY_HAND) {
     const open = (await $.fs.exists(list)) ? unchecked(await $.fs.read(list)) : undefined
     if (open === undefined || open.length > 0) {
@@ -2585,13 +2550,11 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
     const now = await getRun($)
     if (now?.stage !== "qa-integration" || now.e2e?.path !== "wait" || now.halt) return changed
     const waiting = (r: Run | undefined): r is Run => r?.stage === "qa-integration" && r.e2e?.path === "wait" && !r.halt
-    if (answer === E2E_ASIDE || answer === E2E_EGO) {
+    if (answer === E2E_EGO) {
       const again = await frozenConfigs($, now)
       if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
       await trace($, now, { ev: "e2e", stage: now.stage, answer })
-      const chosen = await chooseBrowser($, answer === E2E_EGO ? "ego" : "aside")
-      if (!chosen) return changed
-      const context = await integrationEntry($, await ctxOf($, chosen), chosen, again.configs, "qa-integration")
+      const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration")
       return { result: entryOutcome(await getRun($), false), context: [context] }
     }
     if (answer === TO_BUILD) {
@@ -2868,7 +2831,7 @@ async function park($: EngineInterface, input: Record<string, unknown>): Promise
 // session holds, in this session, on the person's answer. The fields bound
 // to the session that held it go: the judges' agentIds, the busy token, a
 // waiting main-session commit (the person approves again) and a running
-// aside.
+// round.
 // heads and the rest stay. What changed while it was parked is
 // measured as any change by the main session is.
 async function resume($: EngineInterface, input: Record<string, unknown>): Promise<ToolCallResult> {
@@ -3242,7 +3205,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
   if (parsed && "reason" in parsed) return { rule: "D168", reason: parsed.reason }
   const checks = parsed?.checks
   if (e2e && checks === undefined) {
-    return { rule: "D168", reason: `a repository's config has e2e, so ${name} needs \`## e2e 확인\`: the screens aside checks in integration qa, one \`### <name>\` check each with \`- 앱:\`, \`- 할 일:\`, \`- 기대:\` and \`- 저장:\`, or the line \`없음\` when there is no screen to check.` }
+    return { rule: "D168", reason: `a repository's config has e2e, so ${name} needs \`## e2e 확인\`: the screens integration qa checks, one \`### <name>\` check each with \`- 앱:\`, \`- 할 일:\`, \`- 기대:\` and \`- 저장:\`, or the line \`없음\` when there is no screen to check.` }
   }
   if (!e2e && (checks?.length ?? 0) > 0) {
     return { rule: "D168", reason: `no repository's config has e2e, so these checks would never run: ${checks!.map(k => k.name).join(", ")}. The design's files lie in ${repos.join(", ")}, a relative path read from the session root ${root}; when a file belongs to another repository, put that repository's folder in front of its path. Otherwise leave \`## e2e 확인\` out (or only \`없음\` in it), or the user sets up e2e with the rein:setup skill.` }
@@ -3480,16 +3443,6 @@ async function runAll($: EngineInterface, repos: string[], commands: (repo: stri
 
 const stored = (results: CommandResult[]) => results.map(({ root, cmd, exit }) => ({ root, cmd, exit }))
 
-// G7: aside is there when `aside session list` exits 0 (1: app not
-// running; not installed: cannot start).
-async function asideAvailable($: EngineInterface): Promise<boolean> {
-  try {
-    return (await $.process.run(["aside", "session", "list"], { timeoutMs: 15_000 })).exitCode === 0
-  } catch {
-    return false
-  }
-}
-
 // any HTTP answer, 4xx and 5xx included, is reachable.
 // $.http.fetch takes no signal, so a hang is cut by a race: no answer within
 // PROBE_MS counts as unreachable. The wait runs on the hook's own 10 s
@@ -3503,7 +3456,7 @@ async function shotFolder($: EngineInterface, dir: string, name: string): Promis
   return `agent/evidence/${name}/${Math.max(0, ...used) + 1}`
 }
 
-// the PNGs aside saved in a check's folder, relative to the run directory.
+// the PNGs in a check's folder, relative to the run directory.
 async function shotsIn($: EngineInterface, dir: string, folder: string): Promise<string[]> {
   const path = `${dir}/${folder}`
   if (!(await $.fs.exists(path))) return []
@@ -3554,18 +3507,15 @@ const servedFrom = (run: Run, list: string) => {
 }
 
 // G4: entering qa-integration, the hook picks the e2e path and does what
-// the path needs before the agent does anything: aside (one command
-// per check of the design's `## e2e 확인`, after the completion line, the production check on
-// the apps' urls and the backends and the reachability probe of
-// each app), a halt when e2e is
-// configured but only a missing aside could run it, or nothing (the design
-// checks no screen; with noE2e, the person's choice to go
-// on without e2e), in every repository of the run. Whether the design's
+// the path needs before the agent does anything: ego (egoEntry, for the
+// checks of the design's `## e2e 확인`, after the completion line), or
+// nothing (the design checks no screen; with noE2e, the person's choice to
+// go on without e2e), in every repository of the run. Whether the design's
 // handoff files are applied before e2e is the main session's to ask.
 // Returns what the agent reads. From a halted qa-integration (advance, G11)
 // it starts over the same way, but the checks that passed in this visit keep
 // their result and only the others run again. Every entry starts
-// e2e.md afresh (empty on the aside and ego paths until a check
+// e2e.md afresh (empty on the ego path until a check
 // closes, the hook's ## e2e otherwise), what it held moved to
 // `## 이전 진입` at its end (withHistory), and forgets the last entry's
 // reviewer. A spec with no completion line has nothing to check against:
@@ -3614,20 +3564,19 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     await writeE2e($, file, "", true)
     await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "wait" })
     if (run.autopilot) return `${lead}. The run is now in the qa-integration stage; the hook wrote the integration test checklist ${list}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. Call mcp__rein__advance now with answer "${E2E_EGO}" and said "autopilot", then go on as the rein:qa skill says for the ego path.${appsLine(run)}`
-    return `${lead}. The run is now in the qa-integration stage and stops there for the user: the hook wrote the integration test checklist ${list}, and nothing ran. Tell the user, then stop.${appsLine(run)} They test the screens by it and check every box, then run /rein:land; or they run /rein:e2e for the ego browser (or Aside, if they ask for it) to check them; or they tell you a problem they found, and you send the run to build (the rein:qa skill says how).`
+    return `${lead}. The run is now in the qa-integration stage and stops there for the user: the hook wrote the integration test checklist ${list}, and nothing ran. Tell the user, then stop.${appsLine(run)} They test the screens by it and check every box, then run /rein:land; or they run /rein:e2e for the ego browser to check them; or they tell you a problem they found, and you send the run to build (the rein:qa skill says how).`
   }
   // the to-be screens of 1-mockup.html are compared by hand whatever runs
   // here: the checklist holds their boxes, and integrationExit waits for them.
   if (from === "qa" && (run.layouts?.length ?? 0) > 0) await $.fs.write(list, await listed(e2e && !noE2e ? (run.checks ?? []) : []))
 
   // the checks the design named. A plan that passed under an older version named
-  // none, so its completion line is its one check, as aside got it before.
+  // none, so its completion line is its one check.
   const checks: Check[] = !e2e ? [] : (run.checks ?? [{ name: "completion", app: Object.keys(e2e.apps)[0]!, todo: `Check whether this statement is true: ${completion}`, expect: "the statement is true", saves: false }])
-  const asideWanted = e2e !== undefined && checks.length > 0 && !noE2e
+  const wanted = e2e !== undefined && checks.length > 0 && !noE2e
   // a pass of this visit, or of an earlier one whose files are unchanged,
   // stands, and so does a check the person tested by 5-checklist.md, every
-  // box of its expectation checked; with every check's standing, Aside is
-  // not needed.
+  // box of its expectation checked.
   const before = from === "qa-integration" ? run.e2e : undefined
   const ticked = from === "qa-integration" && (await $.fs.exists(list)) ? await $.fs.read(list) : undefined
   const byHand = (k: Check): CheckRun | undefined => (ticked !== undefined && handChecked(ticked, k.name)
@@ -3635,63 +3584,14 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     : undefined)
   const carry = (k: Check) => (ticked === undefined || allChecked(ticked, k.name) ? carriedPass(run, k) : undefined)
   const kept = (k: Check) => before?.checks?.find(x => x.name === k.name && x.verdict === "통과" && !x.person) ?? carry(k) ?? byHand(k)
-  const allKept = checks.length > 0 && checks.every(k => kept(k) !== undefined)
-  // ego unless the user chose Aside (/rein:e2e): the checks run there, whatever else could.
-  const path = asideWanted && run.browser !== "aside" ? "ego"
-    : asideWanted && (allKept || (await asideAvailable($))) ? "aside" : asideWanted ? "unavailable" : "none"
 
-  if (path === "ego") {
+  if (wanted) {
     // each to-be screen whose box is still empty is an ego check of its
     // own, judged by rein:layout-verifier against the to-be.
     const unticked = (run.layouts ?? []).filter(l => ticked === undefined || openLayouts(ticked, [l]).length > 0)
     const extra = unticked.map(l => layoutCheck(l, appFor(run, l.page, e2e!), (run.layoutFails?.[l.anchor] ?? 0) >= MEASURE_AT - 1))
     await mutate($, r => (ready(r) ? { ...r, layoutChecks: extra.length > 0 ? extra : undefined } : undefined))
     return egoEntry($, c, run, e2e!, [...checks, ...extra], kept, from, lead, repos.find(r => configs[r]?.e2e !== undefined)!)
-  }
-
-  if (path === "aside") {
-    const apps = [...new Set(checks.map(k => k.app))]
-    const runs: CheckRun[] = await Promise.all(checks.map(async k => {
-      const held = kept(k)
-      if (held) return held
-      const minutes = checkMinutes(e2e!, k)
-      const evidence = await shotFolder($, c.dir, k.name)
-      return { name: k.name, minutes, spent: 0, todo: k.todo, expect: k.expect, ...(k.account ? { account: k.account } : {}), app: k.app, ...(k.saves ? { saves: true as const } : {}), evidence }
-    }))
-    let halt: Run["halt"]
-    const production = productionTargets(e2e!, apps)
-    if (production.length > 0) halt = { rule: "D100", reason: `${production.join(", ")}: a production host or one the hook cannot read; aside does not run there` }
-    else {
-      const urls = [...new Set(runs.filter(k => !k.verdict).map(k => e2e!.apps[checks.find(x => x.name === k.name)!.app]!.url))]
-      const answered = await Promise.all(urls.map(u => reachable($, u)))
-      const down = urls.filter((_, i) => !answered[i])
-      if (down.length > 0) halt = { rule: "D101", reason: `${down.join(", ")} did not answer; start the app, then run the stage again` }
-    }
-    const pending = runs.find(k => !k.verdict)
-    const written = !halt && !pending ? asideSection(runs) : undefined
-    const state: E2eState = { path: "aside", checks: runs, ...(written ? { written } : {}) }
-    const moved = await enter({ e2e: state, halt })
-    if (!moved) return `The run left ${from} before the e2e entry.`
-    await writeE2e($, file, written ?? "", true)
-    await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "aside", checks: runs.map(k => k.name), kept: runs.filter(k => k.verdict).map(k => k.name), halt })
-    if (halt) return `${halt.rule}: the run is in the qa-integration stage but halted: ${halt.reason}. Tell the user; once they have fixed it, call mcp__rein__advance to run the entry again.`
-    if (written) return `D173: ${lead}; every aside check already passed, in this visit or in an earlier one with none of its files changed since, and the hook wrote ## e2e in ${file}. The run is in the qa-integration stage. Spawn rein:reviewer for the completion check (the rein:qa skill says how).`
-    const left = runs.filter(k => !k.verdict).length
-    return `D56: ${lead}. The run is now in the qa-integration stage, aside path, with ${left} check${left === 1 ? "" : "s"} to run, each by a rein:e2e-runner agent, up to ${AT_ONCE} at once. Invoke the rein:qa skill; mcp__rein__status says how many runners to spawn now.`
-  }
-
-  // e2e is configured and only aside could run it: halt where the run
-  // is, unless the person chose to go on without it.
-  if (path === "unavailable") {
-    // asked for from the wait, it leaves the run waiting: the person may still test by hand.
-    if (waited) return `D141: Aside is unavailable (\`aside session list\` did not exit 0), so nothing ran; the run still waits in qa-integration. Tell the user: they start Aside and run /rein:e2e again, or test by ${c.dir}/5-checklist.md by hand.`
-    const halt = { rule: "D141" as const, reason: "`aside session list` did not exit 0" }
-    // From qa the entry runs only after the qa commands passed a hook rerun.
-    const moved = await mutate($, r => (ready(r) ? { ...r, halt, ...(from === "qa" ? { qaVisit: { ...(r.qaVisit ?? { reruns: 0 }), passed: true as const } } : {}) } : undefined))
-    if (!moved) return `The run left ${from} before the e2e entry.`
-    if (from === "qa-integration") await writeE2e($, file, "", true)
-    await trace($, run, { ev: "halt", stage: from, halt })
-    return `D141: ${lead}, but e2e is configured and Aside is unavailable, so the run is halted in ${from}; it does not pass without e2e. Tell the user: they start Aside, or decide to go on without e2e. Then call mcp__rein__advance: it says what to ask them (D200).`
   }
 
   const written = noE2e ? E2E_SKIPPED : e2e ? E2E_NONE : e2eSection()
@@ -3704,12 +3604,12 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
   return `D72: ${lead}; there is no e2e to run, so the hook wrote a passing ## e2e in ${file}. The run is now in the qa-integration stage. Invoke the rein:qa skill.`
 }
 
-// the ego path of the integration entry, for the checks run in ego, the
-// default unless the user chose Aside (/rein:e2e). With checks left to run, ego must answer
+// the ego path of the integration entry, for the checks run in ego. With
+// checks left to run, ego must answer
 // (ego-unavailable) and every check must map to a profile ego has
-// (ego-profile-missing); both halt with nothing run, for the user to fix,
-// switch to Aside or go on without e2e. Then the production and reachability
-// checks of the aside path, the run's spaces left from before are closed
+// (ego-profile-missing); both halt with nothing run, for the user to fix
+// or go on without e2e. Then the production check on the apps' urls and the
+// backends and the reachability probe of each app, the run's spaces left from before are closed
 // (a failed check's kept tabs too), and each check to run gets its attempt
 // folder, its profile and its space's name. The caller holds the busy token.
 async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: Check[], kept: (k: Check) => CheckRun | undefined, from: "qa" | "qa-integration", lead: string, e2eRepo: string): Promise<string> {
@@ -3769,11 +3669,6 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
 // on the same page, else of its first check, else the first app.
 function appFor(run: Run, page: string, e2e: E2e): string {
   return run.checks?.find(k => k.page === page)?.app ?? run.checks?.[0]?.app ?? Object.keys(e2e.apps)[0]!
-}
-
-// the user's browser for e2e, kept in the run so its reruns use it.
-async function chooseBrowser($: EngineInterface, browser: "aside" | "ego"): Promise<Run | undefined> {
-  return mutate($, r => (r?.stage === "qa" || r?.stage === "qa-integration" ? { ...r, browser } : undefined))
 }
 
 // one `ego-browser nodejs` with script on stdin; its output, or undefined
@@ -3847,103 +3742,25 @@ async function bashOutput($: EngineInterface, result: ToolCallResult): Promise<s
   return result.text ?? ""
 }
 
-// right after a rein:e2e-runner's aside call for its check, `minutes`
-// its timeout: the session from the output's first line, and the minutes a
-// call that ran past its time spent. Running past it (exit 124, or the Bash
-// tool's own timeout) leaves the session running in the Aside app
-// (measured 2026-09-24): while the check's limit holds and `aside session
-// list` says it runs, the runner resumes it to wait on; past the limit the
-// hook stops it and closes the check with no verdict. The verdict is the
-// runner's to write, in the check's result file.
-async function runnerCaptured($: EngineInterface, run: Run, name: string, agentId: string, minutes: number, result: ToolCallResult): Promise<ToolCallResult> {
-  const record = (typeof result.result === "object" && result.result !== null ? result.result : {}) as Record<string, unknown>
-  const capture = captureAside(await bashOutput($, result))
-  const exit = result.isError ? exitCodeOf(result.text) : 0
-  const timedOut = exit === 124 || record.timedOutAfterMs !== undefined
-  const check = run.e2e?.checks?.find(k => k.name === name)
-  if (!check) return withContext(result, `check ${name} is gone from the run; this result is not used. Report to the main session and stop.`)
-  const session = capture.session ?? check.session
-  const spent = check.spent + (timedOut ? minutes : 0)
-  const listed = timedOut && session ? await asideStatus($, session) : undefined
-  const over = timedOut && spent >= check.minutes
-  const stopped = over && session && listed === "running" ? await stopAside($, session) : undefined
-  let settled: ReturnType<typeof settleAside>
-  const moved = await mutate($, r => {
-    const k = r?.stage === "qa-integration" ? r.e2e?.checks?.find(x => x.name === name && x.runner === agentId && isOpen(x)) : undefined
-    if (!r?.e2e?.checks || !k) return undefined
-    const next: CheckRun = { ...k, running: undefined, spent, ...(session ? { session } : {}), ...(over ? { over: true as const } : {}) }
-    const checks = r.e2e.checks.map(x => (x.name === name ? next : x))
-    settled = over ? settleAside(checks) : undefined
-    return { ...r, e2e: { ...r.e2e, checks }, halt: settled?.halt ?? r.halt }
-  })
-  if (!moved) return withContext(result, `check ${name} closed or the run moved on while aside ran; this result is not used. Report to the main session and stop.`)
-  await trace($, run, { ev: "capture", stage: "qa-integration", check: name, agentId, aside: capture, exit, spent, ...(over ? { over: true, stopped } : {}) })
-  const left = check.minutes - spent
-  if (over) {
-    const stop = stopped === false ? ` The hook could not stop aside session ${session}, which may still be driving the browser: the user stops it (\`aside session stop ${session}\`).` : session ? ` The hook stopped aside session ${session}.` : ""
-    return withContext(result, `check ${name} ran past its ${check.minutes} minutes and is closed with no verdict.${stop} Write nothing. ${await settledLine($, moved, settled)}`)
-  }
-  if (record.backgroundTaskId !== undefined || record.backgroundedToDeliverMessage || record.backgroundedByUser) {
-    return withContext(result, `aside went to the background, so the hook could not read its output${session ? `; its session is ${session}` : ""}. Wait on it in the foreground: ${session ? `\`timeout ${Math.min(left, CALL_MINUTES)}m aside session resume ${session} '<prompt>'\`` : "run aside exec again"}, with the Bash timeout ${ASIDE_BASH_TIMEOUT}.`)
-  }
-  if (timedOut && session && listed === "running") {
-    return withContext(result, `aside is still running check ${name} in session ${session} (${spent} of ${check.minutes} minutes spent). Wait on it: \`timeout ${Math.min(left, CALL_MINUTES)}m aside session resume ${session} '<prompt>'\`, with the Bash timeout ${ASIDE_BASH_TIMEOUT}; a short prompt asking for the two closing lines again will do.`)
-  }
-  if (timedOut) {
-    return withContext(result, `aside ran past ${minutes} minutes and its session ${session ?? "(none in the output)"} is ${listed ?? "not in aside session list"}, with no verdict. Run aside exec again while time is left (${left} of ${check.minutes} minutes), or write the result with 판정: 실패 and what went wrong.`)
-  }
-  const said = capture.verdict ? `aside ended with ${capture.observed !== undefined ? `관측: ${capture.observed} and ` : ""}판정: ${capture.verdict}` : "aside ended without the two closing lines"
-  return withContext(result, `The hook captured session ${session ?? "(none in the output)"}; ${said}. Write ${resultOf(check)} in the run directory as your task says.`)
-}
-
-// right after a runner wrote its check's result file: the verdict it
-// copied from aside, and the screenshots in the check's folder; a 통과
-// with none counts as 실패 (D177). Once no check is open the hook writes
-// ## e2e, and a failed check halts the run for the person (D173).
-async function runnerResult($: EngineInterface, c: Ctx, k: CheckRun, result: ToolCallResult): Promise<ToolCallResult> {
-  const file = `${c.dir}/${resultOf(k)}`
-  const parsed = parseResult(await $.fs.read(file))
-  if ("problem" in parsed) return withContext(result, `${file} was saved, but ${parsed.problem} Write it again.`)
-  const shots = await shotsIn($, c.dir, k.evidence ?? `evidence/${k.name}`)
-  const unshot = parsed.verdict === "통과" && shots.length === 0
-  const verdict = unshot ? "실패" : parsed.verdict
-  let settled: ReturnType<typeof settleAside>
-  const moved = await mutate($, r => {
-    const at = r?.stage === "qa-integration" ? r.e2e?.checks?.find(x => x.name === k.name && x.runner === c.agentId && isOpen(x)) : undefined
-    if (!r?.e2e?.checks || !at) return undefined
-    const next: CheckRun = { ...at, running: undefined, session: parsed.session, observed: parsed.observed, verdict, shots, ...(unshot ? { unshot: true as const } : {}) }
-    const checks = r.e2e.checks.map(x => (x.name === k.name ? next : x))
-    settled = settleAside(checks)
-    return { ...r, e2e: { ...r.e2e, checks, ...(settled?.written ? { written: settled.written } : {}) }, halt: settled?.halt ?? r.halt, passed: remember(r, next) }
-  })
-  if (!moved) return withContext(result, `check ${k.name} closed or the run moved on; this result is not used. Report to the main session and stop.`)
-  if (verdict === "통과") await tickBox($, c.dir, k.name, asideTick(k))
-  await trace($, c.run, { ev: "result", stage: "qa-integration", check: k.name, agentId: c.agentId, verdict, shots, ...(unshot ? { unshot: true } : {}) })
-  const why = unshot ? " (aside said 통과, but its folder has no screenshot, so the hook counts it 실패, D177)" : ""
-  return withContext(result, `check ${k.name}: 판정: ${verdict}${why}. ${await settledLine($, moved, settled)}`)
-}
-
-// what a runner tells the main session once its check closed: while a
-// check is still open, nothing more; once none is, it says where the run
-// went. Either way the hook writes e2e.md as the checks stand.
-async function settledLine($: EngineInterface, run: Run, settled: ReturnType<typeof settleAside>, browser: "aside" | "ego" = "aside"): Promise<string> {
+// what an agent tells the main session once no check is open: where the
+// run went. The hook writes e2e.md as the checks stand.
+async function settledLine($: EngineInterface, run: Run, settled: NonNullable<ReturnType<typeof settleEgo>>): Promise<string> {
   const file = `${(await ctxOf($, run)).dir}/agent/e2e.md`
-  await writeChecks($, file, browser)
-  if (!settled) return "Report this to the main session and stop; it spawns the runners mcp__rein__status asks for."
+  await writeChecks($, file)
   if (settled.halt?.rule === "D101") return `No check is open now, but ${settled.halt.reason}, so the run is halted (D101); ${file} shows each check as it stands, with no verdict. Report this to the main session and stop: it tells the user, then calls mcp__rein__advance, which says what to ask them.`
-  if (settled.halt) return `Every ${browser} check has a verdict and ${settled.halt.reason}. The hook wrote ## e2e in ${file} and halted the run (D173); it does not go to build on its own, since a failed check is often the environment or what the code did before. Report this to the main session and stop: it tells the user each failed check and its 관측, then calls mcp__rein__advance, which says what to ask them.`
-  return `Every ${browser} check passed; the hook wrote ## e2e in ${file}. Report this to the main session and stop: it spawns rein:reviewer for the completion check (the rein:qa skill says how).`
+  if (settled.halt) return `Every check has a verdict and ${settled.halt.reason}. The hook wrote ## e2e in ${file} and halted the run (D173); it does not go to build on its own, since a failed check is often the environment or what the code did before. Report this to the main session and stop: it tells the user each failed check and its 관측, then calls mcp__rein__advance, which says what to ask them.`
+  return `Every check passed; the hook wrote ## e2e in ${file}. Report this to the main session and stop: it spawns rein:reviewer for the completion check (the rein:qa skill says how).`
 }
 
 // e2e.md from the run's checks as they stand now: the hook's ## e2e once
 // it is written, else each check so far (progressSection). Read and written
 // under the store lock, so of two checks closing at once the later write
 // is not the older view.
-async function writeChecks($: EngineInterface, file: string, browser: "aside" | "ego"): Promise<void> {
+async function writeChecks($: EngineInterface, file: string): Promise<void> {
   await locked(async () => {
     const run = (await lookup($)).run
     const e2e = run?.stage === "qa-integration" ? run.e2e : undefined
-    if (e2e?.checks) await writeE2e($, file, e2e.written ?? progressSection(e2e.checks, browser))
+    if (e2e?.checks) await writeE2e($, file, e2e.written ?? progressSection(e2e.checks))
   })
 }
 
@@ -3952,27 +3769,6 @@ async function writeChecks($: EngineInterface, file: string, browser: "aside" | 
 async function writeE2e($: EngineInterface, file: string, text: string, archive = false): Promise<void> {
   const old = (await $.fs.exists(file)) ? await $.fs.read(file) : ""
   await $.fs.write(file, withHistory(old, text, archive))
-}
-
-// a session's status in `aside session list`; undefined when the list
-// has no line for it or does not run.
-async function asideStatus($: EngineInterface, session: string): Promise<string | undefined> {
-  try {
-    const r = await $.process.run(["aside", "session", "list"], { timeoutMs: 15_000 })
-    return r.exitCode === 0 ? sessionStatus(r.stdout, session) : undefined
-  } catch {
-    return undefined
-  }
-}
-
-// stop an aside session the timed-out CLI left running; false when
-// the stop did not exit 0 or could not start.
-async function stopAside($: EngineInterface, session: string): Promise<boolean> {
-  try {
-    return (await $.process.run(["aside", "session", "stop", session], { timeoutMs: 15_000 })).exitCode === 0
-  } catch {
-    return false
-  }
 }
 
 // The hook's own git in a repository, with the -c a checked read-only git
@@ -4041,7 +3837,7 @@ async function integrationExit($: EngineInterface, c: Ctx, result: ToolCallResul
     await trace($, run, { ev: "halt", stage: "qa-integration", halt })
     return say(`layout-unchecked: integration qa passed, but ${halt.reason}, so the run waits for the user in qa-integration. Tell the user: they open each screen as built beside its to-be in ${c.dir}/1-mockup.html, and check its box when the layout matches, then run /rein:land; or they tell you a layout that differs, and you send the run to build. Then call mcp__rein__advance: it says what to ask them.`)
   }
-  // a config that changed during integration qa (the app, aside, or
+  // a config that changed during integration qa (the app, an agent, or
   // a hand) does not go to land; the run halts for the person's look.
   const drift = await configDrift($, run)
   if (drift.length > 0) {
@@ -4559,66 +4355,6 @@ async function intoTrees($: EngineInterface, run: Run, j: OkPlan): Promise<{ j: 
   return { j: moved, trees, made, setup }
 }
 
-// the agent type that runs one aside check of integration qa.
-const RUNNER = "rein:e2e-runner"
-
-// a rein:e2e-runner takes the first check startable gives, claimed in the
-// run before the agent starts, so the spawns of one message take one check
-// each; the hook writes its task (runnerTask) and names the agent after the
-// check. It runs in the background: the main session spawns the next ones as
-// mcp__rein__status asks, each time a runner finishes.
-async function spawnRunner($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
-  if (run.stage !== "qa-integration" || run.e2e?.path !== "aside" || run.e2e.written !== undefined) {
-    return { deny: `${RUNNER} runs a check only while the aside checks of qa-integration wait for their verdicts; the run is in ${run.stage}${run.e2e ? `, e2e: ${run.e2e.path}` : ""}.` }
-  }
-  if (run.halt) return { deny: `${run.halt.rule}: the run is halted (${run.halt.reason}). Tell the user; once they have fixed it, call mcp__rein__advance.` }
-  await reapRunners($)
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return { deny: `D50: ${frozen.problem}. Call mcp__rein__advance: it says what to ask the user.` }
-  const e2e = (run.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
-  if (!e2e) return { deny: "no repository's config has e2e any more, so no aside check can run. Tell the user." }
-  const claim = `claim:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-  let k: CheckRun | undefined
-  const claimed = await mutate($, r => {
-    if (r?.stage !== "qa-integration" || r.e2e?.path !== "aside" || !r.e2e.checks || r.halt) return undefined
-    k = startable(r.e2e.checks)[0]
-    if (!k) return undefined
-    return { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.name === k!.name ? { ...x, runner: claim } : x)) } }
-  })
-  if (!claimed || !k) {
-    const open = (await getRun($))?.e2e?.checks?.filter(isOpen) ?? []
-    const on = open.filter(x => x.runner !== undefined)
-    if (open.length === on.length) return { deny: `every open aside check already has its runner (${on.map(x => x.name).join(", ") || "none open"}); no other is needed. Wait for them.` }
-    const waits = open.find(x => x.runner === undefined)!
-    return { deny: `check ${waits.name} waits for the runners on ${on.map(x => x.name).join(", ")}: checks run side by side only when none saves and all log in to one app as one account, at most ${AT_ONCE} at once, in the design's order. Spawn it once mcp__rein__status asks for a runner.` }
-  }
-  const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.runner === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.runner === claim ? { ...x, runner: undefined } : x)) } } : undefined))
-  const check = k
-  const c = await ctxOf($, claimed)
-  const plan = claimed.checks?.find(x => x.name === check.name) ?? { name: check.name, app: check.app ?? Object.keys(e2e.apps)[0]!, todo: check.todo ?? "", expect: check.expect ?? "", saves: check.saves === true, ...(check.account ? { account: check.account } : {}) }
-  const prompt = runnerTask(e2e, plan, check, `${c.dir}/${check.evidence ?? `evidence/${check.name}`}`, `${c.dir}/${resultOf(check)}`)
-  let result: AgentSpawnResult
-  try {
-    result = await next({ ...e, prompt, description: check.name, background: true })
-  } catch (err) {
-    await release()
-    throw err
-  }
-  if (result.deny !== undefined || result.agentId === undefined) {
-    await release()
-    return result
-  }
-  const agentId = result.agentId
-  reinAgents.add(agentId)
-  try {
-    const moved = await mutate($, r => (r?.e2e?.checks?.some(x => x.runner === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.runner === claim ? { ...x, runner: agentId } : x)) } } : undefined))
-    await trace($, moved ?? run, { ev: "spawn", stage: "qa-integration", agent: RUNNER, agentId, check: check.name, ...(moved ? {} : { lost: true }) })
-  } catch (err) {
-    await trace($, run, { ev: "error", stage: "qa-integration", agent: RUNNER, agentId, check: check.name, error: String(err) })
-  }
-  return result
-}
-
 // the agent types of the ego path: one drives a check in ego, one judges it
 // from the evidence.
 const DRIVER = "rein:ego-driver"
@@ -4627,7 +4363,8 @@ const JUDGE = "rein:ego-judge"
 const egoOpen = (run: Run) => run.stage === "qa-integration" && run.e2e?.path === "ego" && run.e2e.written === undefined
 
 // a rein:ego-driver takes the first check egoStartable gives, claimed in
-// the run before the agent starts, like a rein:e2e-runner. The hook writes
+// the run before the agent starts, so the spawns of one message take one
+// check each. The hook writes
 // the attempt's harness.mjs, its settings baked in, and the driver's task;
 // the check's clock starts.
 async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
@@ -5154,8 +4891,6 @@ async function judge($: EngineInterface, c: Ctx, file: string, result: ToolCallR
 async function judgeFile($: EngineInterface, c: Ctx, file: string, result: ToolCallResult): Promise<ToolCallResult> {
   const judged = c.run.stage === "qa-integration" && c.run.e2e?.path === "ego" ? c.run.e2e.checks?.find(k => k.ego?.judge === c.agentId && isOpen(k)) : undefined
   if (judged && file === judgeOf(judged)) return egoJudged($, c, judged, result)
-  const check = c.run.stage === "qa-integration" && c.run.e2e?.path !== "ego" ? runnerCheck(c.run, c.agentId) : undefined
-  if (check && file === resultOf(check)) return runnerResult($, c, check, result)
   if (c.run.stage === "spec" && file === "agent/grade.md") return gradeExit($, c, result)
   if (c.run.stage === "spec" && file === TOBE_FILE) return tobeExit($, c, result)
   if (c.run.stage === "spec" && file === ASIS_FILE) return asIsExit($, c, result)
@@ -5740,7 +5475,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "advance",
       description:
-        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval (with a config that differs from HEAD), build once rein:worker wrote agent/deviations.md, a failure the hook stopped the run for at the hidden cap, to send it to build (review, qa or qa-integration), a config changed since build (qa), a qa rerun after the environment was fixed (qa), e2e configured but Aside unavailable (qa or qa-integration), a halted integration qa, a failed aside check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
+        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval (with a config that differs from HEAD), build once rein:worker wrote agent/deviations.md, a failure the hook stopped the run for at the hidden cap, to send it to build (review, qa or qa-integration), a config changed since build (qa), a qa rerun after the environment was fixed (qa), a halted integration qa, a failed check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
       inputSchema: {
         type: "object",
         properties: {
@@ -5944,8 +5679,6 @@ export const register: Register = (on) => {
     // the collator reads the images pasted since the run opened, so they are
     // saved to brief/ before it starts.
     if (run?.stage === "spec" && e.subagentType === COLLATOR) await savePastes($, run)
-    // each aside check's runner.
-    if (run && e.subagentType === RUNNER) return spawnRunner($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     // each ego check's driver and judge.
     if (run && e.subagentType === DRIVER) return spawnDriver($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     if (run && e.subagentType === JUDGE) return spawnJudge($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
@@ -6154,7 +5887,6 @@ export const register: Register = (on) => {
     let path: string | undefined
     let recorded: "new" | "kept" | "left" | undefined
     let call = e
-    let aside: { check: string; agentId: string; minutes: number } | undefined
     let egoRound: { check: string; agentId: string; round: string } | undefined
     if (isWrite) {
       try {
@@ -6209,8 +5941,6 @@ export const register: Register = (on) => {
         // a repository outside the session root runs hardened too.
         const hardened = scope.main ? undefined : (gitRewrite(command, base.root) ?? (run.outside ?? []).map(r => gitRewrite(command, r)).find(h => h !== undefined))
         if (hardened !== undefined) call = { ...e, command: hardened } as typeof e
-        // a runner's aside call for its open check (runnerRow judged its
-        // form), one at a time, marked before it starts.
         // a driver's round, judged against the run as it starts; a
         // read-only command of its is no round.
         if (run.stage === "qa-integration" && run.e2e?.path === "ego" && as !== undefined && run.e2e.checks?.some(k => k.runner === as && isOpen(k)) && !driverReads(command, base)) {
@@ -6220,17 +5950,6 @@ export const register: Register = (on) => {
             return { deny: started.deny }
           }
           egoRound = { check: started.check, agentId: as, round: started.round }
-        }
-        const open = run.stage === "qa-integration" && run.e2e?.path !== "ego" && as !== undefined ? runnerCheck(run, as) : undefined
-        if (open && as !== undefined) {
-          const minutes = Number(/^\s*timeout\s+(\d+)m\s/.exec(command)?.[1] ?? CALL_MINUTES)
-          const marked = await mutate($, r => {
-            const k = r?.stage === "qa-integration" ? runnerCheck(r, as) : undefined
-            if (!r?.e2e?.checks || !k || k.running) return undefined
-            return { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.name === k.name ? { ...x, running: true as const } : x)) } }
-          })
-          if (!marked) return { deny: `check ${open.name}'s aside call is already running, or the check closed.` }
-          aside = { check: open.name, agentId: as, minutes }
         }
       } catch (err) {
         return failClosed($, run, tool, err)
@@ -6272,21 +5991,6 @@ export const register: Register = (on) => {
           await trace($, run, { ev: "error", stage: run.stage, tool, error: String(err) })
           await unmark().catch(() => undefined)
           return withContext(result, `Rein could not read the round's result (${String(err)}). Report this to the main session and stop.`)
-        }
-      }
-    }
-    // a runner's aside call, errored or not (a timeout is an error).
-    if (aside !== undefined) {
-      const name = aside.check
-      const unmark = () => mutate($, r => (r?.e2e?.checks?.some(k => k.name === name && k.running) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(k => (k.name === name ? { ...k, running: undefined } : k)) } } : undefined))
-      if (result.deny !== undefined) await unmark()
-      else {
-        try {
-          return await runnerCaptured($, (await getRun($)) ?? run, name, aside.agentId, aside.minutes, result)
-        } catch (err) {
-          await trace($, run, { ev: "error", stage: run.stage, tool, error: String(err) })
-          await unmark().catch(() => undefined)
-          return withContext(result, `Rein could not capture the aside result (${String(err)}). Report this to the main session and stop.`)
         }
       }
     }

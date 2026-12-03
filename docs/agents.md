@@ -28,7 +28,6 @@
 | `rein:reviewer` | review, qa-integration | 변경 판정, 완료 판정 대조 |
 | `rein:triage` | qa | qa 명령 실패가 코드 탓인지 환경 탓인지 |
 | `rein:impact` | qa | 전에 통과한 e2e 항목이 그 뒤의 변경에 영향을 받는지 |
-| `rein:e2e-runner` | qa-integration | aside로 e2e 항목 하나 실행 |
 | `rein:ego-driver` | qa-integration | ego 브라우저로 e2e 항목 하나 실행, 증거 기록 |
 | `rein:ego-judge` | qa-integration | 증거만 보고 e2e 항목 판정 |
 | `rein:retro-reader` | run 종료 후 | run의 큰 기록 한 몫을 끝까지 읽고 메모 |
@@ -57,5 +56,5 @@ spec 승인과 커밋 승인은 반드시 사용자의 답이어야 합니다. a
 
 ## Rein 밖의 프로그램
 
-통합 qa의 Aside와 ego 브라우저는 Claude Code 서브에이전트가 아닌 별도 프로그램입니다.
+통합 qa의 ego 브라우저는 Claude Code 서브에이전트가 아닌 별도 프로그램입니다.
 사용자의 실제 브라우저 프로필과 로그인을 쓰므로, config의 운영 호스트에는 돌리지 않습니다.

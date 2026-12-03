@@ -79,7 +79,7 @@ export function parseImpacts(text: string): Impacts | undefined {
   return impacts
 }
 
-// one aside check of the design's `## e2e 확인`, as it runs: its title and
+// one check of the design's `## e2e 확인`, as it runs: its title and
 // kind for the person (absent in a plan from before they were asked for),
 // the app of config `e2e.apps` it opens, the page it looks at and the menus
 // that reach it (absent in a plan from before they were asked for), what to
@@ -89,7 +89,7 @@ export function parseImpacts(text: string): Impacts | undefined {
 // login says how, a shared password, say), and the design and handoff files
 // its screen runs on, when it names them: a pass of the check stands while
 // none of them changes. evidence, the `- 증거:` lines: what a screenshot
-// cannot show, each with its kind, for the ego driver (and aside's prompt).
+// cannot show, each with its kind, for the ego driver.
 // data, the `- 데이터 조건:` lines (one item per line): what the data of
 // 할 일 must be for the check to show its 기대; the ego driver checks it
 // and finds or makes other data when it no longer holds.
@@ -386,7 +386,7 @@ export function checkConfig(text: string): string | undefined {
           return `\`e2e.apps.${name}.profiles\` must map each account to an ego profile name, \`{"<account>": "<profile>"}\``
         }
       }
-    } else if (!http(e2e.url)) return "`e2e.apps` must name the apps aside drives, each with an http or https `url`"
+    } else if (!http(e2e.url)) return "`e2e.apps` must name the apps the e2e checks drive, each with an http or https `url`"
     if (!Array.isArray(e2e.production) || !e2e.production.every(p => typeof p === "string")) {
       return "`e2e.production` must be an array of hosts (it may be empty)"
     }

@@ -88,8 +88,6 @@ export type Host = {
   run?: (argv: string[], cwd: string | undefined, stdin?: string, env?: Record<string, string>) => { exitCode: number; stdout?: string; stderr?: string }
   fetch?: (url: string, init?: HttpInit) => boolean | "hang" | { status: number; text?: string }
   bash?: (command: string) => Record<string, unknown> | undefined
-  // Whether aside saves a screenshot in the folder its command names; undefined: it does.
-  shots?: false
   // What any other tool call answers; undefined: Write/Edit change files, ok.
   call?: (tool: string, input: Record<string, unknown>) => Record<string, unknown> | undefined
   // Whether a path is a folder (fs.stat's kind); undefined: a file.
@@ -309,8 +307,6 @@ export function world(
       return { result: { answers: { [question]: label } }, text: label } as never
     }
     if (e.tool === "Bash") {
-      const folder = / in the folder (.+?), and nothing else there\./.exec(input.command!)?.[1]
-      if (folder && host.shots !== false) files[`${folder}/shot.png`] = ""
       const said = host.bash?.(input.command!)
       if (said) return said as never
     }

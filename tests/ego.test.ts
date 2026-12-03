@@ -302,27 +302,27 @@ describe("running checks in ego", () => {
     expect(files[QAI]).toContain("판정: 미정\n")
     // a passed check's space is closed
     expect(ran.some(r => r.argv[0] === "ego-browser")).toBe(true)
-    expect(context(await passCheck($, "staff"))).toContain("Every ego check passed; the hook wrote ## e2e")
+    expect(context(await passCheck($, "staff"))).toContain("Every check passed; the hook wrote ## e2e")
     expect(files[QAI]).toContain("방법: ego에서 rein:ego-driver가 조작하고, rein:ego-judge가 증거 파일로 판정함")
     expect(files[QAI]).toContain("- ego 스페이스: rein-login-fix-detail-1\n- 스크린샷: agent/evidence/detail/1/round-01-shot-1.png\n- 증거: agent/evidence/detail/1/round-01-shot-1.png, agent/evidence/detail/1/round-01-measure-1.json\n")
     expect(files[`${DIR}/5-checklist.md`]).toContain("- **detail** ([ego 통과](agent/evidence/detail/1/judge.md))\n  - 계정: 따로 없음 — admin 앱의 login 설정대로\n  - 할 일: 회원 테스트회원A의 회원유형을 본다\n  - 기대:\n    - [x] 우수회원만 체크되고 비활성\n")
-    const run = store.get("runs:proj/login-fix") as { browser?: string; e2e: { checks: CheckRun[] } }
-    expect(run.browser).toBe("ego")
+    const run = store.get("runs:proj/login-fix") as { e2e: { checks: CheckRun[] } }
     expect(run.e2e.checks.map(k => [k.name, k.ego?.profile, k.verdict])).toEqual([["detail", "Profile 1", "통과"], ["staff", "Profile 2", "통과"]])
   })
 
-  test("ego not answering halts the run; Aside로 실행 runs it in Aside instead", async ($, on) => {
+  test("ego not answering halts the run; e2e 없이 진행 goes on without it", async ($, on) => {
     const files = filesWith()
     const ego = { up: false }
     world(on, files, () => undefined, RUN, host(files, [], ego))
     expect(context(await toEgo($))).toContain("ego-unavailable: the user asked for e2e, but `ego-browser nodejs` did not answer")
     expect(await status($)).toContain("halt: ego-unavailable")
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
-    expect(asked.result).toContain('"Ego를 켰음, 다시 확인", "Aside로 실행", "e2e 없이 진행"')
+    expect(asked.result).toContain('"Ego를 켰음, 다시 확인", "e2e 없이 진행"')
+    expect(asked.result).not.toContain("Aside")
     expect(await $.tool.call(answer("Ego를 켰음, 다시 확인"))).toEqual(refused("ego-unavailable: still the same"))
-    const aside = await $.tool.call(answer("Aside로 실행"))
-    expect(context(aside)).toContain("aside path, with 2 checks to run")
-    expect((store.get("runs:proj/login-fix") as { browser?: string }).browser).toBe("aside")
+    expect(await $.tool.call(answer("Aside로 실행"))).toEqual(refused("answer takes one of"))
+    expect(await $.tool.call(answer("e2e 없이 진행"))).toMatchObject({ result: "The user chose to go on without e2e." })
+    expect(files[QAI]).toContain("없음 — ego를 쓸 수 없어 사용자가 e2e 없이 진행하기로 함")
   })
 
   test("a test screenshot failing (ego's window closed or minimized) halts the run until it works", async ($, on) => {
@@ -340,7 +340,7 @@ describe("running checks in ego", () => {
     const files = filesWith({ ...E2E, apps: { ...APPS, admin: { ...APPS.admin, profiles: {} } } })
     world(on, files, () => undefined, RUN, host(files, []))
     expect(context(await toEgo($))).toContain("ego-profile-missing: the user asked for e2e, but the ego profiles are not set up: check staff: account tester2 has no profile in e2e.apps.admin.profiles of E:/proj/.rein/config.json")
-    expect(((await $.tool.call(ADVANCE)) as { result: string }).result).toContain('"rein:setup으로 채웠음, 다시 확인", "Aside로 실행", "e2e 없이 진행"')
+    expect(((await $.tool.call(ADVANCE)) as { result: string }).result).toContain('"rein:setup으로 채웠음, 다시 확인", "e2e 없이 진행"')
     files["E:/proj/.rein/config.json"] = JSON.stringify({ qa: ["npm test"], e2e: E2E })
     await relay($, ADVANCE)
     await $.tool.call(answer("새 config 승인"))

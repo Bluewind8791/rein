@@ -1,4 +1,4 @@
-import { accountLine, AT_ONCE, isOpen } from "./aside.ts"
+import { accountLine, AT_ONCE, isOpen } from "./e2e.ts"
 import type { App, E2e } from "./config.ts"
 import { listed, type Check } from "./parse.ts"
 import { resolve, same } from "./paths.ts"

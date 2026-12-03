@@ -1,4 +1,4 @@
-import { isOpen } from "./aside.ts"
+import { isOpen } from "./e2e.ts"
 import type { Run, Stage } from "./state.ts"
 
 // what the frame shows of a run's progress. The frame is a page the local

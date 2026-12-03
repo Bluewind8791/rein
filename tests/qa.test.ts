@@ -1,21 +1,25 @@
 import { describe, expect } from "claude-code/testing"
 import { E2E_SKIPPED, e2eSection, integrationGuard, withHistory } from "../hooks/stages/qaIntegration.ts"
+import { DRIVER, driveCheck, egoHost, folderOf, spawn } from "./egoKit.ts"
 import { relay, DIR, clock, gitSub, ran, spawned, store, world, type Host, test } from "./world.ts"
 
-// Work qa and integration qa, with the aside
-// path as impl-plan §6 measured it. process.run, http.fetch
-// and the Bash tool are played by the host beneath the plugin.
+// Work qa and integration qa, the checks run in ego. process.run,
+// http.fetch and the Bash tool are played by the host beneath the plugin.
 
 const SPEC_LINE = "로그인에 세 번 실패하면 계정이 잠긴다"
 const SPEC = `# 로그인 잠금\n\n## 문제\n\nx\n\n## 완료 판정\n\n${SPEC_LINE}\n\n## 참조\n\n없음\n`
-const E2E = { url: "http://localhost:8090", account: "tester", production: ["app.example.com"], backends: ["localhost:8080"] }
+const APP = { url: "http://localhost:8090", login: "tester", profile: "Tester1" }
+const e2eWith = (url = APP.url, more: object = {}) => ({ apps: { app: { ...APP, url } }, production: ["app.example.com"], backends: ["localhost:8080"], ...more })
+const E2E = e2eWith()
 const QA = `${DIR}/agent/qa.md`
 const QAI = `${DIR}/agent/e2e.md`
-const SESSION_ID = "ZNI0dDsPUJp8A4rj"
 const RUN = {
   v: 2, stage: "qa", runId: "login-fix", rules: [], retries: 0,
-  planFiles: ["E:/proj/src/login.ts"], repos: ["E:/proj"], writes: ["E:/proj/src/login.ts"], browser: "aside",
+  planFiles: ["E:/proj/src/login.ts"], repos: ["E:/proj"], writes: ["E:/proj/src/login.ts"],
 }
+// a run whose design has a check: work qa passing waits for the user.
+const LOCK = { name: "lock", app: "app", page: "로그인", route: "회원 > 로그인", todo: "틀린 비밀번호로 세 번 로그인한다", expect: "계정이 잠겼다고 나온다", saves: false }
+const CHECK_RUN = { ...RUN, checks: [LOCK] }
 
 // a qa.md of a failed run, as the triage writes it for a code failure.
 const QA_MD = "## 검증 명령\n\n`npm test`: boom\n\nlogin.ts:3\n"
@@ -24,16 +28,19 @@ const config = (extra: object = {}) => JSON.stringify({ qa: ["npm test", "cd sub
 const filesWith = (extra: object = {}): Record<string, string> => ({ "E:/proj/.rein/config.json": config(extra), [`${DIR}/1-spec.md`]: SPEC })
 
 // Every shell command exits 0 unless named in `fail`; git rev-parse answers a
-// HEAD; `aside session list` exits `aside`.
-function host(fail: Record<string, string> = {}, aside = 1, more: Host = {}): Host {
+// HEAD. With `files`, ego answers and its rounds leave their evidence there;
+// without, ego does not answer.
+function host(fail: Record<string, string> = {}, more: Host = {}, files?: Record<string, string>): Host {
+  const ego = files === undefined ? undefined : egoHost(files)
   return {
-    run: argv => {
-      if (argv[0] === "aside") return { exitCode: aside }
+    run: (argv, cwd, stdin, env) => {
+      if (ego && argv[0] === "ego-browser") return ego.run!(argv, cwd, stdin, env)
       if (argv[0] === "git" && gitSub(argv) === "status") return { exitCode: 0, stdout: " M src/login.ts\0" }
       if (argv[0] === "git") return { exitCode: 0, stdout: "abc123\n" }
       const cmd = argv[2] ?? ""
       return cmd in fail ? { exitCode: 1, stdout: "", stderr: fail[cmd] } : { exitCode: 0, stdout: "ok\n" }
     },
+    ...(ego ? { bash: ego.bash } : {}),
     ...more,
   }
 }
@@ -55,23 +62,10 @@ async function status($: { tool: { call: (e: never) => Promise<unknown> } }): Pr
   return ((await $.tool.call(STATUS)) as { result: string }).result
 }
 
-// a plan from before the checks has one aside check, the completion line;
-// its rein:e2e-runner runs aside in the form the hook asks for and writes
-// what aside said.
-const SPAWN_RUNNER = { tool_use_id: "r", prompt: "p", description: "d", subagentType: "rein:e2e-runner" } as never
-const RUNNER = "agent-rein:e2e-runner"
-const FOLDER = (n = 1) => `${DIR}/agent/evidence/completion/${n}`
-const EXEC = (minutes = 10, n = 1) => `timeout ${minutes}m aside exec --permission full-access 'Check it. Save screenshots in the folder ${FOLDER(n)}, and nothing else there. End with 관측: and 판정:'`
-const asRunner = (command: string, timeout = 600000, agentId = RUNNER) => ({ tool: "Bash", command, timeout, agentId }) as never
-const result = (verdict: string, n = 1, agentId = RUNNER) => write(`${FOLDER(n)}/result.md`, `세션: ${SESSION_ID}\n관측: 로그인 3회 실패 후 잠김 확인\n판정: ${verdict}\n`, agentId)
-async function runCompletion($: { tool: { call: (e: never) => Promise<unknown> }; agent: { spawn: (e: never) => Promise<unknown> } }, verdict: string): Promise<unknown> {
-  await $.agent.spawn(SPAWN_RUNNER)
-  await $.tool.call(asRunner(EXEC()))
-  return $.tool.call(result(verdict))
-}
-
-const ASIDE_OUT = (verdict: string) =>
-  `\x1b[2mcreated new session: ${SESSION_ID}\x1b[0m\n\x1b[36mopening http://localhost:8090\x1b[0m\n로그인 3회 실패 후 잠김 확인\n판정: ${verdict}\x1b[0m\n`
+// a plan from before the checks has one check, the completion line; a
+// driver drives it in ego and the judge gives the verdict.
+const runCompletion = ($: Parameters<typeof driveCheck>[0], verdict: "통과" | "실패", n = 1) => driveCheck($, "completion", verdict, n)
+const SPACE = "rein-login-fix-completion-1"
 
 describe("work qa", () => {
   // the main session writes and runs what it likes in qa; the run's
@@ -293,66 +287,61 @@ describe("integration qa, no e2e", () => {
   })
 })
 
-describe("integration qa, aside path", () => {
-  const ASIDE = filesWith({ e2e: E2E })
+describe("integration qa, ego path", () => {
+  const EGO = () => filesWith({ e2e: E2E })
 
-  test("aside needs both the app and an e2e key", async ($, on) => {
+  test("with no e2e key there is no e2e path", async ($, on) => {
     const files = filesWith()
-    world(on, files, undefined, RUN, host({}, 0))
+    world(on, files, undefined, RUN, host({}, {}, files))
     await relay($, ADVANCE)
     expect(await status($)).toContain("e2e: none")
   })
 
-  test("a production url halts the run before any command is built", async ($, on) => {
-    const files = filesWith({ e2e: { ...E2E, url: "https://APP.example.com/login" } })
-    world(on, files, undefined, RUN, host({}, 0))
+  test("a production url halts the run before any check runs", async ($, on) => {
+    const files = filesWith({ e2e: e2eWith("https://APP.example.com/login") })
+    world(on, files, undefined, RUN, host({}, {}, files))
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain("D100: the run is in the qa-integration stage but halted")
     const s = await status($)
     expect(s).toContain("halt: D100")
-    expect(s).not.toContain("e2e runners to spawn")
+    expect(s).not.toContain("e2e drivers to spawn")
   })
 
   test("an url that does not answer halts the run", async ($, on) => {
-    world(on, { ...ASIDE }, undefined, RUN, host({}, 0, { fetch: () => false }))
+    const files = EGO()
+    world(on, files, undefined, RUN, host({}, { fetch: () => false }, files))
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain("D101")
     expect(await status($)).toContain("halt: D101: http://localhost:8090 did not answer")
   })
 
-  test("the runner's task carries the check, the config's model and effort and the production hosts; its call runs under the full Bash timeout", async ($, on) => {
-    const files = filesWith({ e2e: { ...E2E, model: "haiku", effort: "low", timeout: 5 } })
-    world(on, files, undefined, RUN, host({}, 0, { bash: () => ({ result: { stdout: ASIDE_OUT("통과"), stderr: "" }, text: ASIDE_OUT("통과") }) }))
-    const r = await relay($, ADVANCE)
-    expect(context(r)).toContain("aside path")
-    await $.agent.spawn(SPAWN_RUNNER)
+  test("the driver's task carries the completion line, the app's login, the production hosts and the check's time", async ($, on) => {
+    const files = filesWith({ e2e: e2eWith(undefined, { timeout: 5 }) })
+    world(on, files, undefined, RUN, host({}, {}, files))
+    expect(context(await relay($, ADVANCE))).toContain("ego path")
+    await spawn($, DRIVER)
     const task = spawned[0]!.prompt!
-    expect(task).toContain("timeout 5m aside exec --permission full-access -m 'haiku' --effort 'low' '<prompt>'")
     expect(task).toContain(`- Task: Check whether this statement is true: ${SPEC_LINE}`)
     expect(task).toContain("- Log in: tester")
     expect(task).toContain("- Production hosts, never to be opened: app.example.com")
-    expect(task).toContain("if the app sends requests to one of them, to stop at once, say so and end with 판정: 실패")
     expect(task).toContain("- Time limit: 5 minutes in all")
-    expect(await $.tool.call(asRunner(EXEC(5), 120000))).toEqual(refused("run aside with the Bash timeout 600000"))
-    expect(context(await $.tool.call(asRunner(EXEC(5))))).toContain(`The hook captured session ${SESSION_ID}; aside ended with 판정: 통과`)
-    expect(context(await $.tool.call(result("통과")))).toContain("check completion: 판정: 통과. Every aside check passed")
-    expect(await status($)).toContain(`e2e check completion: 판정: 통과, 세션 ${SESSION_ID}`)
   })
 
-  test("the hook writes ## e2e from what it captured; then the completion check moves the run to land", async ($, on) => {
-    const files = { ...ASIDE }
-    world(on, files, undefined, RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("통과") }) }))
+  test("the hook writes ## e2e from the judge's verdicts; then the completion check moves the run to land", async ($, on) => {
+    const files = EGO()
+    world(on, files, undefined, RUN, host({}, {}, files))
     await relay($, ADVANCE)
     await $.agent.spawn(spawnVerifier)
     expect(context(await $.tool.call(write(QAI, (files[QAI] ?? "") + completion(SPEC_LINE, "통과"), VERIFIER)))).toContain("D79: e2e.md was saved but the run stays in qa-integration")
     files[QAI] = ""
-    await runCompletion($, "통과")
+    expect(context(await runCompletion($, "통과"))).toContain("Every check passed; the hook wrote ## e2e")
+    expect(await status($)).toContain(`e2e check completion: 판정: 통과, 세션 ${SPACE}`)
     const e2e = files[QAI]!
     expect(e2e).toContain(`### completion\n\n- 할 일: Check whether this statement is true: ${SPEC_LINE}\n`)
-    expect(e2e).toContain(`- 결과: 통과\n- aside 세션: ${SESSION_ID}\n`)
+    expect(e2e).toContain(`- 결과: 통과\n- ego 스페이스: ${SPACE}\n`)
     expect(e2e).toContain("판정: 통과\n")
     // A ## e2e changed by hand is not what the hook wrote: the reviewer's write does not pass.
-    files[QAI] = e2e.replace("세션", "session")
+    files[QAI] = e2e.replace("스페이스", "space")
     expect(context(await $.tool.call(write(QAI, files[QAI]!, VERIFIER)))).toContain("must stay exactly as the hook wrote it")
     files[QAI] = e2e
     expect(context(await $.tool.call(write(QAI, e2e, VERIFIER)))).toContain("`## 완료 판정 대조` is next")
@@ -360,13 +349,13 @@ describe("integration qa, aside path", () => {
     expect(context(r)).toContain("now in the land stage")
   })
 
-  test("an aside 실패 halts the run for the user; build로 보냄 sends it to build and counts nothing (D173)", async ($, on) => {
-    const files = { ...ASIDE }
-    world(on, files, () => "build로 보냄", RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
+  test("a failed check halts the run for the user; build로 보냄 sends it to build and counts nothing (D173)", async ($, on) => {
+    const files = EGO()
+    world(on, files, () => "build로 보냄", RUN, host({}, {}, files))
     await relay($, ADVANCE)
     const r = await runCompletion($, "실패")
-    expect(context(r)).toContain("Every aside check has a verdict and these aside checks failed: completion")
-    expect(files[QAI]).toContain("- 결과: 실패\n- aside 세션: ZNI0dDsPUJp8A4rj\n")
+    expect(context(r)).toContain("Every check has a verdict and these ego checks failed: completion")
+    expect(files[QAI]).toContain(`- 결과: 실패\n- ego 스페이스: ${SPACE}\n`)
     expect(await status($)).toContain("halt: D173")
     const sent = await relay($, ADVANCE)
     expect(context(sent)).toContain(`D173: the user sent the failed checks to build; ${QAI} holds what the checks saw.`)
@@ -377,51 +366,20 @@ describe("integration qa, aside path", () => {
   })
 
   test("the D173 question lists build로 보냄 first and no plan, and says nothing of retries", async ($, on) => {
-    const files = { ...ASIDE }
-    world(on, files, () => undefined, RUN, host({}, 0, { bash: () => ({ result: { stdout: "", stderr: "" }, text: ASIDE_OUT("실패") }) }))
+    const files = EGO()
+    world(on, files, () => undefined, RUN, host({}, {}, files))
     await relay($, ADVANCE)
     await runCompletion($, "실패")
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
+    expect(asked.result).toContain("e2e 확인 항목이 실패했습니다 (D173)")
     expect(asked.result).toContain(`"build로 보냄", "실패 항목만 다시 돌리기"`)
     expect(asked.result).not.toContain("plan으로")
     expect(asked.result).not.toContain("재시도")
   })
 
-  test("exit 124 past the check's limit halts the run and the hook stops the session the CLI left running", async ($, on) => {
-    const timedOut = { result: "Error: Exit code 124\n", text: `Exit code 124\n\x1b[2mcreated new session: ${SESSION_ID}\x1b[0m\nstill working`, isError: true }
-    const run = (argv: string[]) => (argv[0] === "aside" && argv[2] === "list" ? { exitCode: 0, stdout: `${SESSION_ID}  running  ephemeral  x  2026-10-02T00:00:00.000Z\n` } : argv[0] === "aside" ? { exitCode: 0 } : { exitCode: 0, stdout: "ok\n" })
-    const files = filesWith({ e2e: { ...E2E, timeout: 10 } })
-    world(on, files, undefined, RUN, host({}, 0, { run, bash: c => (c.startsWith("timeout") ? timedOut : undefined) }))
-    await relay($, ADVANCE)
-    await $.agent.spawn(SPAWN_RUNNER)
-    const r = await $.tool.call(asRunner(EXEC()))
-    expect(context(r)).toContain(`check completion ran past its 10 minutes and is closed with no verdict. The hook stopped aside session ${SESSION_ID}. Write nothing.`)
-    expect(context(r)).toContain("so the run is halted (D101); ")
-    expect(files[QAI]).toContain("- 결과: 없음 — 판정 없이 닫힘 (시간 초과나 스페이스 유실)\n")
-    expect(files[QAI]).toContain("판정: 미정\n")
-    expect(ran.filter(x => x.argv.join(" ") === `aside session stop ${SESSION_ID}`)).toHaveLength(1)
-    expect(await status($)).toContain("halt: D101")
-    await $.agent.spawn(spawnVerifier)
-    expect(await $.tool.call({ tool: "Bash", command: EXEC(), timeout: 600000, agentId: VERIFIER } as never)).toEqual(refused("D99: only commands that read"))
-    expect(await $.tool.call(write(QAI, completion(SPEC_LINE, "통과"), VERIFIER))).toEqual(refused("D75: the integration reviewer may not change the ## e2e section"))
-    const stay = await $.tool.call(write(QAI, files[QAI] + completion(SPEC_LINE, "통과"), VERIFIER))
-    expect(context(stay)).toContain("the run is halted")
-    expect(await status($)).toContain("stage: qa-integration")
-  })
-
-  test("a stop that fails tells the user to stop the session", async ($, on) => {
-    const timedOut = { result: "Error: Exit code 124\n", text: `Exit code 124\n\x1b[2mcreated new session: ${SESSION_ID}\x1b[0m`, isError: true }
-    const run = (argv: string[]) => (argv[0] === "aside" && argv[2] === "list" ? { exitCode: 0, stdout: `${SESSION_ID}  running  ephemeral  x  t\n` } : argv[0] === "aside" ? { exitCode: argv[2] === "stop" ? 1 : 0 } : { exitCode: 0, stdout: "ok\n" })
-    world(on, filesWith({ e2e: { ...E2E, timeout: 10 } }), undefined, RUN, host({}, 0, { run, bash: c => (c.startsWith("timeout") ? timedOut : undefined) }))
-    await relay($, ADVANCE)
-    await $.agent.spawn(SPAWN_RUNNER)
-    const r = await $.tool.call(asRunner(EXEC()))
-    expect(context(r)).toContain(`The hook could not stop aside session ${SESSION_ID}, which may still be driving the browser: the user stops it (\`aside session stop ${SESSION_ID}\`).`)
-    expect(await status($)).toContain("halt: D101")
-  })
-
   test("a url that hangs counts as unreachable after the probe's timeout", async ($, on) => {
-    world(on, { ...ASIDE }, undefined, RUN, host({}, 0, { fetch: () => "hang" }))
+    const files = EGO()
+    world(on, files, undefined, RUN, host({}, { fetch: () => "hang" }, files))
     const pending = relay($, ADVANCE)
     await clock.settle()
     await clock.advance(9000)
@@ -430,9 +388,9 @@ describe("integration qa, aside path", () => {
   })
 
   test("advance releases a halt only when the user says so, and redoes the entry without a retry", async ($, on) => {
-    const files = filesWith({ e2e: { ...E2E, url: "https://app.example.com" } })
+    const files = filesWith({ e2e: e2eWith("https://app.example.com") })
     let answer = "그대로 멈춤"
-    world(on, files, () => answer, { ...RUN, retries: 1 }, host({}, 0))
+    world(on, files, () => answer, { ...RUN, retries: 1 }, host({}, {}, files))
     await relay($, ADVANCE)
     expect(await status($)).toContain("halt: D100")
     const kept = await relay($, { tool: "mcp__rein__advance" } as never)
@@ -440,30 +398,24 @@ describe("integration qa, aside path", () => {
     files["E:/proj/.rein/config.json"] = config({ e2e: E2E })
     answer = "다시 돌리기"
     const r = await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(context(r)).toContain("aside path")
+    expect(context(r)).toContain("ego path")
     const s = await status($)
     expect(s).not.toContain("halt:")
-    expect(s).toContain("e2e runners to spawn now: 1")
+    expect(s).toContain("e2e drivers to spawn now: 1")
     expect(store.get("runs:proj/login-fix")).toMatchObject({ retries: 1 })
     expect(s).toContain("stage: qa-integration")
   })
 
-  test("after a timeout halt the rerun gives the check a new folder and a new runner", async ($, on) => {
-    let calls = 0
-    const bashAnswer = () => (++calls === 1
-      ? { result: "Error: Exit code 124", text: `Exit code 124\n\x1b[2mcreated new session: ${SESSION_ID}\x1b[0m`, isError: true }
-      : { result: { stdout: "", stderr: "" }, text: ASIDE_OUT("통과") })
-    world(on, filesWith({ e2e: { ...E2E, timeout: 10 } }), () => "다시 돌리기", RUN, host({}, 0, { bash: c => (c.startsWith("timeout") ? bashAnswer() : undefined) }))
+  test("the failed check run again gets a new folder and a new driver", async ($, on) => {
+    const files = EGO()
+    world(on, files, () => "실패 항목만 다시 돌리기", RUN, host({}, {}, files))
     await relay($, ADVANCE)
-    await runCompletion($, "통과")
-    expect(await status($)).toContain("halt: D101")
+    await runCompletion($, "실패")
+    expect(await status($)).toContain("halt: D173")
     await relay($, { tool: "mcp__rein__advance" } as never)
-    expect(await status($)).toContain("e2e check completion: waiting for a runner")
-    await $.agent.spawn(SPAWN_RUNNER)
-    const second = "agent-rein:e2e-runner-2"
-    expect(spawned.at(-1)!.prompt).toContain(`- Screenshot folder: ${FOLDER(2)}`)
-    expect(context(await $.tool.call(asRunner(EXEC(10, 2), 600000, second)))).toContain("aside ended with 판정: 통과")
-    expect(context(await $.tool.call(result("통과", 2, second)))).toContain("Every aside check passed")
+    expect(await status($)).toContain("e2e check completion: waiting for a rein:ego-driver, space rein-login-fix-completion-2")
+    expect(context(await runCompletion($, "통과", 2))).toContain("Every check passed")
+    expect(spawned.filter(x => x.type === DRIVER).at(-1)!.prompt).toContain(`- Evidence folder: ${folderOf("completion", 2)}`)
   })
 })
 
@@ -473,9 +425,9 @@ describe("re-entry and the person's exits", () => {
 
   test("every integration entry starts e2e.md afresh, the last one kept under ## 이전 진입, and forgets the last reviewer and capture", async ($, on) => {
     const files = { ...filesWith({ e2e: E2E }), [QAI]: OLD }
-    const halted = { ...RUN, stage: "qa-integration", verifier: "agent-old", halt: { rule: "D101", reason: "aside ran past 10 minutes" }, e2e: { path: "aside", command: "x", capture: { session: "OLDOLDOLDOLDOLDO" } } }
-    world(on, files, () => "다시 돌리기", halted, host({}, 0))
-    expect(context(await relay($, ADVANCE))).toContain("aside path")
+    const halted = { ...RUN, stage: "qa-integration", verifier: "agent-old", halt: { rule: "D101", reason: "http://localhost:8090 did not answer" }, e2e: { path: "ego" } }
+    world(on, files, () => "다시 돌리기", halted, host({}, {}, files))
+    expect(context(await relay($, ADVANCE))).toContain("ego path")
     expect(files[QAI]).toBe(KEPT)
     // the reviewer may not drop or change what earlier entries left.
     files[QAI] = `## e2e\n\n판정: 통과\n\n${KEPT}`
@@ -499,21 +451,21 @@ describe("re-entry and the person's exits", () => {
 
   test("a halted integration qa with an edited config.json asks the D50 question first; 다시 돌리기 comes on the next advance (D132, D50)", async ($, on) => {
     const files = filesWith({ e2e: E2E })
-    const halted = { ...RUN, stage: "qa-integration", configHashes: { "E:/proj": "stale" }, halt: { rule: "D100", reason: "production" }, e2e: { path: "aside" } }
+    const halted = { ...RUN, stage: "qa-integration", configHashes: { "E:/proj": "stale" }, halt: { rule: "D100", reason: "production" }, e2e: { path: "ego" } }
     const questions: string[] = []
     let answer = "새 config 승인"
-    world(on, files, q => (questions.push(q), answer), halted, host({}, 0))
+    world(on, files, q => (questions.push(q), answer), halted, host({}, {}, files))
     files["E:/proj/.rein/config.json"] = JSON.stringify({ qa: [] })
     expect(await relay($, ADVANCE)).toEqual(refused("D50: the user approved, but the configs are still not usable: E:/proj/.rein/config.json (`qa` must be a non-empty array of command strings). The run stays in qa-integration."))
     expect(questions[0]).toContain("지금의 config를 승인할까요?")
     expect(await status($)).toContain("halt: D100")
     files["E:/proj/.rein/config.json"] = config({ e2e: E2E })
     const approved = await relay($, ADVANCE)
-    expect(context(approved)).toContain("whether to run integration qa again (D132)")
+    expect(context(approved)).toContain("the run is still halted (D100). Call advance again: it says what to ask the user.")
     expect(await status($)).toContain("halt: D100")
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"freeze","stage":"qa-integration"`)
     answer = "다시 돌리기"
-    expect(context(await relay($, ADVANCE))).toContain("aside path")
+    expect(context(await relay($, ADVANCE))).toContain("ego path")
     expect(questions[2]).toContain("통합 qa를 다시 돌릴까요?")
     expect(await status($)).not.toContain("halt:")
   })
@@ -534,7 +486,7 @@ describe("re-entry and the person's exits", () => {
     expect(await relay($, ADVANCE)).toEqual(refused("D112: advance does not move the qa-integration stage as the run stands."))
   })
 
-  const nothing = (more: Host = {}) => host({}, 1, { run: argv => (gitSub(argv) === "status" ? { exitCode: 0, stdout: "" } : argv[0] === "git" ? { exitCode: 0, stdout: "abc123\n" } : { exitCode: 0 }), ...more })
+  const nothing = (more: Host = {}) => host({}, { run: argv => (gitSub(argv) === "status" ? { exitCode: 0, stdout: "" } : argv[0] === "git" ? { exitCode: 0, stdout: "abc123\n" } : { exitCode: 0 }), ...more })
   const NONE_RUN = { ...RUN, stage: "qa-integration", e2e: { path: "none", written: e2eSection() } }
 
   test("nothing to commit: the reviewer reports it; advance asks, and build로 보냄 sends the run to build (D95)", async ($, on) => {
@@ -566,14 +518,8 @@ describe("re-entry and the person's exits", () => {
   })
 })
 
-describe("e2e without Aside, production backends, and the environment rerun (D141-D143)", () => {
+describe("ego halts, a halt for Aside from before, production backends, and the environment rerun (D141-D143)", () => {
   const E2E_ONLY = () => filesWith({ e2e: E2E })
-
-  // A host whose Aside is up or down as the test says, mid-run.
-  function switchable(aside: { up: boolean }, fail: Record<string, string> = {}): Host {
-    const base = host(fail, 1).run!
-    return { run: (argv, cwd) => (argv[0] === "aside" ? { exitCode: aside.up ? 0 : 1 } : base(argv, cwd)) }
-  }
 
   // The person answers `answer()` and every question is kept.
   function asking(questions: string[], answer: () => string | undefined) {
@@ -583,56 +529,59 @@ describe("e2e without Aside, production backends, and the environment rerun (D14
     }
   }
 
-  test("e2e configured, Aside down, no command to run instead: the run halts in qa instead of passing (D141)", async ($, on) => {
+  test("with checks and e2e configured, passing work qa waits for the user; nothing probes Aside", async ($, on) => {
     const files = E2E_ONLY()
-    world(on, files, undefined, RUN, switchable({ up: false }))
-    const r = await relay($, ADVANCE)
-    expect(context(r)).toContain("D141: the qa commands passed, but e2e is configured and Aside is unavailable, so the run is halted in qa")
+    world(on, files, undefined, CHECK_RUN, host({}, {}, files))
+    expect(context(await relay($, ADVANCE))).toContain("the hook wrote the integration test checklist")
     const s = await status($)
-    expect(s).toContain("stage: qa\n")
-    expect(s).toContain("halt: D141")
-    expect(files[QAI]).toBeUndefined()
-    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"halt","stage":"qa","halt":{"rule":"D141"`)
+    expect(s).toContain("stage: qa-integration")
+    expect(s).toContain("e2e: wait")
+    expect(s).not.toContain("halt:")
+    expect(ran.filter(x => x.argv[0] === "aside")).toHaveLength(0)
   })
 
-  test("a run with no browser recorded runs its checks in ego, not Aside", async ($, on) => {
-    const { browser: _, ...unchosen } = RUN
-    world(on, E2E_ONLY(), undefined, unchosen, switchable({ up: true }))
+  test("a plan from before the checks runs its completion check in ego; ego not answering halts it", async ($, on) => {
+    world(on, E2E_ONLY(), undefined, RUN, host())
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain("ego-unavailable: the qa commands passed")
     expect(ran.filter(x => x.argv[0] === "aside")).toHaveLength(0)
   })
 
-  test("Aside를 켰음 on a halt with no browser recorded runs Aside and keeps it for reruns", async ($, on) => {
-    const { browser: _, ...unchosen } = RUN
-    world(on, E2E_ONLY(), () => "Aside를 켰음, 다시 확인", { ...unchosen, halt: { rule: "D141", reason: "aside down" }, qaVisit: { reruns: 0, passed: true } }, switchable({ up: true }))
-    const r = await relay($, ADVANCE)
-    expect(r).toEqual(expect.objectContaining({ result: "Aside is available; the run is in qa-integration on the aside path." }))
-    expect((store.get("runs:proj/login-fix") as { browser?: string }).browser).toBe("aside")
+  test("a qa halt for Aside from an older version: advance drops it and the visit's pass, and the next advance runs the qa commands", async ($, on) => {
+    const questions: string[] = []
+    world(on, E2E_ONLY(), asking(questions, () => undefined), { ...CHECK_RUN, halt: { rule: "D141", reason: "aside down" }, qaVisit: { reruns: 0, passed: true } }, host())
+    const r = await $.tool.call(ADVANCE)
+    expect(r).toEqual(expect.objectContaining({ result: "The halt for Aside is dropped: Rein no longer uses Aside." }))
+    expect(context(r)).toContain("Call advance again: the hook runs the qa commands (D153).")
+    expect(questions).toHaveLength(0)
+    expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
+    const run = store.get("runs:proj/login-fix") as { halt?: unknown; qaVisit?: { passed?: true } }
+    expect(run.halt).toBeUndefined()
+    expect(run.qaVisit?.passed).toBeUndefined()
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "The hook ran the qa commands; all passed and it wrote qa.md." }))
+    expect(ran.filter(x => x.argv[2] === "npm test")).toHaveLength(1)
+    expect(await status($)).toContain("e2e: wait")
   })
 
-  test("Aside를 켰음: still down keeps the halt; up enters the aside path without a retry", async ($, on) => {
-    const aside = { up: false }
-    world(on, E2E_ONLY(), () => "Aside를 켰음, 다시 확인", { ...RUN, retries: 1 }, switchable(aside))
-    await relay($, ADVANCE)
-    expect(await relay($, ADVANCE)).toEqual(refused("D141: Aside is still unavailable"))
-    expect(await status($)).toContain("halt: D141")
-    aside.up = true
-    const r = await relay($, ADVANCE)
-    expect(r).toEqual(expect.objectContaining({ result: "Aside is available; the run is in qa-integration on the aside path." }))
-    expect(context(r)).toContain("aside path")
+  test("a qa-integration halt for Aside from an older version: advance drops it and the run waits for the user again", async ($, on) => {
+    world(on, E2E_ONLY(), undefined, { ...CHECK_RUN, stage: "qa-integration", halt: { rule: "D141", reason: "aside down" }, e2e: { path: "aside", checks: [] } }, host())
+    const r = await $.tool.call(ADVANCE)
+    expect(r).toEqual(expect.objectContaining({ result: "The halt for Aside is dropped: Rein no longer uses Aside." }))
+    expect(context(r)).toContain("the run waits for the user's integration test again")
+    expect(context(r)).toContain("run /rein:e2e for the ego browser")
     const s = await status($)
     expect(s).toContain("stage: qa-integration")
+    expect(s).toContain("e2e: wait")
     expect(s).not.toContain("halt:")
-    expect(s).toContain("e2e runners to spawn now: 1")
-    expect(store.get("runs:proj/login-fix")).toMatchObject({ retries: 1 })
   })
 
-  test("e2e 없이 진행: the hook writes an ## e2e that says so, and the completion check can still land", async ($, on) => {
+  test("e2e 없이 진행 on an ego halt: the hook writes an ## e2e that says so, and the completion check can still land", async ($, on) => {
     const files = E2E_ONLY()
-    world(on, files, () => "e2e 없이 진행", RUN, switchable({ up: false }))
+    world(on, files, () => "e2e 없이 진행", CHECK_RUN, host())
     await relay($, ADVANCE)
-    const r = await relay($, ADVANCE)
+    expect(context(await $.tool.call({ tool: "mcp__rein__advance", answer: "e2e 실행 (Ego)" } as never))).toContain("ego-unavailable")
+    // relay passes on only questions under a D### rule; an ego halt's is answered as the main session would.
+    const r = await $.tool.call({ tool: "mcp__rein__advance", answer: "e2e 없이 진행" } as never)
     expect(r).toEqual(expect.objectContaining({ result: "The user chose to go on without e2e." }))
     expect(files[QAI]).toBe(E2E_SKIPPED)
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"answer":"e2e 없이 진행"`)
@@ -644,46 +593,27 @@ describe("e2e without Aside, production backends, and the environment rerun (D14
     expect(context(done)).toContain("now in the land stage")
   })
 
-  test("Aside down with no e2e configured changes nothing (D72)", async ($, on) => {
-    const files = filesWith()
-    world(on, files, undefined, RUN, switchable({ up: false }))
-    const r = await relay($, ADVANCE)
-    expect(context(r)).toContain("D72: the qa commands passed; there is no e2e to run")
-    expect(files[QAI]).toBe(e2eSection())
-  })
-
-  test("a halted integration qa rerun that finds Aside gone halts under D141, and advance then asks about Aside", async ($, on) => {
-    const questions: string[] = []
-    let answer = "다시 돌리기"
-    const halted = { ...RUN, stage: "qa-integration", halt: { rule: "D101", reason: "aside ran past 10 minutes" }, e2e: { path: "aside", command: "x" } }
+  test("a halted integration qa rerun that finds ego gone halts on ego-unavailable; e2e 없이 진행 then keeps the old e2e.md under ## 이전 진입", async ($, on) => {
+    const halted = { ...CHECK_RUN, stage: "qa-integration", halt: { rule: "D101", reason: "http://localhost:8090 did not answer" }, e2e: { path: "ego" } }
     const files = { ...E2E_ONLY(), [QAI]: "## e2e\n\n세션: OLDOLDOLDOLDOLDO\n\n판정: 통과\n" }
-    world(on, files, asking(questions, () => answer), halted, switchable({ up: false }))
-    expect(context(await relay($, ADVANCE))).toContain("halted in qa-integration")
-    expect(await status($)).toContain("halt: D141")
+    world(on, files, () => "다시 돌리기", halted, host())
+    expect(context(await relay($, ADVANCE))).toContain("the run is halted in qa-integration")
+    expect(await status($)).toContain("halt: ego-unavailable")
+    expect(((await $.tool.call(ADVANCE)) as { result: string }).result).toContain("ego를 쓸 수 없습니다")
+    await $.tool.call({ tool: "mcp__rein__advance", answer: "e2e 없이 진행" } as never)
     const kept = "## 이전 진입\n\n### 1차 진입 — e2e\n\n세션: OLDOLDOLDOLDOLDO\n\n판정: 통과\n"
-    expect(files[QAI]).toBe(kept)
-    answer = "e2e 없이 진행"
-    await relay($, ADVANCE)
-    expect(questions[1]).toContain("Aside를 쓸 수 없습니다")
     expect(files[QAI]).toBe(`${E2E_SKIPPED.trimEnd()}\n\n${kept}`)
     expect(await status($)).not.toContain("halt:")
   })
 
   test("a production backend halts e2e like a production url (D142)", async ($, on) => {
-    const files = filesWith({ e2e: { ...E2E, backends: ["localhost:8080", "https://API.example.com:443/v1"], production: ["*.example.com"] } })
-    world(on, files, undefined, RUN, host({}, 0))
+    const files = filesWith({ e2e: e2eWith(undefined, { backends: ["localhost:8080", "https://API.example.com:443/v1"], production: ["*.example.com"] }) })
+    world(on, files, undefined, RUN, host({}, {}, files))
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain("D100: the run is in the qa-integration stage but halted")
     const s = await status($)
     expect(s).toContain("halt: D100: the app's backend https://API.example.com:443/v1: a production host")
-    expect(s).not.toContain("e2e runners to spawn")
-  })
-
-  test("the runner is told aside's prompt must stop and fail if the app talks to production", async ($, on) => {
-    world(on, E2E_ONLY(), undefined, RUN, host({}, 0))
-    await relay($, ADVANCE)
-    await $.agent.spawn(SPAWN_RUNNER)
-    expect(spawned[0]!.prompt).toContain("never to open the production hosts, and if the app sends requests to one of them, to stop at once, say so and end with 판정: 실패")
+    expect(s).not.toContain("e2e drivers to spawn")
   })
 
   test("after a failed run and an environment fix advance asks, reruns the qa commands, and all pass writes qa.md and enters qa-integration (D143)", async ($, on) => {
@@ -735,18 +665,10 @@ describe("e2e without Aside, production backends, and the environment rerun (D14
   test("in qa a changed config is asked first, even with a D141 halt", async ($, on) => {
     const questions: string[] = []
     const run = { ...RUN, configHashes: { "E:/proj": "stale" }, halt: { rule: "D141", reason: "aside down" } }
-    world(on, E2E_ONLY(), asking(questions, () => undefined), run, switchable({ up: false }))
+    world(on, E2E_ONLY(), asking(questions, () => undefined), run, host())
     expect(await relay($, ADVANCE)).toEqual(asks("D50: this needs a decision; nothing changed."))
     expect(questions).toHaveLength(1)
     expect(questions[0]).toContain("지금의 config를 승인할까요?")
-  })
-
-  test("in qa a D141 halt with the config unchanged asks about Aside", async ($, on) => {
-    const questions: string[] = []
-    world(on, E2E_ONLY(), asking(questions, () => undefined), { ...RUN, halt: { rule: "D141", reason: "aside down" }, qaVisit: { reruns: 0, passed: true } }, switchable({ up: false }))
-    expect(await relay($, ADVANCE)).toEqual(asks("D141: this needs a decision; nothing changed."))
-    expect(questions).toHaveLength(1)
-    expect(questions[0]).toContain("Aside를 쓸 수 없습니다")
   })
 
   test("in qa with nothing else pending advance runs the qa commands without asking (D153)", async ($, on) => {
@@ -765,10 +687,10 @@ describe("e2e without Aside, production backends, and the environment rerun (D14
     expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
   })
 
-  test("in qa-integration a D100 halt still asks the G11 release question, not the Aside one", async ($, on) => {
+  test("in qa-integration a D100 halt asks the G11 release question", async ($, on) => {
     const questions: string[] = []
-    const halted = { ...RUN, stage: "qa-integration", halt: { rule: "D100", reason: "production" }, e2e: { path: "aside" } }
-    world(on, E2E_ONLY(), asking(questions, () => undefined), halted, host({}, 0))
+    const halted = { ...RUN, stage: "qa-integration", halt: { rule: "D100", reason: "production" }, e2e: { path: "ego" } }
+    world(on, E2E_ONLY(), asking(questions, () => undefined), halted, host())
     await relay($, ADVANCE)
     expect(questions).toHaveLength(1)
     expect(questions[0]).toContain("환경을 고쳤나요?")
