@@ -21,12 +21,12 @@
   color-scheme: dark;
   --paper: #121315; --paper2: #17181b; --card: #1d1f23; --hover: #1f2125; --hover-now: #1a2030;
   --chrome: #0d0e10; --chrome2: #1d1f23;
-  --line: #26282c; --line2: #1f2125;
+  --line: #383b41; --line2: #2c2f34;
   --ink: #e6e7e9; --ink2: #a7abb3; --mute: #8b9099; --dim: #6c717b;
   --now: #7aa2f7; --done: #5fbf8f; --bad: #f0806e; --work: #e0a84f;
   --nowbg: #1d2230; --donebg: #17271f; --workbg: #2a2216; --badbg: #2d1a17;
   --now-ink: #a9c2fa; --done-ink: #8fd6b0; --work-ink: #ecc27f; --bad-ink: #f6a596;
-  --nowln: #34436b; --workln: #5a4521; --doneln: #285a40; --line3: #3a3d43;
+  --nowln: #34436b; --workln: #5a4521; --doneln: #285a40; --line3: #4b4f56;
   --sel: #23293a; --selink: #e6e7e9; --selmute: #8b9099;
   --onacc: #0d0e10; --pdfbg: #0d0e10; --shadow: rgba(0,0,0,.5);
   --stbg: #1d2230; --stln: #2c3550; --stink: #b9c6e8;
