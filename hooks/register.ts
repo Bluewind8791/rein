@@ -26,7 +26,7 @@ import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, s
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, sameE2e, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
-import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
+import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specBranch, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
 
 // Kickoff step 5, every stage. The run opens through the open_run tool,
@@ -1753,10 +1753,24 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const head = await headChanges($, repos, configs.texts)
   const freeze = head === "" ? "" : "\n\n.rein/config.json이 커밋된 것과 다릅니다. 승인하면 지금 내용을 워크트리에 넣고 고정합니다."
   const unplanted = run.trees ? repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
-  // each with the branch its main tree is on: land commits into it, so the
+  // the branch `브랜치:` names, where a repository has it; a name no
+  // repository has (a typo, say) stops here rather than fall back to HEAD.
+  const base = run.stage === "spec" ? specBranch(shown) : undefined
+  const found = await Promise.all(unplanted.map(async r => (base === undefined ? undefined : await baseIn($, r, base))))
+  if (base !== undefined && unplanted.length > 0 && found.every(f => f === undefined)) {
+    const why = BRANCH_NAME.test(base) ? `is in none of the run's repositories (${unplanted.join(", ")}), neither as a local branch nor as origin/${base}` : "is no branch name"
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: `branch ${base} ${why}` })
+    return { deny: `The branch \`${base}\` in 브랜치: of ${path}'s front matter ${why}, so the run's worktrees cannot start from it. Tell the user, and ask which branch the run works from (or none: each repository's HEAD). Fix 브랜치: as they say, have rein:grader grade it again, and call advance again.` }
+  }
+  // each with the branch it starts from and land commits into, so the
   // person sees one that is not where the work belongs before approving.
-  const onBranch = await Promise.all(unplanted.map(async r => `${r} (${(await branchOf($, r)) || "detached HEAD"})`))
-  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다. land의 커밋도 괄호 안의 브랜치로 들어갑니다: ${onBranch.join(", ")}` : ""
+  const onBranch = await Promise.all(unplanted.map(async (r, i) => {
+    const now = (await branchOf($, r)) || "detached HEAD"
+    if (found[i] === "local") return `${r} (${base})`
+    if (found[i] === "origin") return `${r} (${base}, origin/${base}에서 로컬 브랜치를 만듦)`
+    return base === undefined ? `${r} (${now})` : `${r} (${now}, ${base} 없음, 지금 HEAD에서)`
+  }))
+  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: ${onBranch.join(", ")}` : ""
   const self = run.autopilot === true && head === ""
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: head === "" ? "D112" : "D120", reason: "no answer" })
@@ -1771,7 +1785,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
   // the text the person approved, put back if a command rewrites it.
   const approved = await $.fs.read(path)
-  const planted = await plantTrees($, run, repos, configs.texts)
+  const planted = await plantTrees($, run, repos, configs.texts, base)
   if ("problem" in planted) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: planted.problem })
     return { deny: `the run's git worktree could not be made, so the run stays in spec: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove); then call advance again with the same answer.` }
@@ -2992,8 +3006,10 @@ ${quoted(info.title)}${held}${redo}${old}`,
   if (answer !== TAKE_UP && answer !== CANCEL) return offLabel("D147", answer, [TAKE_UP, CANCEL])
   if (answer !== TAKE_UP) return { deny: `D147: ${runId} is not resumed. Nothing changed.` }
   const dest = await folderOf($, "active", runId)
-  // the run's worktrees are made anew here, from this PC's HEAD: the
-  // session root's own first, the paths then put back under it.
+  // the run's worktrees are made anew here, from the approved spec's
+  // 브랜치: where this PC has it, else from this PC's HEAD: the session
+  // root's own first, the paths then put back under it.
+  const chosen = specBranch(info.run.frozen?.spec ?? "")
   const root = await sessionRoot($)
   const owner = treeOwner(root)
   const repo = owner !== undefined && (await $.fs.exists(`${owner}/.git`)) ? owner : root
@@ -3005,13 +3021,13 @@ ${quoted(info.title)}${held}${redo}${old}`,
   }
   if (carried?.some(t => t.root)) {
     if (!(await $.fs.exists(`${repo}/.git`))) return { deny: `${runId} works in a worktree of the session root's repository on PC ${rec.pc}, and this session root (${root}) is no git repository, so it cannot be taken up here. Tell the user: start the session in that repository and resume again. Nothing changed.` }
-    const t = await makeTree($, repo, runId, true)
+    const t = await makeTree($, repo, runId, true, chosen)
     if ("problem" in t) return { deny: `the run's git worktree could not be made here, so ${runId} was not taken up: ${t.problem}. Tell the user (a branch ${treeBranch(runId)} or a folder of that name left from before is theirs to remove). Nothing changed.` }
     made.push(t)
   }
   const placed = fromPortable(info.run, made[0]?.path ?? root, base)
   for (const c of placed.trees?.filter(t => !t.root) ?? []) {
-    const t = await makeTree($, c.repo, runId)
+    const t = await makeTree($, c.repo, runId, false, chosen)
     if ("problem" in t) return unmake(`the run's git worktree could not be made here, so ${runId} was not taken up: ${t.problem}. Tell the user (a branch ${treeBranch(runId)} or a folder of that name left from before is theirs to remove). Nothing changed.`)
     made.push(t)
   }
@@ -3071,7 +3087,7 @@ ${quoted(info.title)}${held}${redo}${old}`,
   // and forgets it was lost.
   await kick($)
   await trace($, run, { ev: "resume", stage: info.stage, from: "hub", pc: rec.pc, session, ver: VERSION, answer, said, ...(back ? { rule: "D222", to: run.stage } : {}), ...(made.length > 0 ? { worktrees: made.map(t => t.path) } : {}) })
-  const fresh = made.length > 0 ? ` Its worktrees were made anew on this PC from HEAD: ${made.map(t => `${t.path} (from ${t.start ?? "a detached HEAD"})`).join(", ")}.${setupLine(setup)}` : ""
+  const fresh = made.length > 0 ? ` Its worktrees were made anew on this PC: ${made.map(t => `${t.path} (from ${t.start ?? "a detached HEAD"})`).join(", ")}.${setupLine(setup)}` : ""
   return carryOn($, run, `${back ? ` This PC has none of its code, so it went back to the start of the ${run.stage} stage (D222).` : ""}${fresh}${released === "" ? "" : ` ${released} Tell the user.`}`)
 }
 
@@ -3964,12 +3980,27 @@ async function landFilesOf($: EngineInterface, cwd: string, rels: string[], from
 // one land repository of a run in worktrees: its tree, the files its
 // commit holds (the planned files that changed, or the commit's once made),
 // the other changes left in the worktree, which go with it unrecorded, and
-// the main tree's branch the commit goes into.
-type Landing = { tree: Tree; files: string[]; dropped: string[]; into: string }
+// the branch the commit goes into: the one the run started from (the
+// main tree's now, for a run started on a detached HEAD). pick: the main
+// tree is on that branch, so the commit is cherry-picked into it; else the
+// branch alone moves, and the main tree, on main, is left as it is.
+type Landing = { tree: Tree; files: string[]; dropped: string[]; into: string; pick: boolean; main: string | null }
+
+// the worktree other than the main tree that has the branch checked out,
+// else undefined.
+async function checkedOut($: EngineInterface, repo: string, branch: string): Promise<string | undefined> {
+  const listed = await gitQuiet($, repo, ["worktree", "list", "--porcelain"])
+  let at: string | undefined
+  for (const l of (listed.stdout ?? "").split(/\r?\n/)) {
+    if (l.startsWith("worktree ")) at = l.slice(9).trim()
+    else if (l.trim() === `branch refs/heads/${branch}` && at !== undefined && !same(resolve(at, repo), repo)) return at
+  }
+  return undefined
+}
 
 // what land would do in each land repository not landed yet, or why it
-// cannot: the main tree on another branch than the run started from, or on
-// a detached HEAD, or git failing.
+// cannot: a run started on a detached HEAD with the main tree still on one,
+// the branch gone or checked out in another worktree, or git failing.
 async function landings($: EngineInterface, run: Run): Promise<{ landings: Landing[] } | { problem: string }> {
   const out: Landing[] = []
   const problems: string[] = []
@@ -3980,11 +4011,28 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
       continue
     }
     if (tree.landed) continue
-    const into = await branchOf($, tree.repo)
-    if (into === undefined) problems.push(`git cannot read the branch of the main working tree ${tree.repo}`)
-    else if (into === null) problems.push(`the main working tree ${tree.repo} is on a detached HEAD${tree.start === null ? ", as it was when the run started" : ""}; the user switches it to the branch the commit goes into`)
-    else if (tree.start !== null && into !== tree.start) problems.push(`the main working tree ${tree.repo} is on ${into}, not on ${tree.start}, where the run started from; the user switches it back to ${tree.start}`)
-    if (into === undefined || into === null || (tree.start !== null && into !== tree.start)) continue
+    const main = await branchOf($, tree.repo)
+    if (main === undefined) {
+      problems.push(`git cannot read the branch of the main working tree ${tree.repo}`)
+      continue
+    }
+    const into = tree.start ?? main
+    if (into === null) {
+      problems.push(`the main working tree ${tree.repo} is on a detached HEAD, as it was when the run started; the user switches it to the branch the commit goes into`)
+      continue
+    }
+    const pick = main === into
+    if (!pick) {
+      if ((await gitQuiet($, tree.repo, ["rev-parse", "--verify", "-q", `refs/heads/${into}`])).exitCode !== 0) {
+        problems.push(`the branch ${into} the run started from is gone from ${tree.repo}; the user makes it again`)
+        continue
+      }
+      const holder = await checkedOut($, tree.repo, into)
+      if (holder !== undefined) {
+        problems.push(`the branch ${into} the commit goes into is checked out in the worktree ${holder}, which land does not touch; the user switches that worktree to another branch, or the main working tree ${tree.repo} to ${into}`)
+        continue
+      }
+    }
     const status = await gitQuiet($, root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])
     if (status.exitCode !== 0) {
       problems.push(`git status failed in ${root}: ${firstLine(status)}`)
@@ -4014,7 +4062,7 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
     }
     if (ahead.length > 1) problems.push(`${root} has ${ahead.length} commits on top of ${into}, and land cherry-picks one: squash them (\`git -C ${root} reset --soft ${into}\` leaves the run's changes staged, and land commits them anew)`)
     else if (files.length === 0) problems.push(`no planned file of ${root} is changed any more, so it has nothing to commit`)
-    else out.push({ tree: { ...tree, commit: made }, files, dropped: changed.filter(p => !ofPlan(p)), into })
+    else out.push({ tree: { ...tree, commit: made }, files, dropped: changed.filter(p => !ofPlan(p)), into, pick, main })
   }
   return problems.length > 0 ? { problem: problems.join("; ") } : { landings: out }
 }
@@ -4022,10 +4070,12 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
 // land of a run in worktrees, on the person's approval of the message in
 // 6-land.md and of what goes where: in each land repository the planned
 // files that changed are committed in the worktree (by name, the
-// repository's git hooks off), the commit is cherry-picked into the main
-// tree's branch, and the worktree and its branch go, with whatever else was
-// left in it. A cherry-pick git refuses or that conflicts is undone and land
-// stops there, the commit kept in the worktree; when advance comes again
+// repository's git hooks off), the commit goes into the branch the run
+// started from (cherry-picked into the main tree when it is on that branch,
+// else the branch alone moved: see moveBranch), and the worktree and its
+// branch go, with whatever else was left in it. A cherry-pick git refuses or
+// that conflicts is undone and land stops there, the commit kept in the
+// worktree, and so is a rebase moveBranch needs; when advance comes again
 // that commit is reused while it is still the worktree's HEAD (reset since,
 // it is made anew; rebased since keeping it, the rebased commit is landed
 // and recorded), and a repository already landed is skipped.
@@ -4053,11 +4103,11 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
   }
   await writeLand($, dir, land)
   const facts = [
-    `run ${run.runId}의 변경을 커밋해 메인 작업 트리로 가져올까요? 승인하면 저장소마다 워크트리에서 아래 파일만 커밋하고, 메인 작업 트리의 브랜치에 cherry-pick한 뒤, 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다. 저장소의 git hook(pre-commit 등)은 돌지 않습니다.`,
+    `run ${run.runId}의 변경을 커밋해 넣을까요? 승인하면 저장소마다 워크트리에서 아래 파일만 커밋해 아래 브랜치에 넣고, 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다. 메인 작업 트리가 그 브랜치에 있으면 cherry-pick으로 가져오고, 아니면 메인 작업 트리는 그대로 두고 브랜치만 옮깁니다. 저장소의 git hook(pre-commit 등)은 돌지 않습니다.`,
     `커밋 메시지:\n${quoted(message)}`,
     ...((await $.fs.exists(`${dir}/2-build.html`)) ? [`바뀐 코드는 브라우저로 열어 커밋된 코드와 나란히 볼 수 있습니다: ${dir}/2-build.html`] : []),
     ...planned.landings.map(l => [
-      `${l.tree.repo} — ${l.into} 브랜치에 넣음${l.tree.start === null ? " (run을 시작할 때 detached HEAD였으므로 지금 브랜치)" : ""}${l.tree.commit ? ` (워크트리에 이미 커밋함: ${l.tree.commit.slice(0, 12)})` : ""}`,
+      `${l.tree.repo} — ${l.into} 브랜치에 넣음${l.tree.start === null ? " (run을 시작할 때 detached HEAD였으므로 지금 브랜치)" : ""}${l.pick ? "" : ` (메인 작업 트리는 ${l.main ?? "detached HEAD"}에 있으므로 건드리지 않음)`}${l.tree.commit ? ` (워크트리에 이미 커밋함: ${l.tree.commit.slice(0, 12)})` : ""}`,
       `  커밋할 파일: ${l.files.map(p => rel(l.tree, p)).join(", ")}`,
       ...(l.dropped.length > 0 ? [`  커밋하지 않고 워크트리와 함께 지워질 파일: ${l.dropped.map(p => rel(l.tree, p)).join(", ")}`] : []),
     ].join("\n")),
@@ -4092,26 +4142,67 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
       await setTree(t.path, { commit })
       await trace($, run, { ev: "commit", stage: "land", repo: t.path, commit, files: l.files })
     } else if (commit !== run.trees?.find(x => same(x.path, t.path))?.commit) await setTree(t.path, { commit })
-    const picked = await gitQuiet($, t.repo, ["cherry-pick", commit])
-    if (picked.exitCode !== 0) {
-      await gitQuiet($, t.repo, ["cherry-pick", "--abort"])
-      await trace($, run, { ev: "error", stage: "land", tool: ADVANCE, repo: t.repo, commit, error: firstLine(picked) })
-      return { deny: `the commit ${commit} is in the worktree ${t.path}, but \`git cherry-pick\` into ${t.repo} (${l.into}) failed (${firstLine(picked)}). It was undone (cherry-pick --abort), so the main working tree is as it was; the commit stays in the worktree.${already()} git refuses while the main tree has anything staged, or changes of its own to the same files, or when the branch has commits since the worktree was made that change the same files: then rebase the worktree onto it and go back to review, as the rein:land skill says. Tell the user; once they have committed, stashed or unstaged those, call advance again (it asks again).` }
+    let landedAt = ""
+    if (l.pick) {
+      const picked = await gitQuiet($, t.repo, ["cherry-pick", commit])
+      if (picked.exitCode !== 0) {
+        await gitQuiet($, t.repo, ["cherry-pick", "--abort"])
+        await trace($, run, { ev: "error", stage: "land", tool: ADVANCE, repo: t.repo, commit, error: firstLine(picked) })
+        return { deny: `the commit ${commit} is in the worktree ${t.path}, but \`git cherry-pick\` into ${t.repo} (${l.into}) failed (${firstLine(picked)}). It was undone (cherry-pick --abort), so the main working tree is as it was; the commit stays in the worktree.${already()} git refuses while the main tree has anything staged, or changes of its own to the same files, or when the branch has commits since the worktree was made that change the same files: then rebase the worktree onto it and go back to review, as the rein:land skill says. Tell the user; once they have committed, stashed or unstaged those, call advance again (it asks again).` }
+      }
+      const picks = await gitQuiet($, t.repo, ["rev-parse", "HEAD"])
+      landedAt = picks.exitCode === 0 ? picks.stdout.trim() : ""
+    } else {
+      const moved = await moveBranch($, t, commit, l.into, run.runId)
+      if (moved.rebased !== undefined && moved.rebased !== commit) await setTree(t.path, { commit: moved.rebased })
+      if ("problem" in moved) {
+        await trace($, run, { ev: "error", stage: "land", tool: ADVANCE, repo: t.repo, commit, error: moved.problem })
+        return { deny: `the commit ${commit} is in the worktree ${t.path}, but ${moved.problem}.${already()} Tell the user; once it is fixed, call advance again (it asks again).` }
+      }
+      landedAt = moved.commit
     }
     await setTree(t.path, { landed: true })
     landed.push(t)
-    await trace($, run, { ev: "land", stage: "land", repo: t.repo, into: l.into, commit })
-    const picks = await gitQuiet($, t.repo, ["rev-parse", "HEAD"])
+    await trace($, run, { ev: "land", stage: "land", repo: t.repo, into: l.into, commit: landedAt || commit, ...(l.pick ? {} : { moved: true }) })
     cleanup.push(...(await removeTree($, t)))
     // the frame shows each commit as it is in the main tree, and where the
     // worktree is when it could not be removed.
     const removed = !(await $.fs.exists(t.path))
-    const done: LandResult = { repo: t.repo, branch: l.into, commit: picks.exitCode === 0 ? picks.stdout.trim() : "", removed, ...(removed ? {} : { folder: t.path }) }
+    const done: LandResult = { repo: t.repo, branch: l.into, commit: landedAt, removed, ...(removed ? {} : { folder: t.path }) }
     land = { ...land, result: [...(land.result ?? []).filter(x => !same(x.repo, t.repo)), done] }
     await writeLand($, dir, land)
   }
   await trace($, run, { ev: "exit", stage: "land", pass: true, ...(cleanup.length > 0 ? { cleanup } : {}) })
   return finishRun($, (await getRun($)) ?? run, cleanup)
+}
+
+// the commit into the branch into, which no working tree has checked out,
+// the main tree left as it is: when the branch has moved since the worktree
+// was made, the commit is first rebased onto it in the worktree (undone when
+// git cannot), then the branch moves to it, only from the tip it was read
+// at. rebased: the worktree's commit after a rebase, kept even when the
+// branch then could not move.
+async function moveBranch($: EngineInterface, t: Tree, commit: string, into: string, runId: string): Promise<({ commit: string } | { problem: string }) & { rebased?: string }> {
+  const tip = await gitQuiet($, t.repo, ["rev-parse", "--verify", "-q", `refs/heads/${into}`])
+  if (tip.exitCode !== 0) return { problem: `git cannot read the branch ${into} of ${t.repo} (${firstLine(tip)}); nothing went into it` }
+  const old = tip.stdout.trim()
+  const ahead = await gitQuiet($, t.path, ["merge-base", "--is-ancestor", old, commit])
+  if (ahead.exitCode > 1) return { problem: `\`git merge-base --is-ancestor\` failed in ${t.path} (${firstLine(ahead)}); nothing went into ${into}` }
+  let rebased: string | undefined
+  if (ahead.exitCode === 1) {
+    const r = await gitQuiet($, t.path, ["rebase", "--autostash", "-q", old])
+    if (r.exitCode !== 0) {
+      await gitQuiet($, t.path, ["rebase", "--abort"])
+      return { problem: `${into} has commits made after the worktree, and rebasing the commit onto them in the worktree failed (${firstLine(r)}). It was undone (rebase --abort): ${into}, the main working tree and the worktree are as they were. When those commits change the same files, rebase the worktree onto ${into} and go back to review, as the rein:land skill says` }
+    }
+    const head = await gitQuiet($, t.path, ["rev-parse", "HEAD"])
+    if (head.exitCode !== 0) return { problem: `git cannot read the worktree's HEAD after the rebase (${firstLine(head)}); nothing went into ${into}` }
+    rebased = head.stdout.trim()
+  }
+  const to = rebased ?? commit
+  const up = await gitQuiet($, t.repo, ["update-ref", "-m", `rein: land ${runId}`, `refs/heads/${into}`, to, old])
+  if (up.exitCode !== 0) return { problem: `moving the branch ${into} of ${t.repo} to ${to} failed (${firstLine(up)}); it may have moved meanwhile, and nothing went into it`, ...(rebased ? { rebased } : {}) }
+  return { commit: to, ...(rebased ? { rebased } : {}) }
 }
 
 // the run ends: its folder moves to complete/ and its record and
@@ -4131,7 +4222,7 @@ async function finishRun($: EngineInterface, run: Run, cleanup: string[] = []): 
     : ""
   if (run.trees !== undefined) {
     const removed = cleanup.length > 0 ? ` Removing the worktrees did not finish: ${cleanup.join("; ")}.` : ""
-    return { result: "The run is finished.", context: [`D60: the run's commit is in the main working tree of ${run.trees.filter(t => t.landed).map(t => t.repo).join(", ")}, with the message in ${done}/6-land.md. The run is finished and closed; its record is in ${done}.${removed}${left.note}${handoff} Tell the user.${left.retro}`] }
+    return { result: "The run is finished.", context: [`D60: the run's commit is in ${run.trees.filter(t => t.landed).map(t => `${t.repo} (branch ${t.start ?? "its main working tree is on"})`).join(", ")}, with the message in ${done}/6-land.md. The run is finished and closed; its record is in ${done}.${removed}${left.note}${handoff} Tell the user.${left.retro}`] }
   }
   return { result: "The run is finished.", context: [`D60: the planned files that changed are staged in ${(run.landRepos ?? []).join(", ")}. The run is finished and closed; its record is in ${done}. The user commits the staging themselves, with the message in ${done}/6-land.md: give them that path.${left.note}${handoff} Tell the user.${left.retro}`] }
 }
@@ -4201,15 +4292,37 @@ async function branchOf($: EngineInterface, repo: string): Promise<string | null
   return (await gitQuiet($, repo, ["rev-parse", "--verify", "-q", "HEAD"])).exitCode === 0 ? null : undefined
 }
 
-// the run's worktree of a repository, made from its HEAD on a new branch
-// rein/<runId>, its folder kept out of the repository's git status. setup is
-// run apart (setupTree), once the worktree's config is in place.
-async function makeTree($: EngineInterface, repo: string, runId: string, root = false): Promise<Tree | { problem: string }> {
-  const start = await branchOf($, repo)
+// a branch name git takes as one, and never as an option.
+const BRANCH_NAME = /^(?![-/.])(?!.*(\.\.|@\{|\/\/|\/\.))(?!.*(\.lock|[/.])$)[^\s~^:?*[\\\x00-\x1f\x7f]+$/
+
+// where a repository has the branch the spec names: its own, or only
+// origin's (as last fetched; nothing is fetched); undefined for neither.
+async function baseIn($: EngineInterface, repo: string, base: string): Promise<"local" | "origin" | undefined> {
+  if (!BRANCH_NAME.test(base)) return undefined
+  if ((await gitQuiet($, repo, ["rev-parse", "--verify", "-q", `refs/heads/${base}^{commit}`])).exitCode === 0) return "local"
+  if ((await gitQuiet($, repo, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${base}^{commit}`])).exitCode === 0) return "origin"
+  return undefined
+}
+
+// the run's worktree of a repository on a new branch rein/<runId>, made
+// from the branch base where the repository has it (made from origin's
+// first, as `git switch` does, when only origin has it), else from HEAD;
+// its folder kept out of the repository's git status. start is the branch
+// it was made from, which land commits into. setup is run apart
+// (setupTree), once the worktree's config is in place.
+async function makeTree($: EngineInterface, repo: string, runId: string, root = false, base?: string): Promise<Tree | { problem: string }> {
+  let start = await branchOf($, repo)
   if (start === undefined) return { problem: `git cannot read the branch or HEAD of ${repo} (a repository needs a first commit)` }
+  let from = "HEAD"
+  const where = base === undefined ? undefined : await baseIn($, repo, base)
+  if (where === "origin") {
+    const made = await gitQuiet($, repo, ["branch", "--track", base!, `refs/remotes/origin/${base}`])
+    if (made.exitCode !== 0) return { problem: `\`git branch --track ${base} origin/${base}\` failed in ${repo}: ${firstLine(made)}` }
+  }
+  if (where !== undefined) [start, from] = [base!, `refs/heads/${base}`]
   const [path, branch] = [treePath(repo, runId), treeBranch(runId)]
-  const added = await gitQuiet($, repo, ["worktree", "add", "-b", branch, path, "HEAD"])
-  if (added.exitCode !== 0) return { problem: `\`git worktree add -b ${branch} ${path} HEAD\` failed in ${repo}: ${firstLine(added)}` }
+  const added = await gitQuiet($, repo, ["worktree", "add", "-b", branch, path, from])
+  if (added.exitCode !== 0) return { problem: `\`git worktree add -b ${branch} ${path} ${from}\` failed in ${repo}: ${firstLine(added)}` }
   await excludeTrees($, repo)
   return { repo, path, branch, start, ...(root ? { root: true as const } : {}) }
 }
@@ -4255,7 +4368,7 @@ async function setupTree($: EngineInterface, path: string): Promise<string> {
 // worktrees build made for repositories the design named first, each with
 // the branch it was made from, into which land commits.
 const madeLine = (made: Tree[]) =>
-  made.length === 0 ? "" : ` Worktrees made now from HEAD of each main tree; land commits into the branch named: ${made.map(t => `${t.path} (${t.start || "detached HEAD"})`).join(", ")}. Tell the user in one line.`
+  made.length === 0 ? "" : ` Worktrees made now, each from the branch named (the spec's 브랜치: where the repository has it, else its main tree's HEAD); land commits into that branch: ${made.map(t => `${t.path} (${t.start || "detached HEAD"})`).join(", ")}. Tell the user in one line.`
 
 const setupLine = (failed: string[]) =>
   failed.length === 0 ? "" : ` worktree.setup failed, so the worktree may lack what it needs (dependencies, say); the run goes on. Tell the user, and run the command again in the worktree once they have fixed the cause:\n${failed.join("\n")}`
@@ -4304,15 +4417,16 @@ async function sessionRoot($: EngineInterface): Promise<string> {
 }
 
 // the run's worktree of each repository that has none yet (the session
-// root's own too), each from its HEAD. Each worktree gets the config the
+// root's own too), each from the branch of the approved spec's 브랜치: where
+// the repository has it, else from its HEAD. Each worktree gets the config the
 // person approves (the main tree's, which may differ from HEAD's), then its
 // worktree.setup. A run from before worktrees makes none.
-async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: Record<string, string>): Promise<{ trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
+async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: Record<string, string>, base = specBranch(run.frozen?.spec ?? "")): Promise<{ trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
   if (run.trees === undefined) return { made: [], setup: [] }
   const made: Tree[] = []
   for (const repo of repos) {
     if ([...run.trees, ...made].some(t => same(t.path, repo) || same(t.repo, repo))) continue
-    const t = await makeTree($, repo, run.runId)
+    const t = await makeTree($, repo, run.runId, false, base)
     if ("problem" in t) {
       for (const m of made) await removeTree($, m)
       return { problem: t.problem }

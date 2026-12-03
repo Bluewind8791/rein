@@ -302,6 +302,14 @@ export function frontValue(text: string, key: string): string | undefined {
   return line?.slice(key.length + 1).trim().replace(/^(["'])(.*)\1$/, "$2")
 }
 
+// the branch of `브랜치:` in the front matter, which the run's worktrees
+// start from and land goes into, where a repository has it; undefined when
+// absent, empty or 없음 (each repository's HEAD, as before).
+export function specBranch(text: string): string | undefined {
+  const v = frontValue(text, "브랜치")
+  return v && v !== "없음" ? v : undefined
+}
+
 // a `참조:` in the front matter with a value (the reference, or 없음).
 export function referenced(text: string): boolean {
   return (frontValue(text, "참조") ?? "") !== ""

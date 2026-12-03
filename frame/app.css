@@ -208,6 +208,7 @@ svg.crab { display: block; flex: none; }
 .qf .opt { font-weight: 400; color: var(--dim); font-size: 12px; }
 .qf .star { color: var(--bad); }
 .qrow2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.qrow2.qrow3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .reqs .hint { font-size: 12px; color: var(--mute); }
 .qfix, .qf input, .qf select { font: 15px/1.5 var(--mono); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
 .qfix { background: var(--paper2); color: var(--ink2); }
@@ -259,7 +260,7 @@ svg.crab { display: block; flex: none; }
   .qlist { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .qmain { overflow: visible; }
   .qform { padding: 18px 16px 32px; }
-  .qrow2 { grid-template-columns: minmax(0, 1fr); }
+  .qrow2, .qrow2.qrow3 { grid-template-columns: minmax(0, 1fr); }
   .qed { max-height: none; }
 }
 

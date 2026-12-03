@@ -2696,7 +2696,7 @@ async function openRequest(project, id, born = 0) {
     const res = await fetch(`/api/request?project=${enc(project)}&id=${enc(id)}`, { cache: "no-store" })
     const j = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(res.status === 404 ? "이 요청이 없습니다. 지워졌거나 run이 열렸습니다." : j.error || `(${res.status})`)
-    r.doc = { body: typeof j.body === "string" ? j.body : "", ref: typeof j.ref === "string" ? j.ref : "", state: j.state === "sent" ? "sent" : "draft", files: Array.isArray(j.files) ? j.files : [] }
+    r.doc = { body: typeof j.body === "string" ? j.body : "", ref: typeof j.ref === "string" ? j.ref : "", branch: typeof j.branch === "string" ? j.branch : "", state: j.state === "sent" ? "sent" : "draft", files: Array.isArray(j.files) ? j.files : [] }
   } catch (e) {
     r.err = `요청을 불러오지 못했습니다. ${e.message}`
   }
@@ -2716,12 +2716,15 @@ function drawForm() {
   }
   f.innerHTML = `<div class="qhd"><h1>새 요청 <span class="mono qid">${esc(r.id)}</span></h1>
     <p>spec에 넘길 내용을 채우고 전송하면 Claude Code 세션에 붙여 넣을 명령이 복사됩니다.</p></div>
-  <div class="qrow2">
+  <div class="qrow2 qrow3">
     <div class="qf">${projectField(r)}
       <span class="hint">이 프로젝트 저장소에서 연 세션만 받습니다.${projectNames().length > 1 ? " 바꾸면 그 프로젝트의 다음 번호로 옮깁니다." : ""}</span></div>
     <div class="qf"><label for="qref">참조 번호 <span class="opt">선택</span></label>
       <input id="qref" class="mono" maxlength="100" autocomplete="off" placeholder="#42, ISSUE-123" value="${esc(r.doc.ref)}">
       <span class="hint">비우면 spec이 물어봅니다. 커밋 메시지에 들어갑니다.</span></div>
+    <div class="qf"><label for="qbr">브랜치 <span class="opt">선택</span></label>
+      <input id="qbr" class="mono" maxlength="100" autocomplete="off" spellcheck="false" placeholder="develop" value="${esc(r.doc.branch)}">
+      <span class="hint">run이 이 브랜치에서 시작하고 커밋도 여기로 들어갑니다. 저장소에 없으면 그 저장소는 지금 브랜치에서. 비우면 모두 지금 브랜치에서.</span></div>
   </div>
   <div class="qf"><span class="lb" id="qedl">요청 본문 <span class="star">*</span></span>
     <div class="qed" id="qed" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="qedl" data-ph="무엇을 바꾸거나 고칠지 적어 주세요. 캡처는 쓰는 도중 그 자리에 Ctrl+V로 붙여 넣습니다.">${bodyHtml(r, r.doc.body)}</div>
@@ -2805,13 +2808,14 @@ function syncRequest() {
   drawBar()
 }
 
-// the editor, 참조 and the project are held while a save is out, so what is typed is not
+// the editor, 참조, 브랜치 and the project are held while a save is out, so what is typed is not
 // drawn over by the answer, whose image names may have changed
 function holdForm(on) {
   const e = $("qed")
   const ref = $("qref")
   if (e) e.contentEditable = on ? "false" : "true"
   if (ref) ref.disabled = on
+  if ($("qbr")) $("qbr").disabled = on
   if ($("qpj")) $("qpj").disabled = on
 }
 
@@ -2821,13 +2825,14 @@ async function saveRequest(r = rq, send = false) {
   if (!r || !r.doc || r.busy || r.up > 0) return
   const body = editorBody()
   const ref = $("qref") ? $("qref").value : r.doc.ref
+  const branch = $("qbr") ? $("qbr").value : r.doc.branch
   r.busy = true
   r.err = null
   holdForm(true)
   drawBar()
   try {
-    const j = await postReq({ op: "save", project: r.project, id: r.id, ref, body, ...(send ? { send: true } : {}) })
-    r.doc = { ...r.doc, body: j.body, ref: j.ref, state: j.state === "sent" ? "sent" : "draft" }
+    const j = await postReq({ op: "save", project: r.project, id: r.id, ref, branch, body, ...(send ? { send: true } : {}) })
+    r.doc = { ...r.doc, body: j.body, ref: j.ref, branch: typeof j.branch === "string" ? j.branch : "", state: j.state === "sent" ? "sent" : "draft" }
     r.dirty = false
     if (!send) r.flash = "저장됨"
   } catch (e) {
@@ -3081,7 +3086,7 @@ $("reqs").addEventListener("click", (e) => {
 
 $("reqs").addEventListener("input", (e) => {
   if (e.target.id === "qed") syncRequest()
-  else if (e.target.id === "qref" && rq) rq.dirty = true
+  else if ((e.target.id === "qref" || e.target.id === "qbr") && rq) rq.dirty = true
 })
 
 $("reqs").addEventListener("change", (e) => {
@@ -3148,7 +3153,7 @@ addEventListener("pagehide", () => {
   const r = rq
   if (!r || !r.doc || !r.dirty || r.busy || r.up > 0) return
   try {
-    fetch("/api/requests", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "save", project: r.project, id: r.id, ref: $("qref") ? $("qref").value : r.doc.ref, body: editorBody() }) })
+    fetch("/api/requests", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "save", project: r.project, id: r.id, ref: $("qref") ? $("qref").value : r.doc.ref, branch: $("qbr") ? $("qbr").value : r.doc.branch, body: editorBody() }) })
   } catch {}
 })
 

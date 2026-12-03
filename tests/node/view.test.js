@@ -295,6 +295,19 @@ test("a request is created with a number never given again, and listed in the ru
   assert.strictEqual((await v.op({ op: "create", project: "nope" })).code, 400)
 })
 
+test("a request's branch goes into request.md's 브랜치 without spaces or quotes, and comes back; none writes no line", async t => {
+  const v = await requestsOn(t)
+  await v.op({ op: "create" })
+  const s = await v.op({ op: "save", id: "req-1", ref: "", branch: ' feature/ "x" ', body: "본문" })
+  assert.strictEqual(s.body.branch, "feature/x")
+  assert.strictEqual(fs.readFileSync(path.join(v.dir("req-1"), "request.md"), "utf8"), '---\n참조: ""\n브랜치: "feature/x"\n---\n\n본문\n')
+  const got = await v.call("GET", "/api/request?project=proj&id=req-1")
+  assert.strictEqual(got.body.branch, "feature/x")
+  await v.op({ op: "save", id: "req-1", ref: "", body: "본문" })
+  assert.strictEqual(fs.readFileSync(path.join(v.dir("req-1"), "request.md"), "utf8"), '---\n참조: ""\n---\n\n본문\n')
+  assert.strictEqual((await v.op({ op: "save", id: "req-1", ref: "", branch: 3, body: "본문" })).code, 400)
+})
+
 test("a request moved to another project takes that project's next number, with its files and state", async t => {
   const v = await requestsOn(t)
   fs.mkdirSync(path.join(v.root, "shop", "active", "member0101"), { recursive: true })

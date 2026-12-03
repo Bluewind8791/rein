@@ -311,7 +311,7 @@ describe("hub (D219-D222)", () => {
     world(on, files, () => "이어서 진행", null, { fetch: fakeHub, run: host(files, { "1-spec.md": SPEC_TEXT }, git), env: { COMPUTERNAME: "PC-A" } })
     const r = (await relay($, RESUME)) as { result: string }
     expect(added).toEqual([["E:/proj", "worktree", "add", "-b", "rein/login-fix", TREE, "HEAD"]])
-    expect(r.result).toContain(`Its worktrees were made anew on this PC from HEAD: ${TREE} (from main).`)
+    expect(r.result).toContain(`Its worktrees were made anew on this PC: ${TREE} (from main).`)
     expect(files[`${TREE}/.rein/config.json`]).toBe(config)
     expect(r.result).not.toContain("EnterWorktree")
     expect(store.get("runs:proj/login-fix")).toEqual(expect.objectContaining({ stage: "build", planFiles: [`${TREE}/src/a.ts`], repos: [TREE], trees: [{ repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main", root: true }] }))

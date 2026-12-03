@@ -48,6 +48,18 @@ for (const p of snap.projects) {
   }
 }
 
+// each request as the server answers /api/request: its front matter and body
+for (const p of snap.projects) {
+  for (const q of p.requests) {
+    const src = fs.readFileSync(path.join(RUNS, p.name, "requests", q.id, "request.md"), "utf8").replace(/\r\n/g, "\n")
+    const [, fm = "", body = src] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(src) || []
+    const value = k => (new RegExp(`^${k}: "?(.*?)"?$`, "m").exec(fm) || [])[1] || ""
+    const to = path.join(out, "data", "requests", p.name, `${q.id}.json`)
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    fs.writeFileSync(to, JSON.stringify({ project: p.name, id: q.id, state: q.state, ref: value("참조"), branch: value("브랜치"), body: body.trim(), files: [] }))
+  }
+}
+
 for (const f of ["app.css", "md.js", "mascot.js", "crab.js", "guide.js"]) fs.copyFileSync(path.join(FRAME, f), path.join(out, f))
 fs.mkdirSync(path.join(out, "vendor", "pretendard"), { recursive: true })
 fs.copyFileSync(path.join(FRAME, "vendor/pretendard/PretendardVariable.woff2"), path.join(out, "vendor/pretendard/PretendardVariable.woff2"))

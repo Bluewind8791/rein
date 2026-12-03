@@ -406,7 +406,7 @@ function stageOf(runDir) {
 
 // A request the person writes on the local page before a run exists, for
 // /rein:spec req-N to start one on: ~/.rein/<project>/requests/req-N/ holds
-// request.md (참조 in its front matter, the body below, each image as
+// request.md (참조 and 브랜치 in its front matter, the body below, each image as
 // ![](brief/request-K.<ext>) where it stands), brief/ (the images and the
 // files the person added) and meta.json (the page's own: draft or sent).
 // open_run moves request.md and brief/ into the run and removes the folder.
@@ -425,14 +425,15 @@ const REQ_BODY_MAX = 200 * 1024
 const UPLOAD_MAX = 50 * 1024 * 1024
 const REF_MAX = 100
 
-// request.md's 참조 and body
+// request.md's 참조, 브랜치 (the branch the run works from; "" for each
+// repository's own) and body
 function parseRequest(src) {
   const { fm, body } = front(src.replace(/\r\n/g, "\n").split("\n"))
-  return { ref: fm["참조"] || "", body: body.join("\n").replace(/^\n+/, "").replace(/\s+$/, "") }
+  return { ref: fm["참조"] || "", branch: fm["브랜치"] || "", body: body.join("\n").replace(/^\n+/, "").replace(/\s+$/, "") }
 }
 
-function requestMd(ref, body) {
-  return `---\n참조: "${ref}"\n---\n\n${body.replace(/\s+$/, "")}\n`
+function requestMd(ref, body, branch = "") {
+  return `---\n참조: "${ref}"\n${branch ? `브랜치: "${branch}"\n` : ""}---\n\n${body.replace(/\s+$/, "")}\n`
 }
 
 // the first line of the body that is neither an image nor blank, as plain text
@@ -777,9 +778,10 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
   // they stand (request-1, request-2, …), and images it no longer shows
   // removed; send marks it sent. The body as written is answered.
   function saveRequest(dir, b) {
-    const { ref, body, send: sent } = b
+    const { ref, body, send: sent, branch = "" } = b
     if (typeof body !== "string" || body.length > REQ_BODY_MAX) return { code: 400, error: "the body is too long" }
     if (typeof ref !== "string" || ref.length > REF_MAX) return { code: 400, error: "bad ref" }
+    if (typeof branch !== "string" || branch.length > REF_MAX) return { code: 400, error: "bad branch" }
     const brief = path.join(dir, "brief")
     const have = new Set(listDir(brief).filter(d => d.isFile() && REQ_IMAGE.test(d.name)).map(d => d.name))
     const refs = imageRefs(body).filter(n => have.has(n))
@@ -805,11 +807,13 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       .replace(/\n{3,}/g, "\n\n")
       .trim()
     const cleanRef = ref.replace(/["\r\n\\]/g, "").trim()
-    fs.writeFileSync(path.join(dir, "request.md"), requestMd(cleanRef, text))
+    // a branch name has no spaces or quotes
+    const cleanBranch = branch.replace(/["\\\s]/g, "")
+    fs.writeFileSync(path.join(dir, "request.md"), requestMd(cleanRef, text, cleanBranch))
     const meta = readJson(path.join(dir, "meta.json")) || {}
     const state = sent === true || meta.state === "sent" ? "sent" : "draft"
     fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ ...meta, state, at: new Date().toISOString() }))
-    return { code: 200, body: text, ref: cleanRef, state }
+    return { code: 200, body: text, ref: cleanRef, branch: cleanBranch, state }
   }
 
   const projectOk = p => typeof p === "string" && NAME_OK(p) && projects().includes(p)
@@ -846,7 +850,7 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     if (!dir) return json(res, 404, { error: "no request" })
     if (op === "save") {
       const r = saveRequest(dir, b)
-      return r.code === 200 ? json(res, 200, { ok: true, body: r.body, ref: r.ref, state: r.state }) : json(res, r.code, { error: r.error })
+      return r.code === 200 ? json(res, 200, { ok: true, body: r.body, ref: r.ref, branch: r.branch, state: r.state }) : json(res, r.code, { error: r.error })
     }
     if (op === "move") {
       const to = b.to

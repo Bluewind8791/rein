@@ -76,7 +76,7 @@ describe("entering build", () => {
     await grade($)
     const r = await relay($, ADVANCE)
     expect(questions[0]).toContain("1-spec.md가 승인을 기다립니다. /rein:build를 입력하면 승인하고 build 단계로 넘어갑니다.")
-    expect(questions[0]).toContain("승인하면 이 저장소마다 지금 HEAD에서 run의 워크트리(.claude/worktrees/login-fix)를 만들고 그 안에서 작업합니다. 커밋 안 된 변경은 들어가지 않습니다. land의 커밋도 괄호 안의 브랜치로 들어갑니다: E:/proj (dev/feature-x), E:/proj/api (main)")
+    expect(questions[0]).toContain("승인하면 이 저장소마다 run의 워크트리(.claude/worktrees/login-fix)를 만들고 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: E:/proj (dev/feature-x), E:/proj/api (main)")
     expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(context(r)).toContain("The run is now in the build stage. Invoke the rein:build skill: spawn rein:planner to write agent/plan.md, then rein:worker to write the code (D176)")
     const adds = ran.filter(x => gitSub(x.argv) === "worktree").map(x => x.cwd)

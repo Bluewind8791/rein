@@ -34,8 +34,13 @@ const MESSAGE = "# 로그인\n\n## 커밋 메시지\n\n```text\n[ISSUE-1] 로그
 // one subcommand (or `<subcommand> <first argument>`) fail with git's words;
 // diff, what `git diff --name-status -z` and `--numstat -z` print; untracked,
 // a config HEAD does not hold, so the worktree is made without it; head, what
-// `rev-parse` prints (c-<folder> otherwise); ahead, what `rev-list` lists.
-type Git = { branch: string | null; changed?: string[]; committed?: string[]; fail?: Record<string, string>; diff?: { names: string; counts: string }; untracked?: boolean; head?: string; ahead?: string[] }
+// `rev-parse` prints (c-<folder> otherwise); ahead, what `rev-list` lists;
+// branches, the local branches `rev-parse --verify refs/heads/<name>` finds
+// (any, when not given); remote, the branches only origin has; behind, the
+// branch moved since the worktree was made (`merge-base --is-ancestor` says
+// no); holders, the other worktrees `worktree list` gives, with the branch
+// each has checked out.
+type Git = { branch: string | null; changed?: string[]; committed?: string[]; fail?: Record<string, string>; diff?: { names: string; counts: string }; untracked?: boolean; head?: string; ahead?: string[]; branches?: string[]; remote?: string[]; behind?: boolean; holders?: Record<string, string> }
 
 function gitHost(files: Record<string, string>, repos: Record<string, Git>, log: string[][], more: Host = {}): Host {
   return {
@@ -49,6 +54,11 @@ function gitHost(files: Record<string, string>, repos: Record<string, Git>, log:
       if (failed !== undefined) return { exitCode: 128, stderr: `${failed}\n` }
       if (sub === "symbolic-ref") return g?.branch ? { exitCode: 0, stdout: `${g.branch}\n` } : { exitCode: 1 }
       if (sub === "rev-parse" && args[0] === "--git-path") return { exitCode: 0, stdout: ".git/info/exclude\n" }
+      const ref = sub === "rev-parse" && args[0] === "--verify" ? /^refs\/(heads|remotes\/origin)\/(.+?)(\^\{commit\})?$/.exec(args.at(-1)!) : null
+      if (ref?.[1] === "heads" && g?.branches && !g.branches.includes(ref[2]!)) return { exitCode: 1 }
+      if (ref && ref[1] !== "heads" && !g?.remote?.includes(ref[2]!)) return { exitCode: 1 }
+      if (sub === "merge-base") return { exitCode: g?.behind ? 1 : 0 }
+      if (sub === "worktree" && args[0] === "list") return { exitCode: 0, stdout: Object.entries(g?.holders ?? {}).map(([w, b]) => `worktree ${w}\nHEAD c\nbranch refs/heads/${b}\n\n`).join("") }
       if (sub === "rev-parse") return { exitCode: 0, stdout: `${g?.head ?? `c-${cwd}`}\n` }
       if (sub === "rev-list") return { exitCode: 0, stdout: (g?.ahead ?? []).map(c => `${c}\n`).join("") }
       if (sub === "worktree" && args[0] === "add") {
@@ -126,6 +136,8 @@ describe("open_run makes no worktree", () => {
   })
 })
 
+// a spec naming the branch the run works from.
+const ON_DEVELOP = SPEC_TEXT.replace('참조: "없음"\n', '참조: "없음"\n브랜치: "develop"\n')
 const PLAN = (file: string) => `# 로그인
 
 ## 접근 방법
@@ -171,6 +183,59 @@ describe("worktrees at spec's approval and in build", () => {
     expect(files[`${WT}/.rein/config.json`]).toBe(QA)
     expect(await $.tool.call(write(`${TREE}/src/login.ts`))).toEqual(expect.objectContaining({ result: "ok" }))
     expect(await $.tool.call(write(`${WT}/src/a.ts`))).toEqual(expect.objectContaining({ result: "ok" }))
+  })
+
+  test("a 브랜치: the repository has: its worktree is made from that branch, which the approval names and land goes into", async ($, on) => {
+    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${DIR}/1-spec.md`]: ON_DEVELOP }
+    const log: string[][] = []
+    const questions: string[] = []
+    world(on, files, q => (questions.push(q), "승인"), { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main", branches: ["main", "develop"] } }, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("Approved. The run is now in the build stage.")
+    expect(questions[0]).toContain("괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: E:/proj (develop)")
+    expect(log).toContainEqual(["E:/proj", "worktree", "add", "-b", BRANCH, TREE, "refs/heads/develop"])
+    expect(record()?.trees).toEqual([{ ...HOME, start: "develop" }])
+  })
+
+  test("a 브랜치: only origin has gets a local branch made from origin's first", async ($, on) => {
+    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${DIR}/1-spec.md`]: ON_DEVELOP }
+    const log: string[][] = []
+    const questions: string[] = []
+    world(on, files, q => (questions.push(q), "승인"), { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main", branches: ["main"], remote: ["develop"] } }, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain("Approved.")
+    expect(questions[0]).toContain("E:/proj (develop, origin/develop에서 로컬 브랜치를 만듦)")
+    expect(log.filter(l => l[1] === "branch" || l[1] === "worktree")).toEqual([
+      ["E:/proj", "branch", "--track", "develop", "refs/remotes/origin/develop"],
+      ["E:/proj", "worktree", "add", "-b", BRANCH, TREE, "refs/heads/develop"],
+    ])
+    expect(record()?.trees).toEqual([{ ...HOME, start: "develop" }])
+  })
+
+  test("a 브랜치: none of the run's repositories has keeps the run in spec, asked of no one", async ($, on) => {
+    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${DIR}/1-spec.md`]: ON_DEVELOP }
+    const log: string[][] = []
+    const questions: string[] = []
+    world(on, files, q => (questions.push(q), "승인"), { stage: "spec", runId: "login-fix", trees: [] }, gitHost(files, { "E:/proj": { branch: "main", branches: ["main"] } }, log))
+    await grade($)
+    expect(text(await relay($, ADVANCE))).toContain(`The branch \`develop\` in 브랜치: of ${DIR}/1-spec.md's front matter is in none of the run's repositories (E:/proj), neither as a local branch nor as origin/develop`)
+    expect(questions).toEqual([])
+    expect(log.some(l => l[1] === "worktree")).toBe(false)
+    expect(record()?.stage).toBe("spec")
+  })
+
+  test("a repository the design names first is made from the approved spec's 브랜치 where it has it, else from its HEAD", async ($, on) => {
+    const [WEB, API] = ["E:/proj/web", "E:/proj/api"]
+    const [WT, AT] = [`${WEB}/.claude/worktrees/login-fix`, `${API}/.claude/worktrees/login-fix`]
+    const files: Record<string, string> = { "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, [`${TREE}/.git`]: GITFILE, [`${TREE}/.rein/config.json`]: QA, [`${WEB}/.git/HEAD`]: "", [`${WEB}/.rein/config.json`]: QA, [`${API}/.git/HEAD`]: "", [`${API}/.rein/config.json`]: QA, [`${DIR}/1-spec.md`]: ON_DEVELOP }
+    const log: string[][] = []
+    const repos = { "E:/proj": { branch: "develop" }, [WEB]: { branch: "main", branches: ["main", "develop"] }, [API]: { branch: "main", branches: ["main"] } }
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [{ ...HOME, start: "develop" }], frozen: { spec: ON_DEVELOP } }, gitHost(files, repos, log))
+    const plan = `# 로그인\n\n## 접근 방법\n\n로그인을 고친다.\n\n## 상세 설계\n\n### web/src/a.ts\n- 잠금을 보인다\n- 테스트 면제: 예시\n\n### api/src/b.ts\n- 잠금을 막는다\n- 테스트 면제: 예시\n${COVER}`
+    await $.tool.call({ tool: "Write", file_path: PLAN_FILE, content: plan } as never)
+    await $.agent.spawn({ tool_use_id: "w", prompt: "구현", description: "build", subagentType: "rein:worker" } as never)
+    expect(log.filter(l => l[1] === "worktree")).toEqual([[WEB, "worktree", "add", "-b", BRANCH, WT, "refs/heads/develop"], [API, "worktree", "add", "-b", BRANCH, AT, "HEAD"]])
+    expect(record()?.trees?.slice(1)).toEqual([{ repo: WEB, path: WT, branch: BRANCH, start: "develop" }, { repo: API, path: AT, branch: BRANCH, start: "main" }])
   })
 
   test("a worktree git cannot make keeps the run in spec", async ($, on) => {
@@ -261,7 +326,7 @@ describe("land in worktrees", () => {
       ["E:/proj", "branch", "-D", BRANCH],
     ])
     expect(text(r)).toContain("The run is finished.")
-    expect(context(r)).toContain("D60: the run's commit is in the main working tree of E:/proj")
+    expect(context(r)).toContain("D60: the run's commit is in E:/proj (branch main)")
     expect(record()).toBeUndefined()
   })
 
@@ -406,12 +471,51 @@ describe("land in worktrees", () => {
     expect(land.result).toEqual([PROJ, { repo: "E:/api", branch: "main", commit: "c-E:/api", removed: true }])
   })
 
-  test("the main tree on another branch than the run started from stops land before anything is committed", async ($, on) => {
+  test("the main tree on another branch than the run started from is left as it is: the commit goes into that branch by moving it", async ($, on) => {
     const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE }
     const log: string[][] = []
-    world(on, files, () => "커밋", LANDING, gitHost(files, { "E:/proj": { branch: "hotfix" }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"] } }, log))
-    expect(text(await relay($, ADVANCE))).toContain("the run cannot land yet: the main working tree E:/proj is on hotfix, not on main, where the run started from; the user switches it back to main.")
-    expect(log.some(l => l[1] === "commit" || l[1] === "cherry-pick")).toBe(false)
+    const questions: string[] = []
+    world(on, files, q => (questions.push(q), "커밋"), LANDING, gitHost(files, { "E:/proj": { branch: "hotfix" }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"] } }, log))
+    const r = await relay($, ADVANCE)
+    expect(questions[0]).toContain("E:/proj — main 브랜치에 넣음 (메인 작업 트리는 hotfix에 있으므로 건드리지 않음)")
+    expect(log.filter(l => ["commit", "cherry-pick", "rebase", "update-ref"].includes(l[1]!))).toEqual([
+      [TREE, "commit", "-q", "-m", "[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다."],
+      ["E:/proj", "update-ref", "-m", "rein: land login-fix", "refs/heads/main", `c-${TREE}`, "c-E:/proj"],
+    ])
+    expect(context(r)).toContain("D60: the run's commit is in E:/proj (branch main)")
+    const land = JSON.parse(files[`${REIN}/complete/login-fix/agent/land.json`] ?? "{}") as Land
+    expect(land.result).toEqual([{ repo: "E:/proj", branch: "main", commit: `c-${TREE}`, removed: true }])
+  })
+
+  test("a branch moved since the worktree was made gets the commit rebased onto it in the worktree before it moves", async ($, on) => {
+    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE }
+    const log: string[][] = []
+    world(on, files, () => "커밋", LANDING, gitHost(files, { "E:/proj": { branch: "hotfix" }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"], behind: true } }, log))
+    expect(text(await relay($, ADVANCE))).toContain("The run is finished.")
+    expect(log.filter(l => ["rebase", "update-ref"].includes(l[1]!))).toEqual([
+      [TREE, "rebase", "--autostash", "-q", "c-E:/proj"],
+      ["E:/proj", "update-ref", "-m", "rein: land login-fix", "refs/heads/main", `c-${TREE}`, "c-E:/proj"],
+    ])
+  })
+
+  test("a rebase git cannot do is undone and land stops, the branch not moved", async ($, on) => {
+    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE }
+    const log: string[][] = []
+    world(on, files, () => "커밋", LANDING, gitHost(files, { "E:/proj": { branch: "hotfix" }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"], behind: true, fail: { rebase: "CONFLICT (content): Merge conflict in src/login.ts" } } }, log))
+    const r = text(await relay($, ADVANCE))
+    expect(r).toContain(`the commit c-${TREE} is in the worktree ${TREE}, but main has commits made after the worktree, and rebasing the commit onto them in the worktree failed (CONFLICT (content): Merge conflict in src/login.ts). It was undone (rebase --abort)`)
+    expect(log).toContainEqual([TREE, "rebase", "--abort"])
+    expect(log.some(l => l[1] === "update-ref")).toBe(false)
+    expect(record()?.stage).toBe("land")
+    expect(record()?.trees?.[0]).toEqual({ ...HOME, commit: `c-${TREE}` })
+  })
+
+  test("the branch checked out in another worktree stops land before anything is committed", async ($, on) => {
+    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE }
+    const log: string[][] = []
+    world(on, files, () => "커밋", LANDING, gitHost(files, { "E:/proj": { branch: "hotfix", holders: { "E:/proj-main": "main" } }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"] } }, log))
+    expect(text(await relay($, ADVANCE))).toContain("the run cannot land yet: the branch main the commit goes into is checked out in the worktree E:/proj-main, which land does not touch; the user switches that worktree to another branch, or the main working tree E:/proj to main.")
+    expect(log.some(l => ["commit", "cherry-pick", "update-ref"].includes(l[1]!))).toBe(false)
   })
 
   test("a run started on a detached HEAD lands in the branch the main tree is on now, and not while it is still detached", async ($, on) => {
