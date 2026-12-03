@@ -339,6 +339,18 @@ test("images of the body are numbered in the order they stand when saved, and on
   assert.strictEqual((await v.op({ op: "save", id: "req-1", ref: "", body: "고침" })).body.state, "sent")
 })
 
+test("an image renamed onto the name of one the body dropped is kept", async t => {
+  const v = await requestsOn(t)
+  await v.op({ op: "create" })
+  await v.up("req-1", "image=1", Buffer.from("A"), "image/png")
+  await v.up("req-1", "image=1", Buffer.from("B"), "image/png")
+  const s = await v.op({ op: "save", id: "req-1", ref: "", body: "![](brief/request-2.png)" })
+  assert.strictEqual(s.body.body, "![](brief/request-1.png)")
+  const brief = path.join(v.dir("req-1"), "brief")
+  assert.deepStrictEqual(fs.readdirSync(brief), ["request-1.png"])
+  assert.strictEqual(fs.readFileSync(path.join(brief, "request-1.png"), "utf8"), "B")
+})
+
 test("a file the person adds keeps its name, but not one kept for images or one already there", async t => {
   const v = await requestsOn(t)
   await v.op({ op: "create" })

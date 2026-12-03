@@ -796,7 +796,9 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       for (const [from, to] of done.reverse()) try { renameHeld(to, from) } catch {}
       return { code: 500, error: `an image could not be renamed (${e.code || e.message}); try again` }
     }
-    for (const n of have) if (!names.has(n)) fs.rmSync(path.join(brief, n), { force: true })
+    // an image the body dropped may share its name with one just renamed onto it
+    const kept = new Set(names.values())
+    for (const n of have) if (!kept.has(n)) fs.rmSync(path.join(brief, n), { force: true })
     const text = body
       .replace(/\r\n/g, "\n")
       .replace(/!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)/g, (m, n) => (names.has(n) ? `![](brief/${names.get(n)})` : ""))
