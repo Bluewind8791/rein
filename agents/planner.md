@@ -270,7 +270,7 @@ Only when the person must apply something outside the repositories, add this sec
 ```
 
 - Each `###` heading of `## 상세 설계` is one file path and nothing else, except `— 새 파일` (or `(새 파일)`) after it. Put a path with spaces in backticks: `` ### `docs/my file.md` ``. The hook reads these headings for the run's files and repositories.
-- File paths are relative to the session root, or absolute. Every file must be inside a git repository, the session root's or another's, and never under `~/.rein`.
+- File paths are relative to the session root, or absolute. A path in `1-spec.md` or in a repository's own notes may be relative to that repository: when it is not the session root's, put its folder in front (`shop-web/src/order.ts`, not `src/order.ts`). Every file must be inside a git repository, the session root's or another's, and never under `~/.rein`.
 - `## 영향 범위` has one line for every path under `## 영향 범위` of `1-spec.md`. When `1-spec.md` says `없음`, write `없음` or the paths you found.
 
 ## What the hook reads

@@ -3242,7 +3242,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
     return { rule: "D168", reason: `a repository's config has e2e, so ${name} needs \`## e2e 확인\`: the screens aside checks in integration qa, one \`### <name>\` check each with \`- 앱:\`, \`- 할 일:\`, \`- 기대:\` and \`- 저장:\`, or the line \`없음\` when there is no screen to check.` }
   }
   if (!e2e && (checks?.length ?? 0) > 0) {
-    return { rule: "D168", reason: `no repository's config has e2e, so these checks would never run: ${checks!.map(k => k.name).join(", ")}. Leave \`## e2e 확인\` out (or only \`없음\` in it), or the user sets up e2e with the rein:setup skill.` }
+    return { rule: "D168", reason: `no repository's config has e2e, so these checks would never run: ${checks!.map(k => k.name).join(", ")}. The design's files lie in ${repos.join(", ")}, a relative path read from the session root ${root}; when a file belongs to another repository, put that repository's folder in front of its path. Otherwise leave \`## e2e 확인\` out (or only \`없음\` in it), or the user sets up e2e with the rein:setup skill.` }
   }
   const apps = Object.keys(e2e?.apps ?? {})
   const strays = (checks ?? []).filter(k => !apps.includes(k.app))
@@ -3262,7 +3262,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
     return { ...k, files: [...new Set(held)] }
   })
   if (unknown.length > 0) {
-    return { rule: "D168", reason: `these checks name a file on \`- 파일:\` that is neither a \`### <path>\` item of \`## 상세 설계\` nor an item of \`## 넘길 것\`: ${unknown.join(", ")}.` }
+    return { rule: "D168", reason: `these checks name a file on \`- 파일:\` that is neither a \`### <path>\` item of \`## 상세 설계\` nor an item of \`## 넘길 것\`: ${unknown.join(", ")}. A relative path is read from the session root ${root}, like the \`### <path>\` headings.` }
   }
   return { checks: named }
 }

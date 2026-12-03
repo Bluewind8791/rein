@@ -186,7 +186,7 @@ describe("agent/plan.md's checks and cover (D168)", () => {
     world(on, REPO(E2E), undefined, { stage: "build", runId: "login-fix" })
     const filed = (files: string) => CHECK_SECTION.replace("- 저장: 없음\n", `- 저장: 없음\n- 파일: ${files}\n`)
     const handoff = "\n## 넘길 것\n\n### fix.sql\n- DB에 적용한다\n"
-    expect(await built($, PLAN(filed("src/login.ts, src/nowhere.ts") + COVER))).toContain("D168: the worker cannot build from agent/plan.md yet: these checks name a file on `- 파일:` that is neither a `### <path>` item of `## 상세 설계` nor an item of `## 넘길 것`: detail (src/nowhere.ts).")
+    expect(await built($, PLAN(filed("src/login.ts, src/nowhere.ts") + COVER))).toContain("D168: the worker cannot build from agent/plan.md yet: these checks name a file on `- 파일:` that is neither a `### <path>` item of `## 상세 설계` nor an item of `## 넘길 것`: detail (src/nowhere.ts). A relative path is read from the session root E:/proj, like the `### <path>` headings.")
     expect(await built($, PLAN(filed("src/login.ts, FIX.sql") + handoff + COVER), { writes: { [`${DIR}/handoff/fix.sql`]: "update member set grade = 1;" } })).toContain("Build passed")
     const run = store.get("runs:proj/login-fix") as { planFiles: string[]; checks: { name: string; files?: string[] }[] }
     expect(run.checks.map(k => [k.name, k.files])).toEqual([["detail", [run.planFiles.find(f => f.endsWith("src/login.ts")), `${DIR}/handoff/fix.sql`]], ["stop-member", undefined]])
@@ -194,7 +194,9 @@ describe("agent/plan.md's checks and cover (D168)", () => {
 
   test("without e2e in the config: no section, or 없음, passes; checks that would never run do not", async ($, on) => {
     world(on, REPO(), undefined, { stage: "build", runId: "login-fix" })
-    expect(await built($, PLAN(CHECK_SECTION + COVER))).toContain("no repository's config has e2e, so these checks would never run: detail, stop-member")
+    const never = await built($, PLAN(CHECK_SECTION + COVER))
+    expect(never).toContain("no repository's config has e2e, so these checks would never run: detail, stop-member")
+    expect(never).toContain("The design's files lie in E:/proj, a relative path read from the session root E:/proj; when a file belongs to another repository, put that repository's folder in front of its path.")
     expect(await built($, PLAN("\n## e2e 확인\n\n없음\n" + COVER))).toContain("Build passed")
     expect((store.get("runs:proj/login-fix") as { checks?: unknown[] }).checks).toEqual([])
   })
