@@ -69,7 +69,7 @@ The result of advance, or the triage's answer and `mcp__rein__status`, tells you
 
 ### Waiting for the user (`e2e: wait`)
 
-When the design has e2e checks, the work qa passing does not start integration qa. The hook writes `5-checklist.md` in the run directory and nothing runs: a checklist by page, each page with the menus that reach it (`접근`) and its app, each check with what to do, what must show and the account to log in as. Tell the user, giving its absolute path, that they choose how to test:
+When the design has e2e checks, the work qa passing does not start integration qa. The hook writes `5-checklist.md` in the run directory and nothing runs: a checklist by page, each page with the menus that reach it (`접근`) and its app, each check with what to do, what must show and the account to log in as. When a check's `참고` starts with `선행:`, list those checks with what each waits for, so the user prepares it first: a check run before it fails for want of data. Tell the user, giving its absolute path, that they choose how to test:
 
 - by hand: they test the screens by the checklist and check every box (`- [x]`), the `배치 <id>` boxes of `## 화면 배치 대조` too, then type `/rein:land`;
 - by a browser agent: they type `/rein:e2e`, which runs them in Ego unless they ask for Aside; a check whose every expectation box they checked already does not run (it passes as theirs), and the hook checks the boxes of each check that passes;
