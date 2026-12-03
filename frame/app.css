@@ -314,7 +314,6 @@ a.hubst[href]:hover { text-decoration: underline; }
 .scard .stage { font-size: 12px; color: var(--now); }
 .scard .stage.ask { color: var(--work); } .scard .stage.halt { color: var(--bad); }
 .scard .stage.done { color: var(--done); } .scard .stage.held { color: var(--mute); }
-.scard .ag { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding-top: 6px; margin-top: 4px; border-top: 1px solid var(--line); }
 .scard .sum { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px; }
 .sum .goal { margin: 0; font-size: 12px; color: var(--ink2); line-height: 1.55; }
 .sum .sumrow { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 8px; font-size: 12px; color: var(--ink2); }
@@ -327,14 +326,6 @@ a.hubst[href]:hover { text-decoration: underline; }
 .sum .qh { font: 600 11px var(--mono); padding-top: 2px; }
 .sum .qa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 7px; }
 .sum .qa .m { font: 600 11px var(--mono); padding-top: 1px; }
-.agent { display: flex; align-items: center; gap: 7px; font: 11.5px var(--mono); color: var(--ink2); padding: 1px 0; min-width: 0; }
-.agent > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent .bad { color: var(--bad); }
-.pd { width: 7px; height: 7px; border-radius: 50%; background: var(--work); flex: none; }
-.pd.main { background: var(--mute); }
-@media (prefers-reduced-motion: no-preference) { .pd.pulse { animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } }
-.marks { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
-.mark { font: 11px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--badbg); color: var(--bad-ink); }
 
 /* the timeline folded to its stage marks, beside 1-mockup.html */
 .rail { display: flex; flex-direction: column; align-items: center; }

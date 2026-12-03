@@ -18,7 +18,7 @@ import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, TOBE_FILE } from "./lib/mocku
 import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, sendDrafts, unmarked, type Comment } from "./lib/comments.ts"
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
-import { frameStatus, MAIN, type Activity, type End, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
+import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
 import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
@@ -60,11 +60,10 @@ const GOTO = "mcp__rein__goto"
 const COMMENT = "mcp__rein__comment"
 // where a prompt the user typed comes from; absent, the user's own too.
 const USER_ORIGINS = new Set<string>(["composer", "bridge", "sdk"])
-// the activity the frame shows, by agentId, in this session's memory and
-// the run's frame.json only. A tool call is far too frequent for $.store,
-// and the lock mutate takes would put every agent's tools in one queue; the run
-// record stays the run's state alone. Nothing here outlives the session.
-const activity = new Map<string, Activity>()
+// the main session's AskUserQuestion is open: the frame shows the run as
+// waiting for the person. In this session's memory and the run's frame.json
+// only; the run record stays the run's state alone.
+let asking = false
 // the run whose status the hook writes for the frame, and its frame.json,
 // FRAME_FILE in the run folder.
 const FRAME_FILE = "agent/frame.json"
@@ -168,8 +167,7 @@ const NEXT: Partial<Record<Stage, { artifact: string; to: Stage; entry: (run: Ru
   spec: { artifact: "1-spec.md", to: "build", entry: buildEntry },
 }
 
-// the run the frame shows, the last one this session had; the chip hook
-// keeps the activity against it.
+// the run the frame shows, the last one this session had.
 let lastRun: Run | undefined
 let base: string | undefined
 let queue: Promise<void> = Promise.resolve()
@@ -1314,7 +1312,7 @@ async function redraw($: EngineInterface, run: Run): Promise<void> {
 // active/<runId> again (gone). A write that fails must not stop the session;
 // the next change writes the whole status again.
 function writeFrame($: EngineInterface, runId: string, file: string, run: Run): Promise<void> {
-  const status = frameStatus(run, activity, Date.now())
+  const status = frameStatus(run, asking, Date.now())
   queue = queue.then(async () => {
     if (gone.has(runId)) return
     await $.fs.write(file, JSON.stringify(status))
@@ -1347,26 +1345,6 @@ function withFrameUrl(out: ToolCallResult): ToolCallResult {
   if (url === undefined || typeof out.result !== "string") return out
   frameUrl = undefined
   return { ...out, result: `${out.result} The run's progress and files are shown in the Rein frame, now served at ${url}; give the user this URL to open in their browser.` }
-}
-
-// an agent's tool call as the chip reads it. The same tool called again
-// raises the count; a different tool starts the count over, which is what
-// lets a chip read the tool and how many of it in a row.
-function toolBegan(agentId: string, tool: string): void {
-  const was = activity.get(agentId)
-  activity.set(agentId, { tool, count: was?.tool === tool ? was.count + 1 : 1, running: true, end: "ok", since: Date.now() })
-}
-
-function toolEnded(agentId: string, end: End, rule?: string): void {
-  const was = activity.get(agentId)
-  if (was !== undefined) activity.set(agentId, { ...was, running: false, end, rule, until: Date.now() })
-}
-
-// A Rein refusal names the rule it refused by first ("D110: ..."); a deny
-// from anywhere else has none.
-function ruleOf(deny: string): string | undefined {
-  const head = deny.split(":")[0]
-  return head !== undefined && /^[A-Z]\d+$/.test(head) ? head : undefined
 }
 
 // every ~/.rein/<project>/rules/*.md as it stands when the run opens,
@@ -1605,8 +1583,6 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
   })
   await trace($, run, { ev: "stage", from: null, to: "spec" })
   await writeInfo($, run, "active", "open")
-  // the activity is the open run's; the one before it is gone.
-  activity.clear()
   await openFrame($, run)
   // the request written in the frame, before the pasted images go to brief/.
   let fromRequest = ""
@@ -5911,30 +5887,26 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  // the chip. This is registered before the tool.call that judges, so
-  // next(e) is that one and a Rein refusal comes back as out.deny: the frame
-  // shows the hook stopping an agent, which is the one thing the stages'
-  // marks do not carry. The chip waits until the session has a run.
+  // the main session's question to the person, shown in the frame as the run
+  // waiting for them while it is open. This is registered before the
+  // tool.call that judges, so the wrap is over the whole of it.
   // The matcher is what makes two tool.call hooks legal at all: the engine
   // refuses a second registration of an event without one. `{ tool: /./ }`
-  // matches every call, so the wrap is over the whole of the judging hook.
+  // matches every call.
   // It also makes sure of the frame server once the call opened the run or
   // moved its stage (ensureFrame), and tells the main session a server it
   // started in a Rein tool's result.
   on("tool.call", { tool: /./ }, async ($, e, next) => {
     const { tool, agentId } = e as { tool: string; agentId?: string }
-    const run = lastRun
-    // The main session has no agent card, so its chip is the lane's heading.
-    const who = typeof agentId === "string" ? agentId : MAIN
-    if (run !== undefined) {
-      toolBegan(who, tool)
-      await redraw($, run)
+    const asks = typeof agentId !== "string" && tool === "AskUserQuestion"
+    if (asks) {
+      asking = true
+      if (lastRun !== undefined) await redraw($, lastRun)
     }
     const out = await next(e)
-    if (run !== undefined) {
-      toolEnded(who, out.deny !== undefined ? "deny" : out.isError === true ? "error" : "ok", out.deny === undefined ? undefined : ruleOf(out.deny))
-      // the run as the call left it, so a stage it moved stays moved.
-      await redraw($, lastRun ?? run)
+    if (asks) {
+      asking = false
+      if (lastRun !== undefined) await redraw($, lastRun)
     }
     if (lastRun !== undefined) await ensureFrame($, lastRun)
     return agentId === undefined && tool.startsWith("mcp__rein__") ? withFrameUrl(out) : out

@@ -1,7 +1,7 @@
 import { describe, expect } from "claude-code/testing"
-import { chip, fmtDur, frameState, frameStatus, progressView, type FrameStatus } from "../hooks/lib/pane.ts"
+import { frameState, frameStatus, progressView, type FrameStatus } from "../hooks/lib/pane.ts"
 import type { Run } from "../hooks/lib/state.ts"
-import { relay, DIR, gates, ran, REIN, SPEC_TEXT, world, type Host, test } from "./world.ts"
+import { relay, DIR, ran, REIN, SPEC_TEXT, world, type Host, test } from "./world.ts"
 
 // the frame. From when a run opens or is picked back up until it leaves
 // active, the hook writes the run's status to agent/frame.json in the run
@@ -16,8 +16,6 @@ const URL = "http://127.0.0.1:7357/"
 const status = (files: Record<string, string>): FrameStatus => JSON.parse(files[FRAME]!) as FrameStatus
 
 const RUN = (over: Partial<Run> = {}): Run => ({ v: 2, stage: "build", runId: "login-fix", rules: [], writes: [], retries: 0, ...over }) as Run
-
-const ACT = (over = {}) => ({ tool: "Bash", count: 1, running: false, end: "ok" as const, since: 0, until: 1234, ...over })
 
 const open = (h: { tool: { call: (e: never) => Promise<unknown> } }) => h.tool.call({ tool: "mcp__rein__open_run", runId: "login-fix" } as never)
 
@@ -191,95 +189,9 @@ describe("the frame server", () => {
   })
 })
 
-describe("the activity chip (U79, D202)", () => {
-  test("the chip is the tool, its count in a row, how long it took and how it ended", async () => {
-    // zoetrope's form: the hammer stands, the mark comes after, a run of the
-    // same tool shows its count and a single call the time it took.
-    expect(chip(ACT({ running: true, count: 5 }))).toBe("⚒ Bash ×5")
-    expect(chip(ACT({ count: 5 }))).toBe("⚒ Bash ×5 ✓")
-    expect(chip(ACT())).toBe("⚒ Bash 1.2s ✓")
-    expect(chip(ACT({ tool: "Read", end: "error" as const }))).toBe("⚒ Read 1.2s ✗")
-    expect(chip(ACT({ tool: "Read", end: "deny" as const, rule: "D175" }))).toBe("⚒ Read 1.2s ⊘ D175")
-  })
-
-  test("a duration is written as zoetrope writes it", async () => {
-    expect([847, 1234, 42_000, 123_000].map(fmtDur)).toEqual(["847ms", "1.2s", "42s", "2m3s"])
-  })
-
-  // the grader reads 1-spec.md, which leaves it on the run (a grade.md
-  // spends the grader, so its pill would be gone).
-  const READING = (agentId: string | undefined, file = "1-spec.md") => ({ tool: "Read", file_path: `${DIR}/${file}`, agentId })
-  const spawnGrader = async ($: { agent: { spawn: (e: never) => Promise<unknown> } }) =>
-    ((await $.agent.spawn({ tool_use_id: "g", prompt: "grade", description: "grade", subagentType: "rein:grader", background: true } as never)) as { agentId?: string }).agentId
-
-  // a run opened, so the hook writes frame.json.
-  const opened = async ($: { tool: { call: (e: never) => Promise<unknown> } }, on: Parameters<typeof world>[0], files: Record<string, string>, host: Host = {}) => {
-    world(on, files, () => undefined, null, host)
-    await open($)
-    files[`${DIR}/1-spec.md`] = SPEC_TEXT
-  }
-  const pill = (files: Record<string, string>, name: string) => status(files).view.pills.find(p => p.name === name)
-
-  test("a finished call settles the chip on the agent's pill", async ($, on) => {
-    const files: Record<string, string> = {}
-    await opened($, on, files)
-    await $.tool.call(READING(await spawnGrader($)) as never)
-    expect(pill(files, "grader")).toMatchObject({ pulse: true, end: "ok" })
-    expect(pill(files, "grader")?.chip).toMatch(/^⚒ Read \d+ms ✓$/)
-  })
-
-  test("a call that errored marks the chip", async ($, on) => {
-    const files: Record<string, string> = {}
-    await opened($, on, files, { call: (tool: string) => (tool === "Read" ? { isError: true, result: "no such file", text: "no such file" } : undefined) })
-    await $.tool.call(READING(await spawnGrader($)) as never)
-    expect(pill(files, "grader")).toMatchObject({ end: "error" })
-    expect(pill(files, "grader")?.chip).toMatch(/^⚒ Read \d+ms ✗$/)
-  })
-
-  // The chip hook wraps the one that judges, so what Rein refused is shown
-  // too, with the rule it was refused by.
-  test("a call Rein refused is shown with its rule", async ($, on) => {
-    const files: Record<string, string> = {}
-    await opened($, on, files)
-    files[`${DIR}/2-plan.md`] = "x"
-    const out = (await $.tool.call(READING(await spawnGrader($), "2-plan.md") as never)) as { deny?: string }
-    expect(out.deny).toContain("D175")
-    expect(pill(files, "grader")).toMatchObject({ end: "deny" })
-    expect(pill(files, "grader")?.chip).toMatch(/^⚒ Read \d+ms ⊘ D175$/)
-  })
-
-  test("the main session's own call takes the first pill, which does not breathe", async ($, on) => {
-    const files: Record<string, string> = {}
-    await opened($, on, files)
-    await $.tool.call({ tool: "Read", file_path: `${DIR}/1-spec.md` } as never)
-    expect(status(files).view.pills[0]).toMatchObject({ id: "main", name: "main", pulse: false, end: "ok" })
-  })
-
-  test("a call in flight is shown running, its time left to the page's clock", async ($, on) => {
-    const files: Record<string, string> = {}
-    let release = () => {}
-    let began = () => {}
-    const reached = new Promise<void>(r => (began = r))
-    await opened($, on, files, { call: (tool: string) => (tool === "Read" ? (began(), undefined) : undefined) })
-    const agentId = await spawnGrader($)
-    gates[`${DIR}/1-spec.md`] = new Promise<void>(r => (release = r))
-    const slow = $.tool.call(READING(agentId) as never)
-    await reached
-    const p = pill(files, "grader")
-    expect(p?.chip).toBe("⚒ Read")
-    expect(typeof p?.since).toBe("number")
-    expect(p?.end).toBeUndefined()
-    release()
-    await slow
-    delete gates[`${DIR}/1-spec.md`]
-    expect(pill(files, "grader")?.since).toBeUndefined()
-    expect(pill(files, "grader")?.chip).toMatch(/^⚒ Read \d+ms ✓$/)
-  })
-})
-
 describe("what the frame shows", () => {
   test("the chain: passed, the one the run is in, still to come", async () => {
-    const v = progressView(RUN(), new Map())
+    const v = progressView(RUN())
     expect(v.runId).toBe("login-fix")
     expect(v.stages).toEqual([
       { name: "spec", tone: "done" },
@@ -291,32 +203,15 @@ describe("what the frame shows", () => {
     ])
   })
 
-  test("a halted run marks the stage it is in, and says so", async () => {
-    const v = progressView(RUN({ stage: "qa-integration", halt: { rule: "D173", reason: "x" } }), new Map())
+  test("a halted run marks the stage it is in", async () => {
+    const v = progressView(RUN({ stage: "qa-integration", halt: { rule: "D173", reason: "x" } }))
     expect(v.stages[4]).toEqual({ name: "e2e", tone: "bad" })
-    expect(v.marks).toEqual(["멈춤 D173"])
   })
 
-  test("what the run already knows, in its own words", async () => {
-    expect(progressView(RUN({ retries: 2, failFile: `${DIR}/agent/review.md` }), new Map()).marks).toEqual([`실패 기록 ${DIR}/agent/review.md`])
-  })
-
-  test("a run stopped for the main session's decision shows the stop, and no count", async () => {
-    const marks = progressView(RUN({ stage: "review", retries: 5, halt: { rule: "failure-route", reason: "stopped", file: "f.md" } }), new Map()).marks
-    expect(marks).toContain("멈춤 failure-route")
-    expect(marks.some(m => m.includes("재시도"))).toBe(false)
-  })
-
-  test("a pill per agent of the stage, the main session's first", async () => {
-    const acts = new Map([
-      ["main", ACT({ tool: "Read" })],
-      ["agent-1", ACT({ count: 3, running: true })],
-    ])
-    const v = progressView(RUN({ worker: "agent-1", reviewer: "agent-2" }), acts)
+  test("a pill per agent of the stage", async () => {
+    const v = progressView(RUN({ worker: "agent-1", reviewer: "agent-2" }))
     expect(v.pills).toEqual([
-      { id: "main", name: "main", pulse: false, chip: "⚒ Read 1.2s ✓", end: "ok" },
-      // a run of calls in flight shows its count, and no clock.
-      { id: "agent-1", name: "worker", pulse: true, chip: "⚒ Bash ×3" },
+      { id: "agent-1", name: "worker", pulse: true },
       { id: "agent-2", name: "reviewer", pulse: true },
     ])
   })
@@ -328,35 +223,34 @@ describe("the run's worktrees", () => {
       { repo: "D:/a", path: "D:/a/.claude/worktrees/login-fix", branch: "rein/login-fix", start: "main", root: true as const },
       { repo: "D:/b", path: "D:/b/.claude/worktrees/login-fix", branch: "rein/login-fix", start: null },
     ]
-    expect(frameStatus(RUN({ trees }), new Map(), 1).trees).toEqual([
+    expect(frameStatus(RUN({ trees }), false, 1).trees).toEqual([
       { repo: "D:/a", branch: "rein/login-fix", start: "main" },
       { repo: "D:/b", branch: "rein/login-fix", start: null },
     ])
-    expect(frameStatus(RUN(), new Map(), 1).trees).toEqual([])
+    expect(frameStatus(RUN(), false, 1).trees).toEqual([])
   })
 })
 
 describe("the run's state", () => {
   test("halted while it is halted", async () => {
-    expect(frameState(RUN({ halt: { rule: "D173", reason: "x" } }), new Map())).toBe("halt")
+    expect(frameState(RUN({ halt: { rule: "D173", reason: "x" } }), false)).toBe("halt")
   })
 
   test("waiting for the person while spec stopped for their approval", async () => {
-    expect(frameState(RUN({ stage: "spec", waits: { stage: "spec", hash: "h" } }), new Map())).toBe("ask")
+    expect(frameState(RUN({ stage: "spec", waits: { stage: "spec", hash: "h" } }), false)).toBe("ask")
     // a mark left from a stage the run has left is no wait.
-    expect(frameState(RUN({ waits: { stage: "spec", hash: "h" } }), new Map())).toBe("run")
+    expect(frameState(RUN({ waits: { stage: "spec", hash: "h" } }), false)).toBe("run")
   })
 
   test("waiting for the person while integration qa waits for their test, or an ego check is in their hands", async () => {
-    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "wait" } }), new Map())).toBe("ask")
+    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "wait" } }), false)).toBe("ask")
     const handed = { name: "c", minutes: 5, spent: 0, ego: { profile: "p", space: "s", handoff: "로그인해 주세요" } }
-    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "ego", checks: [handed] as never } }), new Map())).toBe("ask")
-    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "ego", checks: [{ ...handed, ego: { ...handed.ego, resumed: true } }] as never } }), new Map())).toBe("run")
+    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "ego", checks: [handed] as never } }), false)).toBe("ask")
+    expect(frameState(RUN({ stage: "qa-integration", e2e: { path: "ego", checks: [{ ...handed, ego: { ...handed.ego, resumed: true } }] as never } }), false)).toBe("run")
   })
 
   test("waiting for the person while the main session's question is open, going on otherwise", async () => {
-    expect(frameState(RUN(), new Map([["main", ACT({ tool: "AskUserQuestion", running: true })]]))).toBe("ask")
-    expect(frameState(RUN(), new Map([["main", ACT({ tool: "AskUserQuestion" })]]))).toBe("run")
-    expect(frameState(RUN(), new Map([["agent-1", ACT({ tool: "AskUserQuestion", running: true })]]))).toBe("run")
+    expect(frameState(RUN(), true)).toBe("ask")
+    expect(frameState(RUN(), false)).toBe("run")
   })
 })

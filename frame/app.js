@@ -160,12 +160,6 @@ function fmtSpan(ms) {
   return d > 0 ? `${d}일 ${h % 24}시간` : h > 0 ? `${h}시간 ${m % 60}분` : `${m}분`
 }
 
-function fmtClock(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const m = Math.floor(s / 60), h = Math.floor(m / 60)
-  return h > 0 ? `${h}:${pad(m % 60)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
-}
-
 function fmtSize(n) {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
@@ -776,21 +770,10 @@ function statusCard(run) {
   } else {
     what = `${st}에서 ${STATUS[run.status]} · ${fmtDate(run.closed || run.touched)}`
   }
-  let ag = ""
-  if (run.view) {
-    const pills = (run.view.pills || []).map((p) => {
-      const bad = p.end === "error" || p.end === "deny" ? ' class="bad"' : ""
-      const chip = p.chip ? ` <span${bad}>${esc(p.chip)}</span>` : ""
-      const since = p.since ? ` <span data-since="${p.since}"></span>` : ""
-      return `<div class="agent" title="${esc(p.name)}${p.chip ? ` ${esc(p.chip)}` : ""}"><span class="pd ${p.pulse ? "pulse" : "main"}"></span><span>${esc(p.name)}${chip}${since}</span></div>`
-    }).join("")
-    const marks = (run.view.marks || []).length ? `<div class="marks">${run.view.marks.map((m) => `<span class="mark">${esc(m)}</span>`).join("")}</div>` : ""
-    if (pills || marks) ag = `<div class="ag">${pills}${marks}</div>`
-  }
   const s = run.summary
   const title = s && s.title ? Md.inline(s.title, { href: linkHref(run) }) : esc(run.slug)
   return `<div class="scard">${Crab.svg(CRAB[run.status], 48)}` +
-    `<div class="shd"><b class="rtitle">${title}</b><div class="stage ${CARD[run.status]}">${what}</div></div>${summary(run)}${ag}</div>`
+    `<div class="shd"><b class="rtitle">${title}</b><div class="stage ${CARD[run.status]}">${what}</div></div>${summary(run)}</div>`
 }
 
 // a link in a run file, relative to dir of the run folder ("" or "agent/")
@@ -2441,11 +2424,10 @@ function evKey(e) {
   return false
 }
 
-// elapsed times that count up: the current stage and calls in flight
+// elapsed times that count up: the current stage and the run's age
 function tick() {
   const now = Date.now() + skew
   document.querySelectorAll("[data-from]").forEach((el) => { el.textContent = fmtElapsed(now - Number(el.dataset.from)) })
-  document.querySelectorAll("[data-since]").forEach((el) => { el.textContent = fmtClock(now - Number(el.dataset.since)) })
   document.querySelectorAll("[data-age]").forEach((el) => { el.textContent = fmtAge(now - Number(el.dataset.age)) })
 }
 
