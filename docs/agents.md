@@ -13,7 +13,7 @@
 
 ## Rein 서브에이전트
 
-`rein:slug`, `rein:collator`, `rein:planner`를 뺀 나머지는 훅이 프롬프트를 run 상태로 통째로 씁니다. 메인 세션이 쓴 프롬프트는 버립니다. `rein:planner`는 메인 세션의 프롬프트(spec 승인 뒤 사용자가 덧붙인 말)를 두고, 훅이 그 뒤에 spec·워크트리·룰·지식·실패 파일을 붙입니다.
+`rein:slug`, `rein:collator`, `rein:planner`, `rein:triage`, `rein:retro-reader`, `rein:retro`를 뺀 나머지는 훅이 프롬프트를 run 상태로 통째로 씁니다. 메인 세션이 쓴 프롬프트는 버립니다. 단, `rein:as-is`가 사용자가 다르다고 한 화면을 다시 그릴 때는 그 화면을 짚은 메인 세션의 말을 과제에 넣습니다. `rein:triage`·`rein:retro-reader`·`rein:retro`에는 스킬이 정한 것만 메인 세션이 넘깁니다. `rein:planner`는 메인 세션의 프롬프트(spec 승인 뒤 사용자가 덧붙인 말)를 두고, 훅이 그 뒤에 spec·워크트리·룰·지식·실패 파일을 붙입니다.
 
 | 에이전트 | 단계 | 하는 일 | 모델 |
 |---|---|---|---|
@@ -51,7 +51,7 @@ worker는 강제를 최소로 둡니다. 쓰기는 `.git` 안, `.rein/config.jso
 
 - `answer` 없이 부르면 아무것도 바꾸지 않고, 받는 라벨과 훅만 아는 사실(실패, 바뀐 config 등)을 알려 줍니다.
 - 라벨이 아닌 답은 무시합니다. 사용자 원문은 `said`에 담겨 trace에 남습니다.
-- **반드시 사용자의 답이어야 하는 자리**: spec 승인, 커밋 승인, 메인 세션의 `git commit`. 설계는 승인받지 않습니다.
+- **반드시 사용자의 답이어야 하는 자리**: spec 승인, 커밋 승인, 메인 세션의 `git commit`. 설계는 승인받지 않습니다. autopilot run에서는 훅 결과가 그렇다고 할 때 spec 승인과 run의 커밋을 메인 세션이 `said: "autopilot"`으로 넘깁니다.
 
 ## 이동 — `goto`
 
@@ -61,7 +61,7 @@ worker는 강제를 최소로 둡니다. 쓰기는 `.git` 안, `.rein/config.jso
 훅은 그 단계에 들어갈 때처럼 상태를 맞춥니다.
 
 - build 뒤로 갈 때 `agent/plan.md`가 바뀌었으면 다시 읽습니다. 읽지 못하면 거부합니다.
-- 뒤 단계의 결과는 지웁니다.
+- 뒤 단계의 결과는 지웁니다. 같은 설계로 `review`에 가면 나눈 리뷰의 묶음은 남기고 실패했거나 바뀐 묶음만 다시 리뷰합니다.
 - `land`로 가도 커밋은 사용자 승인이 필요합니다.
 
 서브에이전트는 `advance`·`goto`·`park`·`resume`을 부르지 못합니다.

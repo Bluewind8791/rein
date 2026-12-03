@@ -203,7 +203,7 @@ export function layoutFailsText(dir: string, fails: { id: string; mockup?: strin
       `- 다른 곳: ${f.diffs}`,
       `- 연속으로 다른 횟수: ${f.count}`,
       ...(f.count >= MEASURE_AT
-        ? [`- ${f.count}번 연속 달랐습니다. 고치기 전에 to-be의 요소 측정(${dir}/${MOCKUP_SHOTS}/${f.id}.boxes.txt)${f.measured.length > 0 ? `과 구현 화면의 측정(${f.measured.map(m => `${dir}/${m}`).join(", ")})` : ""}을 비교하고, 원인을 한 문장으로 dev-items.md의 그 파일 항목에 적은 뒤 그 원인을 한 번에 고치세요.`]
+        ? [`- ${f.count}번 연속 달랐습니다. 고치기 전에 to-be의 요소 측정(${dir}/${MOCKUP_SHOTS}/${f.id}.boxes.txt)${f.measured.length > 0 ? `과 구현 화면의 측정(${f.measured.map(m => `${dir}/${m}`).join(", ")})` : ""}을 비교하고, 원인을 한 문장으로 정한 뒤 그 원인을 한 번에 고치세요.`]
         : []),
       "",
     ]),

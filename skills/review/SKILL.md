@@ -89,7 +89,7 @@ When the reviewer is done, call `mcp__rein__status` and act on the stage:
 
 - `qa`: the review passed. Invoke the `rein:qa` skill.
 - `build`: the review failed; `failFile` is `review.md`. Invoke the `rein:build` skill: its planner judges first whether the design must change.
-- still `review`, `halt: failure-route`: the failures since the run entered build (the reviewer's, or a failed precheck) reached the hook's limit, so the run stopped. Read the file the halt names (`review.md` or `precheck.md`) and decide with the user, when it is not plain, whether build tries again (`mcp__rein__advance` with `build로 보냄`), the spec itself must change (`mcp__rein__goto` with `spec`), or the run stops (`mcp__rein__park`). Then invoke the skill of the stage the run went to. Do not spawn the reviewer again during this halt.
+- still `review`, `halt: failure-route`: the failures since the spec was approved or the run was last moved with `goto` (the reviewer's, or a failed precheck) reached the hook's limit, so the run stopped. Read the file the halt names (`review.md` or `precheck.md`) and decide with the user, when it is not plain, whether build tries again (`mcp__rein__advance` with `build로 보냄`), the spec itself must change (`mcp__rein__goto` with `spec`), or the run stops (`mcp__rein__park`). Then invoke the skill of the stage the run went to. Do not spawn the reviewer again during this halt.
 - still `review`: the reviewer wrote nothing that passed the hook. Spawn it again with the same task. In a split review, status names the groups still to review; spawn a reviewer for each of them.
 
 ## Moving the run

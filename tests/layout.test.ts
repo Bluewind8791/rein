@@ -164,7 +164,7 @@ describe("the layout boxes of 5-checklist.md", () => {
     const check = { name: "detail", app: "admin", page: "회원상세", route: "회원 > 회원상세", todo: "본다", expect: "우수회원", saves: false }
     world(on, files, undefined, { ...RUN, checks: [check] }, host)
     await relay($, ADVANCE)
-    expect(files[LIST]).toContain("- aside에 맡기려면: `/rein:e2e`")
+    expect(files[LIST]).toContain("- 브라우저 에이전트에 맡기려면: `/rein:e2e`")
     expect(files[LIST]).toContain("- **detail**\n  - 할 일: 본다\n  - 기대:\n    - [ ] 우수회원\n")
     expect(files[LIST]).toContain("- [ ] **배치 order0101**")
     files[LIST] = files[LIST]!.replace("    - [ ] 우수회원", "    - [x] 우수회원")

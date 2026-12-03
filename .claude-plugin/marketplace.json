@@ -7,7 +7,7 @@
     {
       "name": "rein",
       "source": "./",
-      "description": "Workflow harness that enforces the spec, plan, dev, review, qa and land stages with function hooks."
+      "description": "Workflow harness that runs the spec, build, review, qa and land stages with function hooks."
     }
   ]
 }

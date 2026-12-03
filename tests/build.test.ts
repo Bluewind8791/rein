@@ -396,7 +396,7 @@ describe("failures go back to build", () => {
     world(on, files, undefined, { ...BUILD_RUN, stage: "review", worker: undefined, writes: FILES, retries: 4, reviewer: "agent-rein:reviewer" })
     const review = "## 설계 대조\n\n판정: 실패\n\nx\n\n## 룰 체크\n\n적용 대상 없음\n\n## 정확성\n\n판정: 통과\n\n## spec 대조\n\n판정: 통과\n"
     const r = await $.tool.call(write(FAILED, review, "agent-rein:reviewer"))
-    expect(context(r)).toContain("failure-route: failure 5 since the run entered build")
+    expect(context(r)).toContain("failure-route: failure 5 since the spec was approved or the run was last moved with goto")
     expect(record()).toEqual(expect.objectContaining({ stage: "review", halt: expect.objectContaining({ rule: "failure-route" }) }))
     const asked = (await $.tool.call(ADVANCE)) as { result: string }
     expect(asked.result).toContain(`"build로 보냄"`)

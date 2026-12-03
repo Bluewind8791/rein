@@ -1,7 +1,7 @@
 # 4. review — 리뷰
 
-바뀐 코드를 읽기만 하고 판정합니다. reviewer는 아무것도 실행하지 않습니다 — 테스트는 qa의 일입니다. 다만 config에 `precheck`가 있으면 그 전에 훅이 그 명령을 돌립니다([기계 검사](#기계-검사-precheck)).
-코드를 쓴 세션이 채점하지 않도록, 판정은 `rein:reviewer`만 합니다. `review.md`는 그 에이전트만 쓸 수 있습니다.
+바뀐 코드를 읽기만 하고 판정합니다. reviewer는 읽기 명령과 읽기 전용 git 말고는 아무것도 실행하지 않습니다 — 테스트는 qa의 일입니다. 다만 config에 `precheck`가 있으면 그 전에 훅이 그 명령을 돌립니다([기계 검사](#기계-검사-precheck)).
+코드를 쓴 세션이 채점하지 않도록, 판정은 `rein:reviewer`만 합니다. 훅은 이 review 단계에서 띄운 그 에이전트가 쓴 `review.md`만 판정으로 읽습니다. 메인 세션이 쓰는 것은 막지 않지만 run을 옮기지 않습니다.
 
 에이전트 지시: [skills/review/SKILL.md](../../skills/review/SKILL.md) · [agents/reviewer.md](../../agents/reviewer.md)
 
@@ -10,7 +10,7 @@
 훅이 기록에서 만들어 reviewer의 프롬프트를 통째로 씁니다.
 
 - **바뀐 파일** — build 동안 훅이 기록한 쓰기 (`git diff`가 아님. 새 파일도 포함)
-- **적용 룰** — 동결된 룰 중 `paths:` glob이 바뀐 파일에 맞는 것. `paths:`가 없는 룰은 항상 적용. 룰 목록은 run을 열 때 정해지고, 룰 본문은 리뷰할 때 그대로 읽습니다. run을 연 뒤 본문이 바뀐 룰(허브에서 새 본문을 받는 등)은 task에 `(changed since the run opened)`로 표시되고, reviewer는 실패가 새 본문에서 나왔으면, 메인 세션이 이 run이 새 본문을 따를지 사용자에게 물을 수 있도록 그 룰 줄에 그렇게 적습니다
+- **적용 룰** — 동결된 룰 중 `paths:` glob이 바뀐 파일에 맞는 것. `paths:`가 없는 룰은 항상 적용. 룰 목록은 run을 열 때 정해지고(세션 루트 밖 저장소의 룰은 spec 승인 때나 설계에 처음 나올 때 더해짐), 룰 본문은 리뷰할 때 그대로 읽습니다. run을 연 뒤 본문이 바뀐 룰(허브에서 새 본문을 받는 등)은 task에 `(changed since the run opened)`로 표시되고, reviewer는 실패가 새 본문에서 나왔으면, 메인 세션이 이 run이 새 본문을 따를지 사용자에게 물을 수 있도록 그 룰 줄에 그렇게 적습니다
 - **설계** — `agent/plan.md`의 `## 상세 설계`·`## 영향 범위`, 그리고 worker의 이탈 기록 `agent/deviations.md`
 - **spec** — `1-spec.md`와 설계의 `## 결정 사항`·`## 완료 판정 덮기`. 설계를 사람이 승인하지 않으므로, 예전 plan 단계 설계 리뷰가 보던 룰·영향 범위·spec 대조를 여기서 봅니다
 

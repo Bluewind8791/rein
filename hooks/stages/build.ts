@@ -228,6 +228,6 @@ export function holdRoute(run: Run, failFile: string, why: string): { run: Run; 
 // the hidden cap on each one stops the run for the main session.
 export function backToBuild(run: Run, failFile: string): { run: Run; context: string } {
   const counted: Run = { ...run, retries: run.retries + 1 }
-  if (counted.retries >= FAIL_CAP) return holdRoute(counted, failFile, `failure ${counted.retries} since the run entered build`)
+  if (counted.retries >= FAIL_CAP) return holdRoute(counted, failFile, `failure ${counted.retries} since the spec was approved or the run was last moved with goto`)
   return toBuild(counted, failFile)
 }

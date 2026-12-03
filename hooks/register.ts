@@ -3626,7 +3626,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     await writeE2e($, file, "", true)
     await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "wait" })
     if (run.autopilot) return `${lead}. The run is now in the qa-integration stage; the hook wrote the integration test checklist ${list}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. Call mcp__rein__advance now with answer "${E2E_EGO}" and said "autopilot", then go on as the rein:qa skill says for the ego path.${appsLine(run)}`
-    return `${lead}. The run is now in the qa-integration stage and stops there for the user: the hook wrote the integration test checklist ${list}, and nothing ran. Tell the user, then stop.${appsLine(run)} They test the screens by it and check every box, then run /rein:land; or they run /rein:e2e for the ego browser (or Aside, if they ask for it) to check them; or they tell you a problem they found, and you send the run to dev (the rein:qa skill says how).`
+    return `${lead}. The run is now in the qa-integration stage and stops there for the user: the hook wrote the integration test checklist ${list}, and nothing ran. Tell the user, then stop.${appsLine(run)} They test the screens by it and check every box, then run /rein:land; or they run /rein:e2e for the ego browser (or Aside, if they ask for it) to check them; or they tell you a problem they found, and you send the run to build (the rein:qa skill says how).`
   }
   // the to-be screens of 1-mockup.html are compared by hand whatever runs
   // here: the checklist holds their boxes, and integrationExit waits for them.
@@ -4040,7 +4040,7 @@ async function integrationExit($: EngineInterface, c: Ctx, result: ToolCallResul
   const land = await changedRepos($, run)
   if (land.length === 0) {
     await trace($, run, { ev: "exit", stage: "qa-integration", pass: false, reason: "nothing to commit" })
-    return say("D95: the checks passed, but git status shows no planned file changed in any repository, so there is nothing to commit. Tell the user, then call mcp__rein__advance: it says what to ask them — whether to send the run back to plan or end it without a commit.")
+    return say("D95: the checks passed, but git status shows no planned file changed in any repository, so there is nothing to commit. Tell the user, then call mcp__rein__advance: it says what to ask them — whether to send the run back to build or end it without a commit.")
   }
   // a to-be screen of 1-mockup.html whose box is still empty waits for the
   // person's comparison, whatever checked the rest.
@@ -4051,7 +4051,7 @@ async function integrationExit($: EngineInterface, c: Ctx, result: ToolCallResul
     const held = await mutate($, r => (r?.stage === "qa-integration" && !r.halt ? { ...r, halt } : undefined))
     if (!held) return result
     await trace($, run, { ev: "halt", stage: "qa-integration", halt })
-    return say(`layout-unchecked: integration qa passed, but ${halt.reason}, so the run waits for the user in qa-integration. Tell the user: they open each screen as built beside its to-be in ${c.dir}/1-mockup.html, and check its box when the layout matches, then run /rein:land; or they tell you a layout that differs, and you send the run to dev. Then call mcp__rein__advance: it says what to ask them.`)
+    return say(`layout-unchecked: integration qa passed, but ${halt.reason}, so the run waits for the user in qa-integration. Tell the user: they open each screen as built beside its to-be in ${c.dir}/1-mockup.html, and check its box when the layout matches, then run /rein:land; or they tell you a layout that differs, and you send the run to build. Then call mcp__rein__advance: it says what to ask them.`)
   }
   // a config that changed during integration qa (the app, aside, or
   // a hand) does not go to land; the run halts for the person's look.

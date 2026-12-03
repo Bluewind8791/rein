@@ -91,7 +91,7 @@ Call `mcp__rein__advance` without `answer`. The hook checks that `6-land.md` exi
 
 - Refused because a planned file that changed is not staged: stage it (step 1) and call advance again.
 - Refused because files are staged that are not planned-and-changed (the user staged them before): tell the user, and with their consent run the `git -C <repository> restore --staged -- <path>...` the refusal names (or they run it), then call advance again.
-- `The run is finished.`: the run is closed and its folder moved to `complete/`. Tell the user the staging is ready in each repository and give them the absolute path of `6-land.md` there, which the result names: they commit with that message. If the result names handoff files, tell the user each file and what `2-plan.md`'s `## 넘길 것` says to do with it: they are not in any commit. Then invoke the `rein:retro` skill, as the result says.
+- `The run is finished.`: the run is closed and its folder moved to `complete/`. Tell the user the staging is ready in each repository and give them the absolute path of `6-land.md` there, which the result names: they commit with that message. If the result names handoff files, tell the user each file and what the design's `## 넘길 것` (`agent/plan.md`) says to do with it: they are not in any commit. Then invoke the `rein:retro` skill, as the result says.
 - `D144`: the run folder could not be moved (on Windows a file in it may be open in another program). Tell the user; once they have closed it, call `mcp__rein__advance` again.
 
 ## Moving the run

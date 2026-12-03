@@ -72,7 +72,7 @@ The run comes back to build from review, qa or integration qa, every failure the
 - `설계 수정: 없음 — <why>`: the design holds. Spawn `rein:worker` (step 3); the hook tells it to fix the failure.
 - `설계 수정: <what changed>`: it revised `agent/plan.md`. Handle its other lines (step 2), then spawn the worker.
 
-From the fifth failure since the run entered build, the hook stops the run where it failed instead (`failure-route`); `mcp__rein__advance` then asks whether build tries again.
+From the fifth failure since the spec was approved or the run was last moved with `goto`, the hook stops the run where it failed instead (`failure-route`); `mcp__rein__advance` then asks whether build tries again.
 
 ## Judgments that stand on files
 
