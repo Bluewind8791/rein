@@ -498,8 +498,13 @@ describe("running checks in ego", () => {
     expect((await bash(`grep -n goto ${folder}/round-01.mjs`)).deny).toBeUndefined()
     expect((await bash(`cat ${folder}/round-01.mjs | head -5`)).deny).toBeUndefined()
     for (const command of [`cp ${folder}/round-01.mjs ${folder}/round-02.mjs`, "sleep 5", `echo x > ${folder}/x.txt`, `cd ${folder}`]) expect(await bash(command)).toEqual(refused("Bash runs nothing else. To change a round, Write the next round-NN.mjs whole."))
-    expect(await bash(`head -c 100 ${folder}/a.json; head -c 100 ${folder}/b.json`)).toEqual(refused(`As a read-only command it is refused too: D94: commands cannot be chained, redirected or substituted; ";" is not allowed.`))
-    expect(await bash(`cat ${folder}/round-01.mjs | tr -d ' '`)).toEqual(refused("As a read-only command it is refused too: D117: only commands that read"))
+    // a read-only command's own reason leads the refusal, before the round's form
+    expect((await bash(`head -c 100 ${folder}/a.json; head -c 100 ${folder}/b.json`)).deny).toMatch(/^D94: commands cannot be chained, redirected or substituted; ";" is not allowed\./)
+    expect((await bash(`cat ${folder}/round-01.mjs | tr -d ' '`)).deny).toMatch(/^D117: only commands that read/)
+    const escaped = (await bash(`grep -o "\\"url\\"" ${folder}/a.json`)).deny
+    expect(escaped).toMatch(/^D94: a backslash escape inside double quotes is not allowed/)
+    expect(escaped).toContain("single quotes")
+    expect(escaped).toContain("Grep tool")
     expect(await bash(`cat ${folder}/round-01.mjs | tr -d ' '`)).toEqual(refused("tr is not one of them"))
     expect((await bash(`ego-browser nodejs < ${folder}/round-01.mjs | head -5`)).deny).not.toContain("As a read-only command")
     const first = context(await $.tool.call(runRound(agentId!, folder, "01")))

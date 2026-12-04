@@ -22,7 +22,7 @@ export function checkChain(command: string): { words: string[] } | { deny: strin
     if (quote === '"') {
       if (ch === '"') quote = undefined
       else if (ch === "`" || ch === "$" || ch === "\n" || ch === "\r") return { deny: `D94: ${JSON.stringify(ch)} inside double quotes can run or expand something.` }
-      else if (ch === "\\" && /["\\$`\n]/.test(command[i + 1] ?? "")) return { deny: "D94: a backslash escape inside double quotes is not allowed." }
+      else if (ch === "\\" && /["\\$`\n]/.test(command[i + 1] ?? "")) return { deny: "D94: a backslash escape inside double quotes is not allowed; put the pattern in single quotes, or search with the Grep tool." }
       else word += ch
       continue
     }
