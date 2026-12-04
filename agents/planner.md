@@ -159,7 +159,7 @@ A part that says what a screen shows is covered by checks. Cover it with a test 
 - `### <id>`: the section's `id` as `1-mockup.html` writes it (`order0101`).
 - `페이지`: the name of the page, as the app shows it.
 - `경로`: how a person reaches it from the app's start, the menus in order: `주문 > 주문관리 > 주문상세`. When the screen opens from a record (a row of a list, a document), name one that exists in the test environment: the one an e2e check opens on that screen, when there is one.
-- `볼 곳`: what of the layout to compare, from the to-be's changed parts (`class="changed"`): the order of areas, columns and buttons, say. One line.
+- `볼 곳`: what of the layout to compare, from the to-be's changed parts (`class="changed"`): the order of areas, columns and buttons, say. One line. When `1-spec.md` says a region's items come from data that differs by environment (rows, menu entries or cards the app reads from a DB or a setting), name that region in the same line as not compared, for example `왼쪽 메뉴 목록은 DB 값이라 항목·순서는 비교하지 않음`.
 - `저장: 있음`, only when a part of the to-be shows only once data is saved. Then `경로` holds the steps that save that data, from the app's start, and after them the steps that put it back as it was. When no screen can put it back, leave those steps out and end `경로` with `(되돌릴 화면 없음: <the data it leaves behind>)`.
 
 The hook writes each into `5-checklist.md` as a box; integration qa does not pass to land while one is empty. Without a to-be in `1-mockup.html`, leave the section out.

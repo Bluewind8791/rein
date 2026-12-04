@@ -321,6 +321,7 @@ describe("integration qa's layout check", () => {
     expect(task).toContain("Judge the layout of the whole screen")
     expect(task).toContain("a difference in colors, borders, fonts or exact spacing is not one, unless `Where to look` names that look")
     expect(task).not.toContain("their look (colors, borders, font sizes, spacing)")
+    expect(task).toContain("A region `Where to look` says is not compared is judged only for its place and size, not for its items, their number or their order.")
     expect(await $.tool.call({ tool: "Bash", command: "ls", agentId: v.agentId } as never)).toEqual(refused("Bash is refused"))
     const passed = await $.tool.call({ tool: "Write", file_path: `${folder("배치-dash0101")}/judge.md`, content: judgeMd("- 배치 #dash0101: 통과 — round-01-shot-1.png", "통과"), agentId: v.agentId } as never)
     expect(context(passed)).toContain("check 배치-dash0101: 판정: 통과.")
