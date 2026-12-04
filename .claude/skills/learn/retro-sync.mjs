@@ -13,6 +13,15 @@
 //                                copy into the file; --keep-mine keeps the file
 //                                as it is now (yours, or merged by hand), and
 //                                the next push sends it over the hub's
+//   node retro-sync.mjs list     the open candidates (후보, 채택) of the files
+//                                pull listed, one line each:
+//                                `open	<project>/<runId>	<file>	<n>	<종류>	<상태>	<title>`
+//   node retro-sync.mjs list --rejected
+//                                the 기각 ones instead:
+//                                `rejected	<project>/<runId>	<file>	<n>	<title>`
+//   node retro-sync.mjs status <file> <n> <상태>
+//                                set candidate n's 상태: line (push sends it)
+//   node retro-sync.mjs review   empty the reviewers' folder and print its path
 //
 // A run this PC holds keeps its file in its run folder, and its base (the
 // file's sha256 when both sides last agreed) in ~/.rein/.hub/base.json under
@@ -26,18 +35,19 @@
 // files only and push keeps the changes for the next push.
 
 import { createRequire } from "node:module"
-import { existsSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 
 const require = createRequire(import.meta.url)
-const { sha256, RETRO_NAMES, retroMerge } = require("../../../frame/text.js")
+const { sha256, RETRO_NAMES, retroMerge, retroCandidates, retroSetStatus } = require("../../../frame/text.js")
 const { OfflineError, makeClient, runPath, serverOf, localRuns, writeAtomic, readBase, withBase } = require("../../../frame/sync.js")
 
 const ROOT = resolve(process.env.REIN_HOME || join(homedir(), ".rein"))
 const WORK = join(ROOT, ".hub", "learn")
 const MANIFEST = join(WORK, "manifest.json")
 const COPIES = join(ROOT, ".hub", "conflict", "retro")
+const REVIEW = join(WORK, "review")
 const CLOSED = new Set(["complete", "drop"])
 
 const hashOf = file => (existsSync(file) ? sha256(readFileSync(file)) : undefined)
@@ -231,10 +241,36 @@ async function settle(args) {
   console.log(`resolved\t${e.key}\t${hubs ? "hub" : "mine"}`)
 }
 
+// the candidates of the files pull listed, open ones or (--rejected) 기각 ones
+function list(args) {
+  if (!existsSync(MANIFEST)) throw new Error("no manifest: run pull first")
+  const rejected = args.includes("--rejected")
+  for (const e of readManifest().values()) {
+    if (!existsSync(e.file)) continue
+    for (const c of retroCandidates(readFileSync(e.file, "utf8"))) {
+      if (rejected && c.status === "기각") console.log(`rejected	${e.key}	${e.file}	${c.n}	${c.title}`)
+      if (!rejected && /^(후보|채택)$/.test(c.status)) console.log(`open	${e.key}	${e.file}	${c.n}	${c.kind}	${c.status}	${c.title}`)
+    }
+  }
+}
+
+async function setStatus([file, n, ...words]) {
+  const status = words.join(" ")
+  if (!file || !/^\d+$/.test(n || "") || !status) throw new Error("usage: node retro-sync.mjs status <file> <n> <상태>")
+  await writeAtomic(file, retroSetStatus(readFileSync(file, "utf8"), Number(n), status))
+  console.log(`set	${file}	${n}	${status}`)
+}
+
+function review() {
+  rmSync(REVIEW, { recursive: true, force: true })
+  mkdirSync(REVIEW, { recursive: true })
+  console.log(REVIEW)
+}
+
 const [command, ...args] = process.argv.slice(2)
-const run = { pull, push, resolve: () => settle(args) }[command]
+const run = { pull, push, resolve: () => settle(args), list: () => list(args), status: () => setStatus(args), review }[command]
 if (!run) {
-  console.error("usage: node retro-sync.mjs pull|push|resolve <file> --keep-mine|--take-hub")
+  console.error("usage: node retro-sync.mjs pull|push|list [--rejected]|status <file> <n> <상태>|review|resolve <file> --keep-mine|--take-hub")
   process.exit(2)
 }
 try {

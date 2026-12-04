@@ -52,58 +52,54 @@ Show the user the difference (`diff <hub copy> <local file>`) and ask with `AskU
 
 A catalog file's hub copy of `-` means the hub deleted it. A retro resolved `--keep-mine` reaches the hub at the next push.
 
-Read each file. A candidate is a `## <title>` section with its `종류:`, `상태:` and `근거:` lines, then either a `문제:` line (a 하네스 candidate: the trouble, with no fix; the reviewer works the fix out) or `제안:` and `대상:` lines (a domain candidate, and a 하네스 candidate from before `문제:`); `근거:`, `문제:` and `제안:` may run on over the following lines. A domain fact applied at the retrospective, when the user kept it there, has `상태: 적용됨 <date>`.
+Then list the open candidates, those with `상태: 후보` or `상태: 채택`:
 
-- `상태: 후보` and `상태: 채택` are the open candidates.
-- `기각`, `적용됨 …`, `중복 …` and `불필요 …` are closed. Read the `기각` ones only to judge duplicates in step 2; never ask about a closed one.
+```bash
+node .claude/skills/learn/retro-sync.mjs list
+```
+
+It prints one line per open candidate: `open<TAB><project>/<runId><TAB><file><TAB><n><TAB><종류><TAB><상태><TAB><title>`, where `n` is the candidate's number in its file. The other statuses (`기각`, `적용됨 …`, `중복 …`, `불필요 …`) are closed; never ask about a closed one.
+
+Do not read the retro files: they grow with every closed run. The reviewers read their own candidate and `learn-integrator` the rest. Set a `상태:` line with the script, not `Edit`:
+
+```bash
+node .claude/skills/learn/retro-sync.mjs status <file> <n> <상태>
+```
 
 If no candidate is open, run `push`, tell the user and stop.
 
 ## 2. Review
 
-Start one `learn-reviewer` agent per open candidate, all in one message so they run at once. Give each one the retro file's path, the candidate's title and the run's date (the date in its runId, or the retro file's). Each agent judges whether its candidate is still worth applying and plans the change; it answers with `판정:`, `이유:`, `계획:`, `훅 없이:`, `뺀 것:` and `바뀌는 것:` lines and edits nothing.
+Empty the reviewers' folder; `node .claude/skills/learn/retro-sync.mjs review` prints its path, `<review>`.
 
-Record each verdict other than `열림` at once, without asking, by setting the candidate's `상태:` line with `Edit`:
+Start one `learn-reviewer` agent per open candidate, all in one message so they run at once. Give each one the retro file's path, the candidate's number and title, the run's date (the date in its runId, or the retro file's), and its answer file, `<review>/<project>/<runId>/<n>.md`. Each agent judges whether its candidate is still worth applying and plans the change; it writes `판정:`, `이유:`, `계획:`, `훅 없이:`, `뺀 것:` and `바뀌는 것:` lines in its answer file, replies with the `판정:` line, and edits nothing else.
+
+Record each verdict other than `열림` at once, without asking, by setting the candidate's `상태:` line:
 
 - `적용됨 …`: `상태: 적용됨 <short commit hash>`, or `상태: 적용됨 이미 반영` when no commit is named.
 - `이미 있는 지침 <path>`: `상태: 불필요 이미 있는 지침 <path>`
 - `불필요 <reason>`: `상태: 불필요 <reason>`
 
-Then compare the `열림` candidates with each other. A candidate is a **duplicate** when it asks for the same change as another one, by its plan more than its wording. Keep the one with the clearest `근거:` and plan as the representative, and set the others `상태: 중복 <project>/<runId> <representative's title>`. When you ask about the representative in step 3, use the evidence of all of them.
+When any verdict is `열림`, start one `learn-integrator` agent and give it `<review>`. It reads the open answers together: it finds duplicates, conflicts and plans to merge, checks each plan against the files as they are now and fixes the wrong ones, counts how many runs each candidate comes from, and writes one question per file in `<review>/queue/`, numbered in the order to ask. It replies with `queue<TAB><NN><TAB><title>` lines and, per duplicate, `중복<TAB><project>/<runId><TAB><n><TAB><representative's project>/<runId><TAB><representative's title>`. Set each duplicate `상태: 중복 <representative's project>/<runId> <representative's title>`.
 
-An open candidate that asks for the same change as a `기각` one stays open. Its question in step 3 says that run's user rejected it before.
-
-Then tell the user, in one message, what you recorded: per candidate its project, runId, title and new `상태:`, with the reason in a line.
+Then tell the user, in one message, what you recorded: per candidate its project, runId, title and new `상태:`, with the reason in a line (the `이유:` line of its answer file; for a duplicate, its representative).
 
 ## 3. Ask one by one
 
-The reviewers' plans are where each remaining candidate goes and what to write there. Read the files a plan names before you explain it, and fix a plan that does not fit them.
-
-A candidate's count is the number of runs it comes from: its own, its duplicates', and those of `기각` candidates that ask for the same change.
-
-When a plan is a new hook check, take it only when the count is two or more. With a count of one, take its `훅 없이:` plan and put the hook check under 참고.
-
-Then take the candidates one at a time, grouped by `종류:`, the highest count first in each group. For each one, first write a message in Korean for someone who has not read the retro or the code:
-
-- **제목**: the candidate's title, its `종류:`, and its count as `반복: N개 run` with those runs (a `기각` one marked so).
-- **무슨 문제인가**: what happened in the run, in plain words. Which stage, what the agent or the user did, what it cost (how many refusals, which stage was redone, what the user had to correct). Explain the Rein terms and rule IDs it uses (`D155`, `goto`, `judge`) in a few words, or leave them out.
-- **어떻게 고칠까**: the files to change and what changes in each, as before and after in plain words. Quote the sentence to add when it is short. Say what the user or the agents will see differently afterwards.
-- **참고**: anything else that bears on the choice: a `기각` candidate it repeats, the reviewer's `뺀 것:` and why, a part that is a guess of the retro agent.
-
-Then ask with `AskUserQuestion`, one question about this candidate alone, with these options:
+Take the queue files in order, one at a time. A queue file lists the candidates it covers (`후보:` lines, and `중복:` lines for the duplicates it stands for), then the message between two `---` lines, then the `계획:` to apply. Read only the file you are about to ask about. Show its message to the user as it is, then ask with `AskUserQuestion`, one question about this queue file alone, with these options:
 
 - `적용`: make the change as described.
 - `고쳐서 적용`: the user says what to change (through `Other` or the next message); restate the changed plan in a line.
 - `보류`: decide another time.
 - `기각`: do not make it.
 
-Do not edit anything before the answer. Record each answer before the next question: `기각` sets `상태: 기각` with `Edit`; `보류` leaves the line as it is; `적용` and `고쳐서 적용` wait for step 4.
+Do not edit anything before the answer. Record each answer before the next question: `기각` sets `상태: 기각` on each `후보:` candidate of the file; `보류` leaves the lines as they are; `적용` and `고쳐서 적용` wait for step 4.
 
-When every open candidate is asked, list what is to be applied.
+When every queue file is asked, list what is to be applied.
 
 ## 4. Apply and verify
 
-Make the approved edits.
+Make the approved edits, each from its queue file's `계획:`. Read the files it names first.
 
 - For a hook change, write the failing test in `tests/` first.
 - A domain candidate (`도메인 지식`, `도메인 룰`) changes this PC's copy: `~/.rein/<project>/knowledge/<domain>/...` or `~/.rein/<project>/rules/<domain>/...`. When this PC has no project with that domain, run `node frame/sync.js catalog checkout <domain>` and edit under the `dir` it answers (`~/.rein/.hub/catalog/<domain>/`). Leave a rule's `paths:` as it is: it was fitted to this PC's repository, and the hub keeps its own.
@@ -121,11 +117,13 @@ A failure stops here: show the failing line and fix it with the user before goin
 
 ## 5. Commit
 
-Domain candidates are not committed. Set each one's line with `Edit` once its files are sent or kept for sending: `상태: 적용됨 <YYYY-MM-DD>`, today's date.
+Domain candidates are not committed. Set each one's line once its files are sent or kept for sending: `상태: 적용됨 <YYYY-MM-DD>`, today's date.
 
 Commit each harness or repository candidate on its own, so each change traces back to its run. Follow the style of `git log`: a `feat:`, `fix:` or `docs:` prefix. Name the run in the body (`Retro: <project>/<runId>`), one line per run when duplicates came from several. Stage only that candidate's hunks, since the user may have other changes in the tree, and commit without asking: the user approved the change in step 3.
 
-Then set each committed candidate's line with `Edit`: `상태: 적용됨 <short commit hash>`.
+A queue file that covers several candidates is one change: commit it once, with a `Retro:` line for the run of each of its `후보:` and `중복:` lines.
+
+Then set the line of each `후보:` candidate of a committed queue file: `상태: 적용됨 <short commit hash>`.
 
 ## 6. Release
 
@@ -135,6 +133,7 @@ Tell the user what was committed, what was sent to the hub, and what was recorde
 
 - Ask about, or apply, a closed candidate.
 - Apply a candidate the user did not answer `적용` or `고쳐서 적용`.
-- Ask about several candidates in one question.
-- Edit anything under `~/.rein/` except the `상태:` lines of the retro files and, for an approved domain candidate, the catalog copies (`~/.rein/<project>/rules/<domain>/`, `~/.rein/<project>/knowledge/<domain>/`, `~/.rein/.hub/catalog/<domain>/`).
+- Ask about several queue files in one question.
+- Read a retro file, except to merge a conflict by hand, or set a `상태:` line any way but `retro-sync.mjs status`.
+- Edit anything under `~/.rein/` except, for an approved domain candidate, the catalog copies (`~/.rein/<project>/rules/<domain>/`, `~/.rein/<project>/knowledge/<domain>/`, `~/.rein/.hub/catalog/<domain>/`).
 - Push or release without the user asking.

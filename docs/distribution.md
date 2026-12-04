@@ -13,7 +13,7 @@ frame/            프레임 서버와 페이지, 허브 서버(hub.js)와 동기
 tests/            훅 시험, tests/node/에 frame·허브 시험
 eval/             실제 모델로 run을 돌리는 eval (verification.md)
 .claude/skills/   이 저장소 전용 스킬 (release, learn) — 배포되지 않음
-.claude/agents/   이 저장소 전용 에이전트 (learn-reviewer) — 배포되지 않음
+.claude/agents/   이 저장소 전용 에이전트 (learn-reviewer, learn-integrator) — 배포되지 않음
 ```
 
 ## 설치

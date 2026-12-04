@@ -2,7 +2,7 @@
 
 const test = require("node:test")
 const assert = require("node:assert")
-const { body, withPaths, pathsBlock, bodyHash, sha256, treeDigest, safeRel, retroOpen, RETRO_NAMES, pcName } = require("../../frame/text.js")
+const { body, withPaths, pathsBlock, bodyHash, sha256, treeDigest, safeRel, retroOpen, retroCandidates, retroSetStatus, RETRO_NAMES, pcName } = require("../../frame/text.js")
 
 const RULE = "---\npaths:\n  - src/**/*.ts\n  - lib/*.ts\ndescription: x\n---\n# Rule\n\nDo this.\n"
 
@@ -39,6 +39,31 @@ test("retroOpen counts candidates still 후보 or 채택", () => {
   assert.strictEqual(retroOpen(text), 2)
   assert.strictEqual(retroOpen("## A\n상태: 적용됨 2026-11-18\n"), 0)
   assert.deepStrictEqual(RETRO_NAMES, ["agent/retro.md", "retro.md", "7-retro.md"])
+})
+
+const RETRO = [
+  "## 같은 거부가 세 번 반복됨", "", "종류: 하네스", "상태: 후보", "근거: trace 12줄", "문제: 거부가 반복된다", "",
+  "## 주문 상세 화면의 메뉴 위치", "", "종류: 도메인 지식", "상태: 기각", "제안: 이렇게 쓴다", "~~~", "## 규칙", "상태: 후보", "~~~", "",
+  "## 합계 금액은 서버에서 다시 계산", "종류: 도메인 룰", "상태: 채택", "",
+].join("\r\n")
+
+test("retroCandidates reads each candidate's number, title, kind and status, past fenced blocks", () => {
+  assert.deepStrictEqual(retroCandidates(RETRO), [
+    { n: 1, title: "같은 거부가 세 번 반복됨", kind: "하네스", status: "후보" },
+    { n: 2, title: "주문 상세 화면의 메뉴 위치", kind: "도메인 지식", status: "기각" },
+    { n: 3, title: "합계 금액은 서버에서 다시 계산", kind: "도메인 룰", status: "채택" },
+  ])
+  // a heading with no 상태: line is not a candidate
+  assert.deepStrictEqual(retroCandidates("# 회고\n\n## 메모\n본문\n"), [])
+})
+
+test("retroSetStatus rewrites one candidate's 상태: line and keeps the line ends", () => {
+  const out = retroSetStatus(RETRO, 3, "적용됨 abc1234")
+  assert.strictEqual(out, RETRO.replace("상태: 채택", "상태: 적용됨 abc1234"))
+  // the 상태: line inside the fenced block stays
+  assert.strictEqual(retroSetStatus(RETRO, 2, "기각"), RETRO)
+  assert.throws(() => retroSetStatus(RETRO, 4, "기각"), /no candidate 4/)
+  assert.throws(() => retroSetStatus(RETRO, 1, "적용됨\n상태: 후보"), /one line/)
 })
 
 test("safeRel takes / paths of plain segments only", () => {

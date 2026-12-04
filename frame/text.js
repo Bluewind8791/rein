@@ -86,6 +86,40 @@ const RETRO_NAMES = ["agent/retro.md", "retro.md", "7-retro.md"]
 // how many candidates of a retro are still open (상태: 후보 or 채택)
 const retroOpen = text => text.split("\n").filter(l => /^상태:\s*(후보|채택)\s*$/.test(l.replace(/\r$/, ""))).length
 
+// a retro's candidates in order: each `## <title>` section outside ~~~ and
+// ``` blocks that has a 상태: line, numbered from 1, with the index of that line
+function retroSections(text) {
+  const lines = text.split("\n")
+  const found = []
+  let fence = false
+  let cur = null
+  lines.forEach((raw, i) => {
+    const l = raw.replace(/\r$/, "")
+    if (/^(~~~|```)/.test(l)) fence = !fence
+    if (fence) return
+    if (l.startsWith("## ")) {
+      cur = { title: l.slice(3).trim(), kind: "", status: null, at: -1 }
+      found.push(cur)
+    } else if (cur && cur.at < 0 && l.startsWith("상태:")) {
+      cur.status = l.slice(3).trim()
+      cur.at = i
+    } else if (cur && !cur.kind && l.startsWith("종류:")) cur.kind = l.slice(3).trim()
+  })
+  return { lines, list: found.filter(c => c.at >= 0).map((c, k) => ({ ...c, n: k + 1 })) }
+}
+
+const retroCandidates = text => retroSections(text).list.map(({ n, title, kind, status }) => ({ n, title, kind, status }))
+
+// the retro with candidate n's 상태: line set to status
+function retroSetStatus(text, n, status) {
+  if (/[\r\n]/.test(status) || !status.trim()) throw new Error("a status is one line of text")
+  const { lines, list } = retroSections(text)
+  const c = list.find(x => x.n === n)
+  if (!c) throw new Error(`no candidate ${n}`)
+  lines[c.at] = `상태: ${status.trim()}` + (lines[c.at].endsWith("\r") ? "\r" : "")
+  return lines.join("\n")
+}
+
 // two copies of a retro whose 상태 lines alone differ, merged by the rule of
 // .claude/skills/learn/retro-sync.mjs: a closed status beats an open one
 // (후보, 채택), 채택 beats 후보, and theirs wins when both are closed. null
@@ -118,4 +152,4 @@ function pcName(env = process.env, run = argv => execFileSync(argv[0], argv.slic
   return "unknown"
 }
 
-module.exports = { pathsBlock, body, withPaths, sha256, hashes, fileHash, isRule, bodyHash, treeDigest, NAME_OK, safeRel, RETRO_NAMES, retroOpen, retroMerge, pcName }
+module.exports = { pathsBlock, body, withPaths, sha256, hashes, fileHash, isRule, bodyHash, treeDigest, NAME_OK, safeRel, RETRO_NAMES, retroOpen, retroCandidates, retroSetStatus, retroMerge, pcName }
