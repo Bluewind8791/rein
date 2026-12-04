@@ -36,7 +36,7 @@ git diff --name-only <tag>..HEAD
 
 - No commits since the tag: nothing to release. Push (step 5 without the tag) if `origin/main` is behind, then report.
 - Every changed file is under `docs/`, `tests/` or `.claude/`, or is `.gitignore` or `CLAUDE.md`: users get nothing new. Push without a release.
-- Otherwise release. While the version is `0.x`: any `feat` commit or breaking change (`!` after the type, or `BREAKING CHANGE` in the body) bumps the minor and resets the patch (`0.3.0` to `0.4.0`); anything else bumps the patch (`0.3.0` to `0.3.1`). Go to `1.0.0` or bump the major only when the user asks.
+- Otherwise release. Any `feat` commit bumps the minor and resets the patch (`1.2.3` to `1.3.0`); anything else bumps the patch (`1.2.3` to `1.2.4`). A breaking change (`!` after the type, or `BREAKING CHANGE` in the body) bumps the minor too: tell the user it breaks, and bump the major only when the user asks.
 
 Tell the user the old and new version and the reason in one line before going on.
 
