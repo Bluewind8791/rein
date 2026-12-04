@@ -8,7 +8,9 @@
 // and on each new page), keeps goto on the app's host, logs every action to
 // round-NN.log, and writes the evidence the driver asks for, each file named
 // after the round. It reads the round from the highest round-NN.mjs in the
-// folder: the hook runs only that one.
+// folder: the hook runs only that one. For an app 1-mockup.html draws in a
+// phone frame, it sets every page to that screen size, touch on, the same
+// way and each round: a round's browser session forgets it.
 
 export type HarnessConfig = {
   folder: string // the attempt's evidence folder, forward slashes
@@ -16,6 +18,7 @@ export type HarnessConfig = {
   profile: string // the ego profile id
   app: string // the app's url
   production: string[] // config e2e.production
+  viewport?: { width: number; height: number } // a phone app's screen size
 }
 
 export const HARNESS_FILE = "harness.mjs"
@@ -106,6 +109,10 @@ async function guard(raw) {
   await raw.cdp("Runtime.enable")
   await raw.cdp("Log.enable")
   if (patterns.length > 0) await raw.cdp("Network.setBlockedURLs", { urlPatterns: patterns })
+  if (CFG.viewport) {
+    await raw.cdp("Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: true })
+    await raw.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 })
+  }
 }
 const buffers = new Map()
 async function drain(raw) {

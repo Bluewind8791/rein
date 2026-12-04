@@ -5,7 +5,7 @@ import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } f
 import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
 import { checkChain, commitMessage, GIT_HARDEN, gitCommits, gitRewrite, inFolder, quietTool, readOnly, runnerTool, unharden } from "./lib/bash.ts"
 import { eol, lineDiff } from "./lib/diff.ts"
-import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
+import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, phoneWidths, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
 import { climbs, isAbsolute, resolve, same, slash, under, worktreeMain, writeTarget } from "./lib/paths.ts"
 import { sha256Text } from "./lib/hash.ts"
 import { builtVerifierTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_SHOTS, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeSources } from "./lib/layout.ts"
@@ -4372,9 +4372,10 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   const now = await $.clock.now()
   let prompt: string
   try {
-    await writeHarness($, folder, check, e2e, plan)
+    const viewport = await viewportOf($, claimed, c.dir, plan.app, e2e)
+    await writeHarness($, folder, check, e2e, plan, viewport)
     const guide = `${c.dir}/agent/evidence/${EGO_GUIDE}`
-    prompt = driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder))
+    prompt = driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder), viewport)
   } catch (err) {
     await release()
     throw err
@@ -4490,8 +4491,22 @@ function planCheck(run: Run, k: CheckRun, e2e: E2e | undefined): Check {
 }
 
 // the attempt's harness.mjs, its settings baked in.
-async function writeHarness($: EngineInterface, folder: string, k: CheckRun, e2e: E2e, plan: Check): Promise<void> {
-  await $.fs.write(`${folder}/${HARNESS_FILE}`, harnessSource({ folder, space: k.ego!.space, profile: k.ego!.profile, app: e2e.apps[plan.app]?.url ?? "", production: e2e.production }))
+async function writeHarness($: EngineInterface, folder: string, k: CheckRun, e2e: E2e, plan: Check, viewport: Viewport | undefined): Promise<void> {
+  await $.fs.write(`${folder}/${HARNESS_FILE}`, harnessSource({ folder, space: k.ego!.space, profile: k.ego!.profile, app: e2e.apps[plan.app]?.url ?? "", production: e2e.production, ...(viewport ? { viewport } : {}) }))
+}
+
+type Viewport = { width: number; height: number }
+
+// the screen size of an app 1-mockup.html draws in a phone frame: the
+// frame width of the first to-be screen `## 배치 대조` places on one of
+// the app's pages, and a phone's height for it (390 wide, 844 high).
+// None for an app it draws no phone screen of: the ego window's size.
+async function viewportOf($: EngineInterface, run: Run, dir: string, app: string, e2e: E2e): Promise<Viewport | undefined> {
+  const html = `${dir}/1-mockup.html`
+  if (!(await $.fs.exists(html))) return undefined
+  const widths = phoneWidths(await $.fs.read(html))
+  const width = (run.layouts ?? []).filter(l => appFor(run, l.page, e2e) === app).map(l => widths[l.anchor]).find(w => w !== undefined)
+  return width === undefined ? undefined : { width, height: Math.round((width * 844) / 390) }
 }
 
 // the folder's round files, by number.
@@ -4626,7 +4641,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
     const frozen = await usableConfigs($, moved)
     const e2e = "problem" in frozen ? undefined : (moved.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
     const fresh = `${c.dir}/${checkFolder(after)}`
-    if (e2e) await writeHarness($, fresh, after, e2e, plan)
+    if (e2e) await writeHarness($, fresh, after, e2e, plan, await viewportOf($, moved, c.dir, plan.app, e2e))
     const why = !again ? `check ${name}'s ego space is gone (the ego browser was closed?).`
       : k.saves ? `ego did not answer in check ${name}'s round (CDP timeout). The check saves, and the timeout may have come after a save, so the hook closed its space and the check starts over in a new space rather than repeating the round.`
         : `ego did not answer check ${name}'s space twice in a row (CDP timeout), so the hook closed it.`

@@ -263,6 +263,22 @@ export function toBeScreens(html: string): string[] {
   return ids
 }
 
+// the width of each .screen section's `.phone` frame (its inline
+// `width: Npx`, else the template's 390), by the section's id; a section
+// with no frame is a desktop screen and is not there.
+export function phoneWidths(html: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const part of html.replace(/<!--[\s\S]*?-->/g, "").split(/<section\b/i).slice(1)) {
+    const id = /\bid\s*=\s*"([^"]+)"/i.exec(part.slice(0, part.indexOf(">")))?.[1]
+    const close = part.search(/<\/section>/i)
+    const frame = /<[a-z]+\b[^>]*\bclass\s*=\s*"(?:[^"]*\s)?phone(?:\s[^"]*)?"[^>]*>/i.exec(close < 0 ? part : part.slice(0, close))?.[0]
+    if (!id || !frame) continue
+    const width = /\bstyle\s*=\s*"[^"]*\bwidth\s*:\s*(\d+)px/i.exec(frame)?.[1]
+    out[id] = width ? Number(width) : 390
+  }
+  return out
+}
+
 // one line of `## 완료 판정 덮기`: a part of the spec's completion line
 // and how it is checked: by e2e checks, by a test file, or not at all.
 export type Cover = { part: string } & ({ by: "e2e"; checks: string[] } | { by: "테스트"; file: string } | { by: "확인 불가"; reason: string })

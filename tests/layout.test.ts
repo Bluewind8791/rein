@@ -1,5 +1,5 @@
 import { describe, expect, type Engine } from "claude-code/testing"
-import { parseLayouts, toBeScreens } from "../hooks/lib/parse.ts"
+import { parseLayouts, phoneWidths, toBeScreens } from "../hooks/lib/parse.ts"
 import { checklist, openLayouts } from "../hooks/stages/qaIntegration.ts"
 import { built, relay, DIR, gitSub, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
@@ -39,6 +39,15 @@ describe("agent/plan.md's `## 배치 대조`", () => {
     expect(toBeScreens(DRAWN)).toEqual(["order0101"])
     expect(toBeScreens('<section id="c" class="screen wide"><div style="x" class="after">y</div></section>')).toEqual(["c"])
     expect(toBeScreens("<p>없음</p>")).toEqual([])
+  })
+
+  test("phoneWidths reads each screen's .phone frame width, 390 when it sets none; a desktop screen has none", () => {
+    const html = [
+      '<section class="screen" id="m1"><div class="after"><div class="phone" style="width: 412px"><div class="canvas"></div></div></div></section>',
+      '<section class="screen" id="m2"><div class="after"><div class="phone"><div class="canvas"></div></div></div></section>',
+      '<!-- <section class="screen" id="m3"><div class="phone"></div></section> -->',
+    ].join("\n")
+    expect(phoneWidths(`${html}\n${DRAWN}`)).toEqual({ m1: 412, m2: 390 })
   })
 
   test("parseLayouts reads the screens, 없음, and names what is wrong", () => {

@@ -254,6 +254,26 @@ describe("the ego path's pieces", () => {
 })
 
 describe("running checks in ego", () => {
+  test("an app 1-mockup.html draws in a phone frame runs at that width and a phone's height, touch on; another at the window's size", async ($, on) => {
+    const files: Record<string, string> = { ...filesWith(), [`${DIR}/1-mockup.html`]: '<section class="screen" id="m0101"><div class="after"><div class="phone" style="width: 412px"><div class="canvas"></div></div></div></section>' }
+    const layouts = [{ anchor: "m0101", page: "회원상세", route: "회원 > 회원관리 > 회원상세", look: "카드 폭" }]
+    world(on, files, () => undefined, { ...RUN, layouts }, host(files, []))
+    await toEgo($)
+    await spawn($, DRIVER)
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":412,"height":892}')
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: true }')
+    expect(spawned.find(s => s.type === DRIVER)!.prompt).toContain("- Screen size: 412×892, a phone with touch")
+  })
+
+  test("with no phone frame for the app, the harness leaves the window's size", async ($, on) => {
+    const files = filesWith()
+    world(on, files, () => undefined, RUN, host(files, []))
+    await toEgo($)
+    await spawn($, DRIVER)
+    expect(files[`${folderOf("detail")}/harness.mjs`]).not.toContain('"viewport"')
+    expect(spawned.find(s => s.type === DRIVER)!.prompt).not.toContain("Screen size")
+  })
+
   test("Ego runs each check in its profile's space: a driver drives, a judge passes it, and the hook writes ## e2e", async ($, on) => {
     const files = filesWith()
     world(on, files, () => undefined, RUN, host(files, [doneRound(files), doneRound(files)]))
