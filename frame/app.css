@@ -75,7 +75,7 @@ svg.crab { display: block; flex: none; }
 .arail svg { width: 18px; height: 18px; }
 .arail .n { position: absolute; right: 2px; bottom: 3px; min-width: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--chrome2); color: var(--ink2); font: 600 9.5px/14px var(--mono); text-align: center; }
 .arail button.on .n { background: var(--now); color: var(--onacc); }
-.arail .theme { margin-top: auto; }
+.arail [data-guide] { margin-top: auto; }
 
 /* the all-runs page (작업 기록), in place of the explorer and editor: a card per run, grouped by state,
    with the projects listed left when runs are in more than one */

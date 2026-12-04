@@ -408,7 +408,7 @@ const ICON = {
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs and the icon rail: run | 작업 기록 | 새 요청 (not on the hub's page) | 워크플로우 안내, the theme at its foot
+// the run tabs and the icon rail: run | 새 요청 (not on the hub's page) | 작업 기록, 워크플로우 안내 and the theme at its foot
 let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
 function renderTop(run, tabs) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
@@ -418,8 +418,8 @@ function renderTop(run, tabs) {
   const nreq = allRequests().length
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
   setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs && !guide, "run", ICON.run, 0) +
-    btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)) +
+    btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     btn(`data-guide`, guide, "워크플로우 안내", ICON.flow, 0) +
     `<button type="button" class="theme" id="theme"></button>`)
   setHTML($("tabs"), tabs.map((r) => {
