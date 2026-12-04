@@ -117,7 +117,8 @@ function inShells(html: string, samples: Record<string, Sample>): string {
 
 // 1-mockup.html: the to-be with each marker replaced by the same id's
 // `.before` of the as-is, and the as-is's `<style>` right before the
-// to-be's last one, after the kit of each app a canvas names; a canvas
+// to-be's last one, after the kit of each app a canvas names (its canvases
+// made the box of its fixed parts); a canvas
 // marked data-shell sits in its app's shell, shrunk to fit. Or why not: a `.compare` with
 // no marker, or a marker whose id the as-is does not draw.
 export function joinMockup(tobe: string, asis: string, samples: Record<string, Sample> = {}): { html: string } | { problem: string } {
@@ -133,7 +134,8 @@ export function joinMockup(tobe: string, asis: string, samples: Record<string, S
   const shelled = inShells(marked, samples)
   const body = shelled.search(/<\/body>/i)
   const joined = shelled === marked ? marked : body >= 0 ? `${shelled.slice(0, body)}${FIT}\n${shelled.slice(body)}` : `${shelled}\n${FIT}`
-  const kits = sampleApps(marked).flatMap(app => (samples[app] ? [`<style>/* sample: ${app} */\n${samples[app].css}\n</style>`] : []))
+  // the app's position: fixed parts (a header, a bottom tab bar) stay in their canvas, not the page
+  const kits = sampleApps(marked).flatMap(app => (samples[app] ? [`<style>/* sample: ${app} */\n${samples[app].css}\n.canvas[data-sample="${app}"] { contain: layout; }\n</style>`] : []))
   const css = [...kits, ...styles(asis)].join("\n")
   if (css === "") return { html: joined }
   const last = [...joined.matchAll(/<style\b/gi)].at(-1)?.index

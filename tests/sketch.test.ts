@@ -64,9 +64,9 @@ describe("the pieces", () => {
     const samples = { web: { css: ".canvas .list { margin: 0; }", shell: '<div class="shell-canvas"><nav>메뉴</nav><div id="rein-slot" style="width: 900px;"></div></div>' } }
     const joined = joinMockup(tobe, asis, samples)
     if (!("html" in joined)) throw new Error(joined.problem)
-    // the kit once, before the as-is's own style, both before the to-be's
+    // the kit once, its canvases the box of its position: fixed parts, before the as-is's own style, both before the to-be's
     expect(joined.html.match(/sample: web/g)?.length).toBe(1)
-    expect(joined.html).toContain("<head><style>/* sample: web */\n.canvas .list { margin: 0; }\n</style>\n<style>.canvas .own { color: red; }</style>\n<style>.shell{}</style></head>")
+    expect(joined.html).toContain('<head><style>/* sample: web */\n.canvas .list { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>\n<style>.canvas .own { color: red; }</style>\n<style>.shell{}</style></head>')
     // the as-is and the to-be of the menu screen each sit in the shell's slot; the popup does not
     expect(joined.html).toContain(`<div class="rein-shell-fit" style="overflow-x: auto;"><div class="shell-canvas"><nav>메뉴</nav><div id="rein-slot" style="width: 900px;">${canvas("주문 표")}</div></div></div>`)
     expect(joined.html).toContain(`<div id="rein-slot" style="width: 900px;">${canvas("새 주문 표")}</div>`)
@@ -248,7 +248,7 @@ describe("the sketcher", () => {
     world(on, files)
     await $.agent.spawn(spawn("to-be"))
     expect(await $.tool.call(as({ tool: "Write", file_path: TOBE, content: TO_BE }))).toEqual(expect.objectContaining({ result: "ok" }))
-    expect(files[HTML]).toContain("<style>/* sample: web */\n.canvas .grid { margin: 0; }\n</style>")
+    expect(files[HTML]).toContain('<style>/* sample: web */\n.canvas .grid { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>')
     expect(files[HTML]).toContain(`<div class="shell-canvas"><div id="rein-slot">${canvas}</div></div>`)
   })
 })
