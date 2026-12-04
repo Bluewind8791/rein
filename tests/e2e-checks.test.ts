@@ -777,12 +777,12 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
-  test("an approved config drops the passes", async ($, on) => {
+  test("an approved config whose e2e changed keeps the passes", async ($, on) => {
     const files = filesNow()
     world(on, files, () => "새 config 승인", { ...(await retried("w1")), configHashes: { "E:/proj": await sha256Text(config()) } }, host())
     files["E:/proj/.rein/config.json"] = config({ ...E2E, timeout: 20 })
     await relay($, ADVANCE)
-    expect(record().passed).toBeUndefined()
+    expect(record().passed?.map(p => p.name)).toEqual(["detail", "mobile"])
   })
 
   test("a design goto takes again drops the pass of a check it changed", async ($, on) => {
@@ -818,36 +818,15 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
-  test("a design goto takes again with a config changed since drops the passes", async ($, on) => {
-    world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a") }, undefined, await reviewed("an older hash"), host())
-    await redesign($)
-    expect(record().passed).toBeUndefined()
-  })
-
   const CFG = "E:/proj/.rein/config.json"
   // what the person approved of config(), as the hook keeps it.
   const seen = { "E:/proj": viewOf(readConfig(config())) }
 
-  test("a design goto takes again with only the config's qa commands changed keeps the passes", async ($, on) => {
-    const files = { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a"), [CFG]: JSON.stringify({ qa: ["npm test", "npm run lint"], e2e: E2E }) }
-    world(on, files, undefined, { ...(await reviewed(await sha256Text(config()))), configSeen: seen }, host())
-    await redesign($)
-    expect(record().passed?.map(p => p.name)).toEqual(["detail"])
-  })
-
-  test("a design goto takes again with the config's e2e changed drops the passes", async ($, on) => {
+  test("a design goto takes again with the config's e2e changed keeps the pass of a check it gives as it was", async ($, on) => {
     const files = { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a"), [CFG]: config({ ...E2E, timeout: 20 }) }
     world(on, files, undefined, { ...(await reviewed(await sha256Text(config()))), configSeen: seen }, host())
     await redesign($)
-    expect(record().passed).toBeUndefined()
-  })
-
-  test("an approved config that changed only the qa commands keeps the passes", async ($, on) => {
-    const files = filesNow()
-    world(on, files, () => "새 config 승인", { ...(await retried("w1")), configHashes: { "E:/proj": await sha256Text(config()) }, configSeen: seen }, host())
-    files[CFG] = JSON.stringify({ qa: ["npm run lint"], e2e: E2E })
-    expect(await relay($, ADVANCE)).toEqual({ result: "The user approved the current configs.", context: [expect.stringContaining("D50: the configs are frozen")] })
-    expect(record().passed?.map(p => p.name)).toEqual(["detail", "mobile"])
+    expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
   // a to-be screen of 1-mockup.html and its `## 배치 대조` item; its ego

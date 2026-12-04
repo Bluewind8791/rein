@@ -24,7 +24,7 @@ import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTR
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
-import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, sameE2e, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
+import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
 import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specBranch, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
@@ -294,11 +294,11 @@ async function currentConfigs($: EngineInterface, run: Run): Promise<{ configs: 
 // on the person's answer: the configs as they are now become the
 // frozen ones, when every one is usable (the person edits config.json
 // with the main session).
-async function refreezeConfigs($: EngineInterface, run: Run, stage: Stage, patch: (r: Run, hashes: Record<string, string>, views: Record<string, ConfigView>) => Partial<Run> = () => ({})): Promise<{ configs: Record<string, Config> } | { problem: string }> {
+async function refreezeConfigs($: EngineInterface, run: Run, stage: Stage, patch: (r: Run) => Partial<Run> = () => ({})): Promise<{ configs: Record<string, Config> } | { problem: string }> {
   const now = await currentConfigs($, run)
   if ("problem" in now) return now
   const views = Object.fromEntries(Object.entries(now.configs).map(([repo, cfg]) => [repo, viewOf(cfg)]))
-  const moved = await mutate($, r => (r?.stage === stage ? { ...r, ...patch(r, now.hashes, views), configHashes: { ...r.configHashes, ...now.hashes }, configSeen: { ...r.configSeen, ...views } } : undefined))
+  const moved = await mutate($, r => (r?.stage === stage ? { ...r, ...patch(r), configHashes: { ...r.configHashes, ...now.hashes }, configSeen: { ...r.configSeen, ...views } } : undefined))
   if (!moved) return { problem: `the run left ${stage} meanwhile` }
   await trace($, run, { ev: "freeze", stage, configHashes: now.hashes })
   return { configs: now.configs }
@@ -2205,8 +2205,7 @@ async function approveConfigs($: EngineInterface, run: Run, answer: string | und
   // their results go; a halt on a failed check becomes a rerun question.
   // A run waiting for the person ran nothing, so it keeps waiting.
   const voided = (r: Run): Partial<Run> => (r.e2e?.path === "wait" ? {} : { e2e: undefined, ...(r.halt?.rule === "D173" ? { halt: { rule: "D120" as const, reason: "a config changed after the checks ran, so their results are void" } } : {}) })
-  // an approved config whose e2e changed voids every earlier pass.
-  const again = await refreezeConfigs($, run, stage, (r, hashes, views) => ({ ...(stage === "qa" ? { ...fresh(r), halt: undefined } : voided(r)), passed: sameE2e(r, hashes, views) ? r.passed : undefined }))
+  const again = await refreezeConfigs($, run, stage, r => (stage === "qa" ? { ...fresh(r), halt: undefined } : voided(r)))
   if ("problem" in again) return { deny: `D50: the user approved, but the configs are still not usable: ${again.problem}. The run stays in ${stage}. ${fixIt}` }
   const next = stage === "qa"
     ? "D50: the configs are frozen as they are now. Call advance again: the hook runs the qa commands under them (D153)."
@@ -3258,7 +3257,7 @@ function designed(run: Run, j: OkPlan): Run {
     outside: [...(run.outside ?? []), ...j.outside.filter(o => !(run.outside ?? []).some(x => same(x, o)))],
     configHashes: j.hashes, configSeen: j.views,
     frozen: { ...run.frozen, plan: j.plan, planSpec: run.frozen?.spec },
-    passed: keptPasses(run, j.checks, j.hashes, j.views, j.layouts),
+    passed: keptPasses(run, j.checks, j.layouts),
   }
 }
 

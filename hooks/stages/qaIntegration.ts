@@ -3,7 +3,7 @@ import { readOnly } from "../lib/bash.ts"
 import { importsHarness, roundCommand } from "../lib/ego.ts"
 import { importLine } from "../lib/egoHarness.ts"
 import { isLayoutCheck, LAYOUT_PREFIX } from "../lib/layout.ts"
-import type { App, ConfigView } from "../lib/config.ts"
+import type { App } from "../lib/config.ts"
 import { itemsOf, listed, type Check, type Layout } from "../lib/parse.ts"
 import { same } from "../lib/paths.ts"
 import type { CheckRun, Ctx, Passed, Run, Seal, StageSpec } from "../lib/state.ts"
@@ -408,13 +408,13 @@ export function impactTask(dir: string, checks: Check[], doubt: { name: string; 
 
 // the passes kept as build passes again with checks and configs: those
 // whose check the new design gives as it was (its app, route, steps,
-// expectation, saves, account and files), while no config's e2e changed
-// (sameE2e). A layout check's pass is kept when its `## 배치 대조` item is
+// expectation, saves, account and files). A config change alone voids
+// none: a check whose account changes changes in the design too, and the
+// person unticks a box to have its check run again. A layout check's pass is kept when its `## 배치 대조` item is
 // as it was and 1-spec.md is the one build last passed on (the to-be is
 // drawn from it). Each still runs again at the next entry unless
 // carriedPass finds its files unchanged.
-export function keptPasses(run: Run, checks: Check[], hashes: Record<string, string>, views: Record<string, ConfigView>, layouts: Layout[] = []): Passed[] | undefined {
-  if (!sameE2e(run, hashes, views)) return undefined
+export function keptPasses(run: Run, checks: Check[], layouts: Layout[] = []): Passed[] | undefined {
   const sameSpec = run.frozen?.planSpec !== undefined && run.frozen.planSpec === run.frozen.spec
   const laid = (list: Layout[] | undefined, name: string) => list?.find(l => `${LAYOUT_PREFIX}${l.anchor}` === name)
   const kept = (run.passed ?? []).filter(p => {
@@ -428,22 +428,6 @@ export function keptPasses(run: Run, checks: Check[], hashes: Record<string, str
     return before !== undefined && now !== undefined && sameCheck(before, now)
   })
   return kept.length > 0 ? kept : undefined
-}
-
-// whether the configs as they are now (their hashes and views) give every
-// e2e check what the frozen ones gave: the same repositories, and the `e2e`
-// of each as the person last approved it (configSeen). qa and
-// worktree.setup do not change what a check sees. A repository with no
-// approved view kept is compared by its whole file.
-export function sameE2e(run: Run, hashes: Record<string, string>, views: Record<string, ConfigView>): boolean {
-  const was = run.configHashes ?? {}
-  const repos = Object.keys(hashes)
-  if (repos.length !== Object.keys(was).length || repos.some(repo => was[repo] === undefined)) return false
-  return repos.every(repo => {
-    const seen = run.configSeen?.[repo]
-    const now = views[repo]
-    return seen !== undefined && now !== undefined ? JSON.stringify(seen.e2e) === JSON.stringify(now.e2e) : was[repo] === hashes[repo]
-  })
 }
 
 const sameLayout = (a: Layout, b: Layout) => a.page === b.page && a.route === b.route && a.look === b.look && a.saves === b.saves
