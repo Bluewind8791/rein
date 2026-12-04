@@ -29,6 +29,18 @@ Each screen whole, in the order its code renders it: every region, table, tab, f
 - No `data-id`, and no pin but one: where you could not find how part of the screen looks now, a red pin there, `<span class="pins"><span class="pin open" tabindex="0"><span class="pin-note"><b>미해결</b>현행 배치 미확인</span></span></span>`, as the last child of that element (`화면 너비 미확인` instead, on a frame whose width you did not find).
 - No script, no external fonts, images or CDN.
 
+## With a sample
+
+The domain knowledge may hold a `samples/` folder (the `/rein:sample` skill made it): per app, a kit `<app>.css`, the app's real CSS taken from the running app, every selector under `.canvas`, its fonts and icons inside, and for an app whose screens open inside an iframe, a shell `<app>-shell.html`, the page around that iframe. Its `SCHEMA.md` lists the apps, with the repositories each one's code lives in (`코드 위치`). When a screen's entry file lies in one of them, draw that screen with the app's sample; otherwise as above.
+
+- Put `data-sample="<app>"` on the screen's `.canvas`. The hook puts the kit in front of your `<style>`. Never Read the kit whole (it is megabytes): Grep it for a class to see whether it has it.
+- Write the markup with the screen's real elements and real class names, as the code renders them, down to the components it uses, so the kit's CSS applies as in the app. Never rename a class or add a wrapper that changes what the real CSS matches. The outermost elements inside `.canvas` are what the screen's own document body holds (the root element's content, for a single-page app).
+- Your `<style>` holds only what the kit lacks: the rules of a sheet or a `<style>` only this screen loads (`SCHEMA.md` names the sheets left out of the kit), taken from the code with each selector under `.canvas` (`html` and `body` become `.canvas`), the sheet's path in a comment above. Never imitate a rule the kit has.
+- Icons are the app's own classes or elements: use them as the code does; never replace them with letters or shapes.
+- A screen opened from the app's menu, inside the shell's iframe: also put `data-shell` on its `.canvas`, and the hook sets it in the shell. A popup, a window or a dialog the screen opens on its own: no `data-shell`. Never draw the shell yourself.
+- A part a script draws at run time (a grid library, a chart): its real markup when the code or the kit shows it (Grep the kit for the library's classes), otherwise a box of its size with a short label.
+- `.phone` keeps the width `SCHEMA.md` gives for the app.
+
 ## The file
 
 ```html
@@ -57,6 +69,6 @@ When `agent/asis.html` is written, answer with this and stop:
 ```
 agent/asis.html: <its path>
 screens:
-- #<id> — <screen name> — <as-is source path:line>
+- #<id> — <screen name> — <as-is source path:line> — <sample <app>, or 샘플 없음>
 not found: <what of a screen you could not find, and why; 없음 when nothing>
 ```

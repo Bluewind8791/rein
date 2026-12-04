@@ -32,11 +32,95 @@ export function asIsBlocks(html: string): Record<string, string> {
 
 const styles = (html: string) => html.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) ?? []
 
+// An app's sample, from knowledge/<domain>/samples/ (the /rein:sample
+// skill): its kit, the app's real CSS under .canvas, and its shell when its
+// screens open inside one: the page around them, with an empty
+// `<div id="rein-slot">` where a screen goes.
+export type Sample = { css: string; shell?: string }
+
+const CANVAS = /<div\b[^>]*\bclass\s*=\s*"(?:[^"]*\s)?canvas(?:\s[^"]*)?"[^>]*>/gi
+const attr = (tag: string, name: string) => new RegExp(`\\s${name}(?:\\s*=\\s*"([^"]*)")?(?=[\\s>/])`, "i").exec(tag)
+
+// the apps a page's canvases name with data-sample.
+export function sampleApps(html: string): string[] {
+  return [...new Set([...html.matchAll(CANVAS)].flatMap(m => attr(m[0], "data-sample")?.[1] ?? []))]
+}
+
+// where the div opening at `at` closes, just past its `</div>`.
+function divEnd(html: string, at: number): number {
+  const tags = /<div\b|<\/div>/gi
+  tags.lastIndex = at
+  let depth = 0
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[0].startsWith("</") ? -1 : 1
+    if (depth === 0) return m.index + m[0].length
+  }
+  return html.length
+}
+
+// on load, grows each shell's slot to the whole screen it holds, and with it
+// every part of the shell whose bottom is the shell's (a side panel, the
+// shell itself), so the screen shows whole and not in a scrolling box; then,
+// on load and on resize, shrinks each shell wider than its place on the page
+// to fit it. Without a script the shell keeps the real height and scrolls
+// sideways.
+const FIT = `<script>(function () {
+  function grow(s) {
+    var slot = s.querySelector("#rein-slot")
+    if (!slot || s.dataset.grown) return
+    s.dataset.grown = "1"
+    // the screen's canvas took the body's rules (height: 100%): let it be as tall as it is
+    var c = slot.firstElementChild
+    if (c) { c.style.height = "auto"; c.style.overflow = "visible" }
+    var d = slot.scrollHeight - slot.clientHeight
+    if (d <= 0) return
+    var bottom = s.getBoundingClientRect().bottom
+    s.querySelectorAll("*").forEach(function (el) {
+      if (slot.contains(el) || !el.style.height || Math.abs(el.getBoundingClientRect().bottom - bottom) > 3) return
+      el.style.setProperty("height", parseFloat(el.style.height) + d + "px", el.style.getPropertyPriority("height"))
+    })
+    slot.style.height = slot.offsetHeight + d + "px"
+    slot.style.overflowY = "hidden"
+    s.style.setProperty("height", s.offsetHeight + d + "px", "important")
+  }
+  function fit() {
+    document.querySelectorAll(".rein-shell-fit").forEach(function (w) {
+      var s = w.firstElementChild
+      if (!s) return
+      s.style.zoom = ""
+      grow(s)
+      var r = w.clientWidth / s.offsetWidth
+      if (r < 1) s.style.zoom = String(r)
+    })
+  }
+  addEventListener("load", fit)
+  addEventListener("resize", fit)
+})()</script>`
+
+// each canvas marked data-shell, set in its app's shell where the screen
+// goes, the shell shrunk to fit the page (FIT).
+function inShells(html: string, samples: Record<string, Sample>): string {
+  let out = ""
+  let from = 0
+  for (const m of html.matchAll(CANVAS)) {
+    const shell = attr(m[0], "data-shell") ? samples[attr(m[0], "data-sample")?.[1] ?? ""]?.shell : undefined
+    if (shell === undefined || m.index < from) continue
+    const end = divEnd(html, m.index)
+    const slot = /<div\b[^>]*\bid\s*=\s*"rein-slot"[^>]*>/i.exec(shell)
+    if (!slot) continue
+    const at = slot.index + slot[0].length
+    out += `${html.slice(from, m.index)}<div class="rein-shell-fit" style="overflow-x: auto;">${shell.slice(0, at)}${html.slice(m.index, end)}${shell.slice(at)}</div>`
+    from = end
+  }
+  return out + html.slice(from)
+}
+
 // 1-mockup.html: the to-be with each marker replaced by the same id's
 // `.before` of the as-is, and the as-is's `<style>` right before the
-// to-be's last one. Or why not: a `.compare` with no marker, or a marker
-// whose id the as-is does not draw.
-export function joinMockup(tobe: string, asis: string): { html: string } | { problem: string } {
+// to-be's last one, after the kit of each app a canvas names; a canvas
+// marked data-shell sits in its app's shell, shrunk to fit. Or why not: a `.compare` with
+// no marker, or a marker whose id the as-is does not draw.
+export function joinMockup(tobe: string, asis: string, samples: Record<string, Sample> = {}): { html: string } | { problem: string } {
   const blocks = asIsBlocks(asis)
   const bare = sections(tobe).filter(s => COMPARE.test(s.body) && !new RegExp(MARKER.source, "i").test(s.body)).map(s => `#${s.id}`)
   const unknown = [...new Set([...tobe.matchAll(MARKER)].map(m => m[1]!).filter(id => blocks[id] === undefined))].map(id => `#${id}`)
@@ -45,8 +129,12 @@ export function joinMockup(tobe: string, asis: string): { html: string } | { pro
     ...(unknown.length > 0 ? [`${ASIS_FILE} has no as-is of ${unknown.join(", ")}, which agent/tobe.html places`] : []),
   ]
   if (why.length > 0) return { problem: why.join("; ") }
-  const joined = tobe.replace(MARKER, (_, id: string) => blocks[id]!)
-  const css = styles(asis).join("\n")
+  const marked = tobe.replace(MARKER, (_, id: string) => blocks[id]!)
+  const shelled = inShells(marked, samples)
+  const body = shelled.search(/<\/body>/i)
+  const joined = shelled === marked ? marked : body >= 0 ? `${shelled.slice(0, body)}${FIT}\n${shelled.slice(body)}` : `${shelled}\n${FIT}`
+  const kits = sampleApps(marked).flatMap(app => (samples[app] ? [`<style>/* sample: ${app} */\n${samples[app].css}\n</style>`] : []))
+  const css = [...kits, ...styles(asis)].join("\n")
   if (css === "") return { html: joined }
   const last = [...joined.matchAll(/<style\b/gi)].at(-1)?.index
   if (last !== undefined) return { html: `${joined.slice(0, last)}${css}\n${joined.slice(last)}` }

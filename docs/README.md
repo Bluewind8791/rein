@@ -38,6 +38,7 @@ Claude Code **2.1.287 이상**이 필요합니다.
 | 명령 | 하는 일 |
 |---|---|
 | `/rein:setup` | 저장소의 검증 명령(`.rein/config.json`), 도메인 룰·지식, 허브 서버 주소를 정합니다. |
+| `/rein:sample` | 실행 중인 앱에서 실제 CSS와 화면 틀을 떠서 목업 샘플로 둡니다. 목업이 실제 화면과 같은 모양으로 그려집니다. 뜨는 PC에 Python `fonttools`가 필요합니다. |
 | `/rein:update` | 플러그인을 최신 릴리스로 올립니다. |
 | `/rein:uninstall` | 플러그인을 지우기 전에 Rein이 이 PC에 남긴 것을 정리합니다. |
 

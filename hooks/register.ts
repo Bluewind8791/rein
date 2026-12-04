@@ -14,7 +14,7 @@ import { TRACE_LIMIT, traceFile, traceInput, utf8Bytes } from "./lib/trace.ts"
 import { buildViewData, buildViewHtml, parseBuildNote, parseDeviationLines, type Changed } from "./lib/buildView.ts"
 import { afterSpec, clearSession, fromPortable, pastSpec, toPortable, type HubInfo, type HubRecord, type HubRun, type HubStatus } from "./lib/sync.ts"
 import { quoted } from "./lib/quote.ts"
-import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, TOBE_FILE } from "./lib/mockup.ts"
+import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, type Sample, sampleApps, TOBE_FILE } from "./lib/mockup.ts"
 import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, sendDrafts, unmarked, type Comment } from "./lib/comments.ts"
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
@@ -4918,10 +4918,33 @@ async function gradeExit($: EngineInterface, c: Ctx, result: ToolCallResult): Pr
   return withContext(result, gradeSummary(grades, text))
 }
 
-// 1-mockup.html made from the to-be and the as-is (lib/mockup.ts), or why not.
-async function joinFiles($: EngineInterface, dir: string): Promise<{ html: string } | { problem: string }> {
+// the samples of the apps named, from knowledge/<domain>/samples/ of the
+// session's project and the run's outside ones: <app>.css, and
+// <app>-shell.html when the app has one. An app with no kit is left out.
+async function samplesOf($: EngineInterface, run: Run, apps: string[]): Promise<Record<string, Sample>> {
+  const out: Record<string, Sample> = {}
+  for (const project of [await projectDir($), ...(await outsideProjects($, run))]) {
+    const dir = `${project}/knowledge`
+    if (!(await $.fs.exists(dir))) continue
+    for (const domain of await $.fs.list(dir)) {
+      if (domain.kind !== "dir") continue
+      for (const app of apps) {
+        const base = `${dir}/${domain.name}/samples/${app}`
+        if (out[app] !== undefined || !(await $.fs.exists(`${base}.css`))) continue
+        const shell = (await $.fs.exists(`${base}-shell.html`)) ? await $.fs.read(`${base}-shell.html`) : undefined
+        out[app] = { css: await $.fs.read(`${base}.css`), ...(shell === undefined ? {} : { shell }) }
+      }
+    }
+  }
+  return out
+}
+
+// 1-mockup.html made from the to-be and the as-is (lib/mockup.ts), with
+// the samples their canvases name, or why not.
+async function joinFiles($: EngineInterface, dir: string, run: Run): Promise<{ html: string } | { problem: string }> {
   const asis = (await $.fs.exists(`${dir}/${ASIS_FILE}`)) ? await $.fs.read(`${dir}/${ASIS_FILE}`) : ""
-  const joined = joinMockup(await $.fs.read(`${dir}/${TOBE_FILE}`), asis)
+  const tobe = await $.fs.read(`${dir}/${TOBE_FILE}`)
+  const joined = joinMockup(tobe, asis, await samplesOf($, run, sampleApps(asis + tobe)))
   if ("html" in joined) await $.fs.write(`${dir}/1-mockup.html`, joined.html)
   return joined
 }
@@ -4930,7 +4953,7 @@ async function joinFiles($: EngineInterface, dir: string): Promise<{ html: strin
 // it with the as-is into 1-mockup.html, or tells the sketcher why not.
 async function tobeExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
   if (c.agentId === undefined || c.agentId !== c.run.sketcher) return result
-  const joined = await joinFiles($, c.dir)
+  const joined = await joinFiles($, c.dir, c.run)
   if ("problem" in joined) {
     await trace($, c.run, { ev: "sketch-join", stage: "spec", agentId: c.agentId, problem: joined.problem })
     return withContext(result, `1-mockup.html was not made from it: ${joined.problem}. Write ${c.dir}/${TOBE_FILE} again, whole.`)
@@ -4947,7 +4970,7 @@ async function asIsExit($: EngineInterface, c: Ctx, result: ToolCallResult): Pro
   if (!(await $.fs.exists(`${c.dir}/${TOBE_FILE}`))) return result
   const mockup = `${c.dir}/1-mockup.html`
   const was = (await $.fs.exists(mockup)) ? await sha256Text(await $.fs.read(mockup)) : undefined
-  const joined = await joinFiles($, c.dir)
+  const joined = await joinFiles($, c.dir, c.run)
   if ("problem" in joined) return withContext(result, `1-mockup.html was not made again with it: ${joined.problem}. Keep the section of every screen you were not asked to draw.`)
   const html = await sha256Text(joined.html)
   await mutate($, r => (r?.stage === "spec" && r.sketched !== undefined && r.sketched.html === was ? { ...r, sketched: { ...r.sketched, html } } : undefined))

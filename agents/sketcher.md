@@ -18,7 +18,7 @@ Only the Rein plugin starts this agent. Your task message is written by the Rein
 
 ## The as-is and the hook
 
-`rein:as-is` drew each screen of `## 화면` as it is now, in `agent/asis.html`: one `<section class="screen" id="<id>">` per screen, with its `.before`, and a `<style>` block with the service's look. You never draw the as-is. In each screen's `.compare`, where the as-is goes, put only the marker `<!-- rein:as-is <id> -->`. The hook replaces it with that screen's `.before` from `agent/asis.html`, puts the as-is's `<style>` before yours, and writes `1-mockup.html`.
+`rein:as-is` drew each screen of `## 화면` as it is now, in `agent/asis.html`: one `<section class="screen" id="<id>">` per screen, with its `.before`, and a `<style>` block with the service's look. You never draw the as-is. In each screen's `.compare`, where the as-is goes, put only the marker `<!-- rein:as-is <id> -->`. The hook replaces it with that screen's `.before` from `agent/asis.html`, puts the as-is's `<style>` before yours (after the kit of each app a `.canvas` names with `data-sample`), sets each `.canvas` marked `data-shell` in its app's shell, and writes `1-mockup.html`.
 
 - A screen of `## 화면` whose 종류 is `변경`: its own id in the marker.
 - A new screen that follows another (`새 화면, 따를 화면 <id>`): the marker names the screen it follows, and `<p class="muted">현행 없음 — 새 화면, <name of that screen>을 따름</p>` sits right under the `<h2>`.
@@ -30,6 +30,7 @@ The hook refuses to make `1-mockup.html` when a `.compare` has no marker, or a m
 
 - A screen of `## 화면`: a wireframe inside a `.canvas`, in the as-is's parts and look. Its styles are in `agent/asis.html` and come into the page; use them as they are, and write styles only for parts the as-is does not have, in the template's last `<style>` block, every selector under `.canvas`. Hard-coded colors, the same in light and dark.
   - Not a pixel copy: no icons or images, only the boxes, labels and colors that show the layout.
+  - An as-is whose `.canvas` carries `data-sample` (and `data-shell`) was drawn with the app's sample: the app's real CSS, which the hook puts in front of the page, and for `data-shell`, the app's page around the screen. Its to-be's `.canvas` carries the same attributes, and its markup is the as-is's, changed where `1-spec.md` changes it: the same elements and class names, and for a new part the class names of a like part of the as-is, so the real CSS applies. Its icons are the as-is's elements, kept as they are. Write styles only for a part with no like part in the as-is.
   - A mobile screen sits in a `.phone` frame (`<div class="phone"><div class="canvas">`), as its as-is does, with the same `style` width.
 - A flow, states, a structure or how data moves: an inline SVG diagram.
 - Every `.screen` section has an `id`: the screen's id in `## 화면` (`order0101`, a popup `order0101p01`) or a short Latin name for a flow. Questions point at `1-mockup.html#<id>`, so an `id` once given stays the same in later drawings.

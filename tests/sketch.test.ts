@@ -56,6 +56,34 @@ describe("the pieces", () => {
     // a mockup with no screen to compare needs no as-is.
     expect(joinMockup('<section class="screen" id="flow"><div class="after">흐름</div></section>', "")).toEqual({ html: '<section class="screen" id="flow"><div class="after">흐름</div></section>' })
   })
+
+  test("a canvas naming a sample gets the app's kit once, and one marked data-shell sits in the app's shell", () => {
+    const canvas = (body: string, shell = true) => `<div class="canvas" data-sample="web"${shell ? " data-shell" : ""}><div class="list">${body}</div></div>`
+    const asis = `<style>.canvas .own { color: red; }</style>\n${section("order0101").replace('<div class="canvas">지금</div>', canvas("주문 표"))}${section("member0101").replace('<div class="canvas">지금</div>', canvas("회원 팝업", false))}`
+    const tobe = TO_BE.replace("새 주문 표", canvas("새 주문 표"))
+    const samples = { web: { css: ".canvas .list { margin: 0; }", shell: '<div class="shell-canvas"><nav>메뉴</nav><div id="rein-slot" style="width: 900px;"></div></div>' } }
+    const joined = joinMockup(tobe, asis, samples)
+    if (!("html" in joined)) throw new Error(joined.problem)
+    // the kit once, before the as-is's own style, both before the to-be's
+    expect(joined.html.match(/sample: web/g)?.length).toBe(1)
+    expect(joined.html).toContain("<head><style>/* sample: web */\n.canvas .list { margin: 0; }\n</style>\n<style>.canvas .own { color: red; }</style>\n<style>.shell{}</style></head>")
+    // the as-is and the to-be of the menu screen each sit in the shell's slot; the popup does not
+    expect(joined.html).toContain(`<div class="rein-shell-fit" style="overflow-x: auto;"><div class="shell-canvas"><nav>메뉴</nav><div id="rein-slot" style="width: 900px;">${canvas("주문 표")}</div></div></div>`)
+    expect(joined.html).toContain(`<div id="rein-slot" style="width: 900px;">${canvas("새 주문 표")}</div>`)
+    // a shell wider than its place shrinks to fit it: the script comes once, before </body>
+    expect(joined.html.match(/querySelectorAll\(".rein-shell-fit"\)/g)?.length).toBe(1)
+    expect(joined.html).toContain("})()</script>\n</body>")
+    expect(joined.html).toContain(`<span class="tag">AS-IS (현행)</span>${canvas("회원 팝업", false)}</div>`)
+    // an app with no sample, or no shell, changes nothing but the kit
+    const none = joinMockup(tobe, asis, {})
+    if (!("html" in none)) throw new Error(none.problem)
+    expect(none.html).not.toContain("sample: web")
+    expect(none.html).not.toContain("rein-slot")
+    const noShell = joinMockup(tobe, asis, { web: { css: "x" } })
+    if (!("html" in noShell)) throw new Error(noShell.problem)
+    expect(noShell.html).not.toContain("rein-slot")
+    expect(noShell.html).not.toContain("<script>")
+  })
 })
 
 describe("rein:as-is", () => {
@@ -206,6 +234,22 @@ describe("the sketcher", () => {
     expect(await $.tool.call(as({ tool: "Write", file_path: TOBE, content: "x" }))).toEqual(refused("its part in the run is over"))
     expect(await $.tool.call(as({ tool: "Write", file_path: TOBE, content: TO_BE.replace("등급 표", "등급 표 2") }, `${SKETCHER}-2`))).toEqual(expect.objectContaining({ result: "ok" }))
     expect(files[HTML]).toContain("등급 표 2")
+  })
+
+  test("1-mockup.html takes the kit and the shell of the app a canvas names from the domain's samples/", async ($, on) => {
+    const canvas = '<div class="canvas" data-sample="web" data-shell>주문 표</div>'
+    const files: Record<string, string> = {
+      [SPEC]: WITH_SCREENS,
+      [ASIS]: AS_IS_HTML.replace('<div class="canvas">주문 표</div>', canvas),
+      [`${REIN}/knowledge/orders/samples/web.css`]: ".canvas .grid { margin: 0; }",
+      [`${REIN}/knowledge/orders/samples/web-shell.html`]: '<div class="shell-canvas"><div id="rein-slot"></div></div>',
+      [`${REIN}/knowledge/orders/samples/SCHEMA.md`]: "---\ndescription: 앱별 목업 샘플\n---\n",
+    }
+    world(on, files)
+    await $.agent.spawn(spawn("to-be"))
+    expect(await $.tool.call(as({ tool: "Write", file_path: TOBE, content: TO_BE }))).toEqual(expect.objectContaining({ result: "ok" }))
+    expect(files[HTML]).toContain("<style>/* sample: web */\n.canvas .grid { margin: 0; }\n</style>")
+    expect(files[HTML]).toContain(`<div class="shell-canvas"><div id="rein-slot">${canvas}</div></div>`)
   })
 })
 
