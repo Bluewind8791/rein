@@ -246,7 +246,7 @@ const openRuns = () => {
 const WAITS = new Set(["ask", "halt"])
 function syncRtabs() {
   const m = runById()
-  const open = rtabs.open.filter((id) => m.has(id))
+  const open = rtabs.open.filter((id) => m.has(id) || id === REQ_HASH)
   const shut = {}
   for (const r of activeRuns()) {
     const id = runId(r)
@@ -262,9 +262,8 @@ function syncRtabs() {
   saveRtabs()
 }
 
-// the run shown always has a tab
-function openRtab(run) {
-  const id = runId(run)
+// the run shown, and the 새 요청 page (its id REQ_HASH, which holds no "/"), always has a tab
+function openRtab(id) {
   if (rtabs.open.includes(id)) return
   rtabs.open.push(id)
   delete rtabs.shut[id]
@@ -280,8 +279,16 @@ function closeRtab(id) {
   const r = runById().get(id)
   if (r && r.state === "active") rtabs.shut[id] = r.status
   saveRtabs()
-  if (sel.list || sel.reqs || sel.guide || id !== `${sel.project}/${sel.slug}`) return renderTop(findRun(sel.project, sel.slug), openRuns())
-  const near = runById().get(rtabs.open[Math.min(i, rtabs.open.length - 1)])
+  const shown = sel.reqs ? REQ_HASH : sel.list || sel.guide ? null : `${sel.project}/${sel.slug}`
+  if (id !== shown) return renderTop(findRun(sel.project, sel.slug))
+  // the 새 요청 tab gives way to the run it was opened from, when that still has a tab
+  if (id === REQ_HASH && lastRun && rtabs.open.includes(`${lastRun.project}/${lastRun.slug}`)) {
+    sel = { ...lastRun, list: false }
+    return render()
+  }
+  const nid = rtabs.open[Math.min(i, rtabs.open.length - 1)]
+  if (nid === REQ_HASH) return showReqs()
+  const near = runById().get(nid)
   if (near) return pick(near.project, near.slug)
   lastRun = null
   sel = { project: null, slug: null, key: null, view: null, side: null, list: true }
@@ -350,11 +357,12 @@ function render() {
   $("guide").hidden = !guide
   syncRtabs()
   const run = list || reqs || guide ? null : resolve()
-  if (run) openRtab(run)
+  if (run) openRtab(runId(run))
+  if (reqs) openRtab(REQ_HASH)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
   document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : guide ? "워크플로우 안내 · Rein" : "Rein"
-  renderTop(run, openRuns())
+  renderTop(run)
   renderHub()
   renderStatus(run)
   if (list) {
@@ -408,9 +416,10 @@ const ICON = {
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
 }
 
-// the run tabs and the icon rail: run | 새 요청 (not on the hub's page) | 작업 기록, 워크플로우 안내 and the theme at its foot
-let rtabOn = null // "<project>/<slug>" of the run tab last shown as on
-function renderTop(run, tabs) {
+// the run tabs, with the 새 요청 page's tab among them, and the icon rail:
+// run | 새 요청 (not on the hub's page) | 작업 기록, 워크플로우 안내 and the theme at its foot
+let rtabOn = null // "<project>/<slug>" (or REQ_HASH) of the tab last shown as on
+function renderTop(run) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
   const list = !!sel.list
   const reqs = !!sel.reqs
@@ -422,7 +431,15 @@ function renderTop(run, tabs) {
     btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     btn(`data-guide`, guide, "워크플로우 안내", ICON.flow, 0) +
     `<button type="button" class="theme" id="theme"></button>`)
-  setHTML($("tabs"), tabs.map((r) => {
+  const m = runById()
+  setHTML($("tabs"), rtabs.open.map((id) => {
+    if (id === REQ_HASH) {
+      if (ro) return ""
+      return `<div class="rtab${reqs ? " on" : ""}" data-rq title="새 요청 ${nreq}">${ICON.req}<span>새 요청</span>${nreq ? `<span class="st">${nreq}</span>` : ""}` +
+        `<button type="button" class="x" data-rtabx="${REQ_HASH}" aria-label="새 요청 닫기">×</button></div>`
+    }
+    const r = m.get(id)
+    if (!r) return ""
     const on = run && r.project === run.project && r.slug === run.slug ? " on" : ""
     const label = r.state === "active" ? TAB_ST[r.status] || r.stageShort : STATUS[r.status]
     return `<div class="rtab${on}" data-p="${esc(r.project)}" data-s="${esc(r.slug)}" title="${esc(r.project)} / ${esc(r.slug)} · ${STATUS[r.status]}${r.pc ? ` · ${esc(r.pc)}` : ""}">` +
@@ -430,7 +447,7 @@ function renderTop(run, tabs) {
       `<button type="button" class="x" data-rtabx="${esc(runId(r))}" aria-label="${esc(r.slug)} 닫기">×</button></div>`
   }).join(""))
   // the tab shown is scrolled into sight when it changes
-  const onId = run ? runId(run) : null
+  const onId = run ? runId(run) : reqs ? REQ_HASH : null
   if (onId !== rtabOn) {
     rtabOn = onId
     const t = $("tabs").querySelector(".rtab.on")
@@ -908,6 +925,21 @@ function keepTab(run) {
     saveTabs()
   }
   lastTab = sel.key
+}
+
+// close the tabs keep does not hold, from the tab menu; when the one shown
+// is among them, key, the tab the menu was opened on, is shown instead
+function keepTabs(run, keep, key) {
+  const keys = tabKeys(run)
+  const left = keys.filter(keep)
+  if (left.length === keys.length) return
+  etabs.set(`${run.project}/${run.slug}`, left)
+  saveTabs()
+  if (!left.includes(sel.key)) {
+    sel.key = key
+    sel.view = null
+  }
+  render()
 }
 
 // close a tab; when it is the one shown, its neighbor is shown instead
@@ -2515,12 +2547,7 @@ $("arail").addEventListener("click", (e) => {
     sel = { project: null, slug: null, key: null, view: null, side: null, list: true }
     return render()
   }
-  if (e.target.closest("[data-reqs]")) {
-    if (sel.reqs) return
-    if (!sel.list && !sel.guide) lastRun = { ...sel }
-    sel = { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: null, rid: null }
-    return render()
-  }
+  if (e.target.closest("[data-reqs]")) return showReqs()
   if (e.target.closest("[data-guide]")) {
     if (sel.guide && !sel.gs) return
     if (!sel.list && !sel.reqs && !sel.guide) lastRun = { ...sel }
@@ -2533,6 +2560,14 @@ $("arail").addEventListener("click", (e) => {
   sel = back ? { ...lastRun, list: false } : { project: null, slug: null, key: null, view: null, side: null, list: false }
   render()
 })
+
+// the 새 요청 page, from its icon or its tab
+function showReqs() {
+  if (sel.reqs) return
+  if (!sel.list && !sel.guide) lastRun = { ...sel }
+  sel = { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: null, rid: null }
+  render()
+}
 
 // the 워크플로우 안내 page (guide.js): its stage links change the hash; the mode and the step picked render here
 $("guide").addEventListener("click", (e) => {
@@ -3168,6 +3203,7 @@ $("tabs").addEventListener("click", (e) => {
   const x = e.target.closest("[data-rtabx]")
   if (x) return closeRtab(x.dataset.rtabx)
   const t = e.target.closest(".rtab")
+  if (t && t.hasAttribute("data-rq")) return showReqs()
   if (t) pick(t.dataset.p, t.dataset.s)
 })
 
@@ -3184,7 +3220,7 @@ $("arail").addEventListener("click", (e) => {
   theme = theme === "dark" ? "light" : "dark"
   document.documentElement.dataset.theme = theme
   lsSet("rein.theme", theme)
-  renderTop(findRun(sel.project, sel.slug), openRuns())
+  renderTop(findRun(sel.project, sel.slug))
 })
 
 $("runs").addEventListener("click", (e) => {
@@ -3221,6 +3257,7 @@ $("runs").addEventListener("click", (e) => {
 
 document.addEventListener("click", (e) => {
   $("cmenu").hidden = true
+  $("emenu").hidden = true
   // a page shown large closes on a click anywhere but on it
   if (!e.target.closest("#pzoom .zpg, .pdfv .pg, .bimg .pgc")) closeZoom()
   // a basis box's pin picks its comment and scrolls the mockup to it
@@ -3239,7 +3276,7 @@ document.addEventListener("keydown", (e) => {
   if (ev && evKey(e)) return
   if (e.key === "Escape" && closeZoom()) return
   if (e.key === "Escape" && cm.basis !== null) return stopBasis(findRun(sel.project, sel.slug))
-  if (e.key === "Escape") $("cmenu").hidden = true
+  if (e.key === "Escape") $("cmenu").hidden = $("emenu").hidden = true
   // C: the comment mode, when focus is not in a text field
   const t = e.target
   if ((e.key === "c" || e.key === "C") && !e.ctrlKey && !e.metaKey && !e.altKey && !(t.closest && t.closest("input, textarea, select, [contenteditable]"))) {
@@ -3338,19 +3375,46 @@ function saveInput(run) {
   }
 }
 
-// right-click on an artifact of the timeline: open it in the right tab
+// right-click on an artifact of the timeline: open it in the right tab;
+// on an editor tab: close it, the others, or those right of it
 document.addEventListener("contextmenu", (e) => {
-  const a = e.target.closest("#left .art[data-key]")
-  const m = $("cmenu")
-  if (!a) {
-    m.hidden = true
-    return
+  $("cmenu").hidden = $("emenu").hidden = true
+  const t = e.target.closest("#main .etab [data-etab]")
+  const run = t && findRun(sel.project, sel.slug)
+  if (run) {
+    const keys = tabKeys(run)
+    const i = keys.indexOf(t.dataset.etab)
+    if (i < 0) return
+    const m = $("emenu")
+    m.querySelector('[data-ex="one"]').disabled = keys.length < 2
+    m.querySelector('[data-ex="others"]').disabled = keys.length < 2
+    m.querySelector('[data-ex="right"]').disabled = i === keys.length - 1
+    return showMenu(m, e, t.dataset.etab)
   }
+  const a = e.target.closest("#left .art[data-key]")
+  if (a) showMenu($("cmenu"), e, a.dataset.key)
+})
+
+function showMenu(m, e, key) {
   e.preventDefault()
-  m.dataset.key = a.dataset.key
+  m.dataset.key = key
   m.hidden = false
   m.style.left = `${Math.min(e.clientX, innerWidth - m.offsetWidth - 8)}px`
   m.style.top = `${Math.min(e.clientY, innerHeight - m.offsetHeight - 8)}px`
+}
+
+$("emenu").addEventListener("click", (e) => {
+  e.stopPropagation()
+  const b = e.target.closest("[data-ex]")
+  const run = findRun(sel.project, sel.slug)
+  if (!b || b.disabled || !run) return
+  const m = $("emenu")
+  m.hidden = true
+  const k = m.dataset.key
+  const keys = tabKeys(run)
+  if (b.dataset.ex === "one") return closeTab(run, k)
+  if (b.dataset.ex === "others") return keepTabs(run, (x) => x === k, k)
+  keepTabs(run, (x) => keys.indexOf(x) <= keys.indexOf(k), k)
 })
 
 $("cmenu").addEventListener("click", (e) => {

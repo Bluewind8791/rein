@@ -55,6 +55,7 @@ svg.crab { display: block; flex: none; }
 .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .tabs { display: flex; align-items: stretch; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .rtab { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px; border-right: 1px solid var(--line); font: 12.5px var(--mono); color: var(--mute); max-width: 300px; min-width: 150px; cursor: pointer; }
+.rtab svg { flex: none; width: 14px; height: 14px; }
 .rtab .x { flex: none; width: 22px; align-self: stretch; color: var(--dim); font-size: 14px; }
 .rtab .x:hover { color: var(--ink); }
 .rtab:hover { background: var(--chrome2); color: var(--ink); }
@@ -569,7 +570,8 @@ button.brow:hover { background: var(--hover-now); }
 .cmenu { position: fixed; z-index: 20; min-width: 160px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.14); padding: 4px; }
 .cmenu[hidden] { display: none; }
 .cmenu button { display: block; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; font-size: 12.5px; }
-.cmenu button:hover { background: var(--paper2); }
+.cmenu button:hover:not(:disabled) { background: var(--paper2); }
+.cmenu button:disabled { color: var(--dim); cursor: default; }
 .bft { display: flex; flex-direction: column; gap: 4px; padding: 8px 14px 12px; font-size: 12px; color: var(--ink2); flex: none; }
 
 .lstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: var(--card); }
