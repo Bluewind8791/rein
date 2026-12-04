@@ -242,11 +242,12 @@ const openRuns = () => {
 // bring the run tabs up to date with the runs: a run gone from the list loses
 // its tab, an active run not seen before gets one, and a closed tab opens
 // again when its run starts asking or halts. A run that leaves active is
-// forgotten, so it gets a tab again when it is resumed.
+// forgotten, so it gets a tab again when it is resumed. The 새 요청 page's
+// tab goes when no request is left.
 const WAITS = new Set(["ask", "halt"])
 function syncRtabs() {
   const m = runById()
-  const open = rtabs.open.filter((id) => m.has(id) || id === REQ_HASH)
+  const open = rtabs.open.filter((id) => m.has(id) || (id === REQ_HASH && (!data || allRequests().length)))
   const shut = {}
   for (const r of activeRuns()) {
     const id = runId(r)
@@ -262,7 +263,7 @@ function syncRtabs() {
   saveRtabs()
 }
 
-// the run shown, and the 새 요청 page (its id REQ_HASH, which holds no "/"), always has a tab
+// the run shown, and the 새 요청 page (its id REQ_HASH, which holds no "/") while it holds a request, has a tab
 function openRtab(id) {
   if (rtabs.open.includes(id)) return
   rtabs.open.push(id)
@@ -358,7 +359,7 @@ function render() {
   syncRtabs()
   const run = list || reqs || guide ? null : resolve()
   if (run) openRtab(runId(run))
-  if (reqs) openRtab(REQ_HASH)
+  if (reqs && allRequests().length) openRtab(REQ_HASH)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
   document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : guide ? "워크플로우 안내 · Rein" : "Rein"

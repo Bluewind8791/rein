@@ -56,6 +56,7 @@ svg.crab { display: block; flex: none; }
 .tabs { display: flex; align-items: stretch; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .rtab { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px; border-right: 1px solid var(--line); font: 12.5px var(--mono); color: var(--mute); max-width: 300px; min-width: 150px; cursor: pointer; }
 .rtab svg { flex: none; width: 14px; height: 14px; }
+.rtab[data-rq] { min-width: 0; }
 .rtab .x { flex: none; width: 22px; align-self: stretch; color: var(--dim); font-size: 14px; }
 .rtab .x:hover { color: var(--ink); }
 .rtab:hover { background: var(--chrome2); color: var(--ink); }
