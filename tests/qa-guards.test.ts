@@ -126,7 +126,7 @@ describe("a plan from before the checks", () => {
     await relay($, ADVANCE)
     const { agentId } = await spawn($, DRIVER)
     await $.tool.call(round(agentId!, FOLDER, "01"))
-    expect(context(await $.tool.call(runRound(agentId!, FOLDER, "01")))).toContain("The round's script failed (exit code 1)")
+    expect(context(await $.tool.call(runRound(agentId!, FOLDER, "01")))).toContain("The round's script failed (exit code 1): an error in your code, not the app's. Fix it in round-02.mjs; round-01.mjs already ran and keeps its log and evidence.")
     answer = { result: { stdout: "[rein] ok", stderr: "" }, text: "TypeError: x\n\nego's nodejs process exited with code 1." }
     await $.tool.call(round(agentId!, FOLDER, "02"))
     expect(context(await $.tool.call(runRound(agentId!, FOLDER, "02")))).toContain("The round ran.")

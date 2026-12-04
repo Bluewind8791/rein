@@ -4638,10 +4638,11 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
     ? "The round ran past its Bash timeout. Its script goes on inside ego otherwise, so the hook closed the check's space; the next round opens it afresh (log in again if needed)."
     : (() => {
         const o = roundOutcome(output)
+        const next = String(Number(round) + 1).padStart(2, "0")
         return o.kind === "user" ? "The user holds the space now (ego refused the round). Wait a minute, then run the same round file again."
           : o.kind === "ego" ? "ego did not answer as the harness opened the space (CDP timeout); this is not your code, so do not change it. Run the same round file again."
-          : o.kind === "error" ? `The round's script failed (exit code ${o.code}): an error in your code, not the app's. Fix it in the next round.`
-            : "The round ran. Write the next round, or end with done() once every part has its evidence."
+          : o.kind === "error" ? `The round's script failed (exit code ${o.code}): an error in your code, not the app's. Fix it in round-${next}.mjs; round-${round}.mjs already ran and keeps its log and evidence.`
+            : `The round ran. Write round-${next}.mjs, or end with done() once every part has its evidence.`
       })()
   return withContext(result, `${said} Check ${name} has ${Math.floor(limit / 1000)} s of round time left; give the next call a Bash timeout of at most ${limit} ms.`)
 }

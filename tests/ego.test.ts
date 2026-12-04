@@ -460,7 +460,7 @@ describe("running checks in ego", () => {
     const { agentId } = await spawn($, DRIVER)
     const folder = folderOf("detail")
     await $.tool.call(round(agentId!, folder, "01"))
-    expect(context(await $.tool.call(runRound(agentId!, folder, "01")))).toContain("The round ran. Write the next round")
+    expect(context(await $.tool.call(runRound(agentId!, folder, "01")))).toContain("The round ran. Write round-02.mjs")
     await $.tool.call(round(agentId!, folder, "02"))
     expect(await $.tool.call(runRound(agentId!, folder, "01"))).toEqual(refused("run the newest round, round-02.mjs"))
     await clock.advance(31 * 60_000)
