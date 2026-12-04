@@ -97,6 +97,17 @@ const FIT = `<script>(function () {
   addEventListener("resize", fit)
 })()</script>`
 
+// an app's kit on a page that may name several apps (a customer app and the
+// back office): its rules reach only the canvases naming the app, and its
+// image properties, which every kit numbers from 0, carry the app's name, so
+// one kit does not restyle another app's screens. :where keeps the kit's
+// specificity, so the as-is's own rules after it still win as before.
+function scopedKit(app: string, css: string): string {
+  return css
+    .replace(/(?<![\w-])\.canvas(?![\w-])/g, `.canvas:where([data-sample="${app}"])`)
+    .replace(/--rein-img-(?=\d)/g, `--rein-img-${app.replace(/[^\w-]/g, "_")}-`)
+}
+
 // each canvas marked data-shell, set in its app's shell where the screen
 // goes, the shell shrunk to fit the page (FIT).
 function inShells(html: string, samples: Record<string, Sample>): string {
@@ -135,7 +146,7 @@ export function joinMockup(tobe: string, asis: string, samples: Record<string, S
   const body = shelled.search(/<\/body>/i)
   const joined = shelled === marked ? marked : body >= 0 ? `${shelled.slice(0, body)}${FIT}\n${shelled.slice(body)}` : `${shelled}\n${FIT}`
   // the app's position: fixed parts (a header, a bottom tab bar) stay in their canvas, not the page
-  const kits = sampleApps(marked).flatMap(app => (samples[app] ? [`<style>/* sample: ${app} */\n${samples[app].css}\n.canvas[data-sample="${app}"] { contain: layout; }\n</style>`] : []))
+  const kits = sampleApps(marked).flatMap(app => (samples[app] ? [`<style>/* sample: ${app} */\n${scopedKit(app, samples[app].css)}\n.canvas[data-sample="${app}"] { contain: layout; }\n</style>`] : []))
   const css = [...kits, ...styles(asis)].join("\n")
   if (css === "") return { html: joined }
   const last = [...joined.matchAll(/<style\b/gi)].at(-1)?.index

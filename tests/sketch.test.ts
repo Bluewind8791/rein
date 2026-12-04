@@ -66,7 +66,7 @@ describe("the pieces", () => {
     if (!("html" in joined)) throw new Error(joined.problem)
     // the kit once, its canvases the box of its position: fixed parts, before the as-is's own style, both before the to-be's
     expect(joined.html.match(/sample: web/g)?.length).toBe(1)
-    expect(joined.html).toContain('<head><style>/* sample: web */\n.canvas .list { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>\n<style>.canvas .own { color: red; }</style>\n<style>.shell{}</style></head>')
+    expect(joined.html).toContain('<head><style>/* sample: web */\n.canvas:where([data-sample="web"]) .list { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>\n<style>.canvas .own { color: red; }</style>\n<style>.shell{}</style></head>')
     // the as-is and the to-be of the menu screen each sit in the shell's slot; the popup does not
     expect(joined.html).toContain(`<div class="rein-shell-fit" style="overflow-x: auto;"><div class="shell-canvas"><nav>메뉴</nav><div id="rein-slot" style="width: 900px;">${canvas("주문 표")}</div></div></div>`)
     expect(joined.html).toContain(`<div id="rein-slot" style="width: 900px;">${canvas("새 주문 표")}</div>`)
@@ -79,6 +79,15 @@ describe("the pieces", () => {
     if (!("html" in none)) throw new Error(none.problem)
     expect(none.html).not.toContain("sample: web")
     expect(none.html).not.toContain("rein-slot")
+    // two apps on one page: each kit reaches only the canvases naming its app, and
+    // their image properties (both numbered from 0) keep apart
+    const two = joinMockup(tobe.replace("새 주문 표", '<div class="canvas" data-sample="app">새 앱 화면</div>'), asis, {
+      web: { css: '.shell-canvas, .canvas { --rein-img-0: url("data:image/gif;base64,R0"); }\n.canvas .btn { background-image: var(--rein-img-0); }' },
+      app: { css: '.canvas { --rein-img-0: url("data:image/png;base64,iV"); }\n.canvas .btn { background-image: var(--rein-img-0); }\n.canvas.dark .shell-canvas-x { color: red; }' },
+    })
+    if (!("html" in two)) throw new Error(two.problem)
+    expect(two.html).toContain('.shell-canvas, .canvas:where([data-sample="web"]) { --rein-img-web-0: url("data:image/gif;base64,R0"); }\n.canvas:where([data-sample="web"]) .btn { background-image: var(--rein-img-web-0); }')
+    expect(two.html).toContain('.canvas:where([data-sample="app"]) { --rein-img-app-0: url("data:image/png;base64,iV"); }\n.canvas:where([data-sample="app"]) .btn { background-image: var(--rein-img-app-0); }\n.canvas:where([data-sample="app"]).dark .shell-canvas-x { color: red; }')
     const noShell = joinMockup(tobe, asis, { web: { css: "x" } })
     if (!("html" in noShell)) throw new Error(noShell.problem)
     expect(noShell.html).not.toContain("rein-slot")
@@ -248,7 +257,7 @@ describe("the sketcher", () => {
     world(on, files)
     await $.agent.spawn(spawn("to-be"))
     expect(await $.tool.call(as({ tool: "Write", file_path: TOBE, content: TO_BE }))).toEqual(expect.objectContaining({ result: "ok" }))
-    expect(files[HTML]).toContain('<style>/* sample: web */\n.canvas .grid { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>')
+    expect(files[HTML]).toContain('<style>/* sample: web */\n.canvas:where([data-sample="web"]) .grid { margin: 0; }\n.canvas[data-sample="web"] { contain: layout; }\n</style>')
     expect(files[HTML]).toContain(`<div class="shell-canvas"><div id="rein-slot">${canvas}</div></div>`)
   })
 })
