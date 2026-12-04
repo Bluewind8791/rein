@@ -126,6 +126,12 @@ async function main() {
     const cdp = client(page.webSocketDebuggerUrl)
     await cdp.open
     await cdp.send("Page.enable")
+    // the page is shot as it laid out on load: a capture beyond the window resizes it
+    // while it shoots, and a script of the page run on resize (the shell's fit) would
+    // move the screen after it was measured
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: "(function () { var add = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function (type) { if (type === 'resize' && this === window) return; return add.apply(this, arguments) } })()",
+    })
     await cdp.send("Page.navigate", { url: "file:///" + encodeURI(path.resolve(html).replace(/\\/g, "/").replace(/^\/+/, "")) })
     for (let i = 0; i < 100 && !cdp.events.includes("Page.loadEventFired"); i++) await sleep(100)
     const shots = []
