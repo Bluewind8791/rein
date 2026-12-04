@@ -15,7 +15,7 @@ The kit holds the sheets every captured screen loads. A sheet only one screen lo
 1. Find the configs: `.rein/config.json` at the session root and in the repositories under it (`Glob` `**/.rein/config.json`, leaving out `.claude/worktrees`). Each `e2e.apps.<app>` is an app; entries with the same `url` are one app. With none, tell the user that a sample needs an app in `e2e.apps` and that `/rein:setup` sets it; stop.
 2. Ask with `AskUserQuestion` which app, unless there is one. Note the repositories whose config names it: the SCHEMA's `코드 위치`.
 3. The domain: the folders of `~/.rein/<project>/knowledge/` (`<project>` as `/rein:setup` names it: the session root's folder name, or the main repository's for a linked worktree). One: that one. Several: ask. None: tell the user to take a domain with `/rein:setup` first; stop.
-4. Tell the user, before anything opens: the kit is the CSS that the server at the app's `url` serves now. If that server runs a branch or a run's worktree with CSS changes, the kit holds them. Ask with `AskUserQuestion`: `지금 서버로 뜨기` or `서버를 바꾸고 다시`; on the second, stop.
+4. Before anything opens, make sure the server at the app's `url` runs the main branch's code: the kit copies the look that server shows now, so a branch or a run's worktree on it would put a look not yet released into the sample. Ask with `AskUserQuestion`, in plain words, the url filled in: 「샘플은 `<url>`에 떠 있는 화면 모양을 그대로 베낍니다. 이 서버가 메인 브랜치 코드로 떠 있어야 지금 실제 화면과 같은 샘플이 됩니다. 지금 메인 코드로 떠 있나요?」, with `예, 메인 코드예요` and `아니요`. On `아니요`, tell the user to start the server on the main branch's code and run `/rein:sample` again; stop.
 
 ## 2. Tools
 
