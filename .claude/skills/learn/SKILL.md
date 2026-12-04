@@ -123,7 +123,7 @@ A failure stops here: show the failing line and fix it with the user before goin
 
 Domain candidates are not committed. Set each one's line with `Edit` once its files are sent or kept for sending: `상태: 적용됨 <YYYY-MM-DD>`, today's date.
 
-Commit each harness or repository candidate on its own, so each change traces back to its run. Follow the style of `git log`: a `feat:`, `fix:` or `docs:` prefix. Name the run in the body (`Retro: <project>/<runId>`), one line per run when duplicates came from several. Show the message and the staged files, and commit after the user approves.
+Commit each harness or repository candidate on its own, so each change traces back to its run. Follow the style of `git log`: a `feat:`, `fix:` or `docs:` prefix. Name the run in the body (`Retro: <project>/<runId>`), one line per run when duplicates came from several. Stage only that candidate's hunks, since the user may have other changes in the tree, and commit without asking: the user approved the change in step 3.
 
 Then set each committed candidate's line with `Edit`: `상태: 적용됨 <short commit hash>`.
 
