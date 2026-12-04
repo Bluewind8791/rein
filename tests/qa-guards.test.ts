@@ -36,34 +36,27 @@ const host = (more: Host = {}): Host => ({
   ...more,
 })
 
-describe("frozen configs", () => {
-  // advance in qa asks about a config problem before it runs anything.
-  async function asked($: { tool: { call: (e: never) => Promise<unknown> } }, questions: string[]) {
-    expect(await relay($, ADVANCE)).toEqual(refused("D50: the current configs are not approved (answer: 그대로). The run stays in qa."))
-    expect(questions).toHaveLength(1)
+describe("unusable configs", () => {
+  // advance in qa refuses on a config problem before it runs anything, asking no one.
+  async function refusedFor($: { tool: { call: (e: never) => Promise<unknown> } }, questions: string[], why: string) {
+    expect(await relay($, ADVANCE)).toEqual(refused(`D50: ${why}`))
+    expect(questions).toHaveLength(0)
     expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
-    return questions[0]!
   }
 
-  test("a config.json gone since build keeps the run in qa; advance asks, nothing runs, no retry", async ($, on) => {
+  test("a config.json gone since build keeps the run in qa; advance refuses, nothing runs, no retry", async ($, on) => {
     const questions: string[] = []
-    world(on, files(null), q => (questions.push(q), "그대로"), RUN, host())
-    expect(await asked($, questions)).toContain("E:/proj/.rein/config.json (it does not exist)")
+    world(on, files(null), q => (questions.push(q), undefined), RUN, host())
+    await refusedFor($, questions, "E:/proj/.rein/config.json (it does not exist)")
     const s = await status($)
     expect(s).toContain("stage: qa")
     expect(s).not.toContain("retries:")
   })
 
-  test("a config.json changed since build keeps the run in qa", async ($, on) => {
-    const questions: string[] = []
-    world(on, files(), q => (questions.push(q), "그대로"), { ...RUN, configHashes: { "E:/proj": "0".repeat(64) } }, host())
-    expect(await asked($, questions)).toContain("it changed since build passed")
-  })
-
   test("a run with no repositories cannot pass qa", async ($, on) => {
     const questions: string[] = []
-    world(on, files(), q => (questions.push(q), "그대로"), { ...RUN, repos: [] }, host())
-    expect(await asked($, questions)).toContain("no repositories recorded")
+    world(on, files(), q => (questions.push(q), undefined), { ...RUN, repos: [] }, host())
+    await refusedFor($, questions, "the run has no repositories recorded")
   })
 
   test("checkConfig checks e2e", () => {

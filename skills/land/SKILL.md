@@ -28,7 +28,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
 
 - The run moved to land: go on with step 1.
 - Refused because boxes are still empty: show the user the boxes the refusal lists. If they say those passed, check them in `5-checklist.md` (`- [ ]` to `- [x]`) and call advance again with the same answer. If one failed, see "When the user found a problem" in the `rein:qa` skill.
-- `D95` (nothing to commit) or `D120` (a config changed): follow what the result says.
+- `D95` (nothing to commit): follow what the result says.
 
 ## 1. Stage (a run without worktrees)
 

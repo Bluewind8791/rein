@@ -57,11 +57,10 @@ export type Run = {
   reviewGroups?: ReviewGroup[] // the split review's groups from review-groups.md, kept across a build retry and a goto to review on the same design while they hold every changed file; gone by any other goto
   verifier?: string // agentId of the integration qa reviewer (trace only)
   e2e?: E2eState // decided by the hook on entering qa-integration
-  passed?: Passed[] // checks that passed, kept past a move back to build or review, and past a build pass for a check it gives as it was with no config changed; gone when a config is approved
+  passed?: Passed[] // checks that passed, kept past a move back to build or review, and past a build pass for a check it gives as it was
   impact?: Impact // rein:impact's judgment of the passes whose files changed since, for the seal it was asked under
   halt?: { rule: "D100" | "D101" | "D120" | "D141" | "D173" | "D174" | "completion-failed" | "ego-unavailable" | "ego-profile-missing" | "layout-unchecked" | "failure-route"; reason: string; file?: string } // G11, an environment problem; the run stays (D141: e2e configured and Aside unavailable, only a run halted by a version that ran e2e in Aside; D120: a config changed during integration qa; D173: a check failed; D174: the handoff files may not be applied yet, only a run halted by an older version; completion-failed: the completion check failed, and the main session decides where the run goes; ego-unavailable: the user chose Ego and ego-browser did not answer; ego-profile-missing: the user chose Ego and a check has no ego profile; layout-unchecked: integration qa passed, and a layout box of 5-checklist.md is still empty; failure-route: in review, qa or qa-integration, a failure at the hidden cap, and the main session sends the run to build, which reads file)
-  configHashes?: Record<string, string> // SHA-256 of each repository's config.json when build passed
-  configSeen?: Record<string, ConfigView> // what the person last approved of each config (spec's approval, build or a freeze)
+  configSeen?: Record<string, ConfigView> // each config as build last read it; review's precheck commands come from it
   landRepos?: string[] // G10, repositories with a planned file changed, fixed on entering land
   busy?: { what: string; at: number } // one judgment that runs commands at a time
   heads?: Record<string, string> // HEAD per repository on entering land (a record; nothing judges on it)
@@ -81,7 +80,7 @@ export type Run = {
   sketchCheck?: SketchCheck // the to-be screens drawn from a planning-document picture, and rein:layout-verifier's comparison of the last drawing with it
   asked?: number // the questions the main session asked the user in spec
   grades?: Grade[] // every grade of 1-spec.md, oldest first
-  autopilot?: true // opened by /rein:autopilot: the main session itself passes 1-spec.md's approval (every config as at HEAD), the e2e run in Ego and the commit, with said "autopilot", where the hook's result says so
+  autopilot?: true // opened by /rein:autopilot: the main session itself passes 1-spec.md's approval, the e2e run in Ego and the commit, with said "autopilot", where the hook's result says so
   waits?: { stage: "spec"; hash: string } // advance found 1-spec.md ready as graded and the run stopped for the person; it waits for /rein:build while the stage and the file's SHA-256 are still these
   traceBroken?: { at: string; problem: string } // the first trace write that failed; trace.jsonl misses lines from then
   told?: string[] // the changes past a judgment the main session was told of, one key each, so each is told once
@@ -221,7 +220,7 @@ function writesLines(writes: string[], planFiles: string[] | undefined): string[
   return ["writes: the files of planFiles, with these differences:", ...unwritten.map(f => `- not written: ${f}`), ...unplanned.map(w => `- written, not in planFiles: ${w}`)]
 }
 
-// the repositories whose approved config has precheck commands, which the
+// the repositories whose config has precheck commands, which the
 // hook runs before review; none: review is as before.
 export const precheckRepos = (run: Run): string[] => (run.repos ?? []).filter(r => (run.configSeen?.[r]?.precheck?.length ?? 0) > 0)
 export const hasPrecheck = (run: Run): boolean => precheckRepos(run).length > 0

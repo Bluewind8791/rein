@@ -16,14 +16,13 @@ Invoke the `rein:spec` skill with the request and follow it, with one difference
 
 The run records `autopilot: on` (`mcp__rein__status` shows it). Where a run would stop for the user, the hook's result says `autopilot run` and names the answer to pass yourself. Pass it with `said` set to `autopilot`, tell the user in one line what passed with the paths the result gives, and go on with the skill the next result names. That happens at three points:
 
-- `1-spec.md`'s approval at the end of spec (`승인`), instead of the user typing `/rein:build`, when every `.rein/config.json` is as at HEAD. Build itself never waits for the user, in any run.
+- `1-spec.md`'s approval at the end of spec (`승인`), instead of the user typing `/rein:build`. Build itself never waits for the user, in any run.
 - The integration test, once work qa passed with e2e checks (`e2e 실행 (Ego)`), instead of the user testing by hand or typing `/rein:e2e`.
 - The commit in land (`커밋`), instead of the user's approval.
 
 Pass the answer only where the hook's result says `autopilot run`. Everywhere else, do what the stage's skill says, the user's questions included:
 
 - The spec's questions, and the reference (`참조:`).
-- A config that differs from HEAD at the spec's approval: the hook waits for the user as in any run.
 - What only a person can check in integration qa: a to-be screen of `1-mockup.html` to compare (`layout-unchecked`), an ego check handed to the user (a login, a second factor), a check the user takes by hand, and whether the change is in the app the checks open. Stop there and tell the user what to do.
 - A halt: you judge it as the stage's skill says, and ask the user when you cannot.
 

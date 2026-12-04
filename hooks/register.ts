@@ -1,6 +1,6 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, PromptOrigin, Register, ToolCallResult } from "claude-code"
 import { AT_ONCE, checkMinutes, isOpen, productionTargets } from "./lib/e2e.ts"
-import { changeLines, readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
+import { readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
 import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "./lib/egoHarness.ts"
 import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
 import { checkChain, commitMessage, GIT_HARDEN, gitCommits, gitRewrite, inFolder, quietTool, readOnly, runnerTool, unharden } from "./lib/bash.ts"
@@ -21,9 +21,9 @@ import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
 import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
-import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, holdRoute, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
+import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
-import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, rewrote, type CommandResult } from "./stages/qa.ts"
+import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
 import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specBranch, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
@@ -81,8 +81,6 @@ const KEEP_HALT = "그대로 멈춤"
 const TO_BUILD = "build로 보냄"
 const RERUN_FAILED = "실패 항목만 다시 돌리기"
 const AS_BEFORE = "기존 동작으로 진행"
-const NEW_CONFIG = "새 config 승인"
-const KEEP_CONFIG = "그대로"
 const END_RUN = "run 종료"
 const NO_E2E = "e2e 없이 진행"
 const E2E_EGO = "e2e 실행 (Ego)"
@@ -127,7 +125,7 @@ const USER_LINES_JS = "const rl = require('readline').createInterface({ input: r
 const RENAME_JS = "const fs = require('fs'); for (let i = 0; ; i++) { try { fs.renameSync(process.env.REIN_FROM, process.env.REIN_TO); break } catch (e) { if (i >= 5 || (e.code !== 'EPERM' && e.code !== 'EBUSY')) { try { fs.unlinkSync(process.env.REIN_FROM) } catch {} console.error(e.message); process.exit(1) } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)) } }"
 const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')) })"
 // how each stage moves on, for the advance tool and its refusals.
-const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175; what advance shows also names a config that differs from the one committed at HEAD, D120); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns; a config changed while the commands ran stops the run for your decision; a config changed since build, by advance with the approval); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want ego to run the checks (/rein:e2e), or found a problem (back to build); once a rein:ego-driver drove each check of the design's ## e2e 확인 and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
+const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want ego to run the checks (/rein:e2e), or found a problem (back to build); once a rein:ego-driver drove each check of the design's ## e2e 확인 and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
 // what the main session reads when the completion check failed.
 const COMPLETION_FAILED = "the completion check in e2e.md failed, so the run is halted in qa-integration. Tell the user what failed and decide with them where the run goes, then call mcp__rein__goto: build to fix it, spec when the completion line itself is wrong, land to accept the evidence as it is, qa-integration to run the integration entry again (checks that passed stay passed) and the completion check after it, or any other stage."
 const WRITE_TOOLS = new Set(["Write", "Edit", "NotebookEdit"])
@@ -256,23 +254,12 @@ async function dropBusy($: EngineInterface, at: number): Promise<void> {
   await mutate($, r => (r?.busy?.at === at ? { ...r, busy: undefined } : undefined))
 }
 
-// G9 at qa and after: every repository of the run still has the
-// config.json build passed with (same hash), and it is usable. A problem is
-// tampering or environment, not a build retry.
-async function frozenConfigs($: EngineInterface, run: Run): Promise<{ configs: Record<string, Config> } | { problem: string }> {
-  const now = await currentConfigs($, run)
-  if ("problem" in now) return now
-  const changed = (run.repos ?? []).filter(r => run.configHashes?.[r] !== undefined && run.configHashes[r] !== now.hashes[r])
-  if (changed.length > 0) return { problem: changed.map(r => `${r}/.rein/config.json (it changed since build passed)`).join(", ") }
-  return { configs: now.configs }
-}
-
-// Every repository's config.json as it is now, usable, with its hash.
-async function currentConfigs($: EngineInterface, run: Run): Promise<{ configs: Record<string, Config>; hashes: Record<string, string> } | { problem: string }> {
+// Every repository's config.json as it is now, usable. A config changed
+// since build is read as it is: the person edits it with the main session.
+async function usableConfigs($: EngineInterface, run: Run): Promise<{ configs: Record<string, Config> } | { problem: string }> {
   const repos = run.repos ?? []
   if (repos.length === 0) return { problem: "the run has no repositories recorded, so qa has nothing to run" }
   const configs: Record<string, Config> = {}
-  const hashes: Record<string, string> = {}
   const problems: string[] = []
   for (const repo of repos) {
     const path = `${repo}/.rein/config.json`
@@ -283,55 +270,14 @@ async function currentConfigs($: EngineInterface, run: Run): Promise<{ configs: 
     const text = await $.fs.read(path)
     const bad = checkConfig(text)
     if (bad !== undefined) problems.push(`${path} (${bad})`)
-    else {
-      configs[repo] = readConfig(text)
-      hashes[repo] = await sha256Text(text)
-    }
+    else configs[repo] = readConfig(text)
   }
-  return problems.length > 0 ? { problem: problems.join(", ") } : { configs, hashes }
+  return problems.length > 0 ? { problem: problems.join(", ") } : { configs }
 }
 
-// on the person's answer: the configs as they are now become the
-// frozen ones, when every one is usable (the person edits config.json
-// with the main session).
-async function refreezeConfigs($: EngineInterface, run: Run, stage: Stage, patch: (r: Run) => Partial<Run> = () => ({})): Promise<{ configs: Record<string, Config> } | { problem: string }> {
-  const now = await currentConfigs($, run)
-  if ("problem" in now) return now
-  const views = Object.fromEntries(Object.entries(now.configs).map(([repo, cfg]) => [repo, viewOf(cfg)]))
-  const moved = await mutate($, r => (r?.stage === stage ? { ...r, ...patch(r), configHashes: { ...r.configHashes, ...now.hashes }, configSeen: { ...r.configSeen, ...views } } : undefined))
-  if (!moved) return { problem: `the run left ${stage} meanwhile` }
-  await trace($, run, { ev: "freeze", stage, configHashes: now.hashes })
-  return { configs: now.configs }
-}
-
-// after the hook ran commands: the configs whose file no longer has
-// the frozen hash (gone counts). A command rewrote its own checks.
-async function configDrift($: EngineInterface, run: Run): Promise<string[]> {
-  const out: string[] = []
-  for (const repo of run.repos ?? []) {
-    const frozen = run.configHashes?.[repo]
-    if (frozen === undefined) continue
-    const path = `${repo}/.rein/config.json`
-    const now = (await $.fs.exists(path)) ? await sha256Text(await $.fs.read(path)) : ""
-    if (now !== frozen) out.push(path)
-  }
-  return out
-}
-
-// for the approval question, per config that differs from what the
-// person last approved, the fields that changed, quoted (the file may be the
-// code's writing).
-async function configChanges($: EngineInterface, run: Run): Promise<string> {
-  const lines: string[] = []
-  for (const repo of run.repos ?? []) {
-    const path = `${repo}/.rein/config.json`
-    const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
-    const frozen = run.configHashes?.[repo]
-    if (frozen !== undefined && text !== undefined && (await sha256Text(text)) === frozen) continue
-    lines.push(...changeLines(path, run.configSeen?.[repo], text))
-  }
-  return lines.length > 0 ? `\n\n바뀐 것 (승인된 내용 → 지금):\n${quoted(lines.join("\n"))}` : ""
-}
+// a config that is missing or unusable stops what needs it, until the
+// user fixes it with the main session.
+const unusable = (problem: string): { deny: string } => ({ deny: `D50: ${problem}.${backendsHint(problem)} Fix .rein/config.json with the user (you may write it; /rein:setup helps), then call advance again.` })
 
 // the run is kept per slug; a session keeps only a pointer to it.
 async function recordKey($: EngineInterface, runId: string): Promise<string> {
@@ -1741,8 +1687,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const open = run.stage === "spec" ? openQuestions(shown) : []
   const left = open.length > 0 ? `\n\n열어 둔 질문 ${open.length}개 — 이대로 승인하면 build의 planner가 각각의 가정을 설계의 결정 사항에 적고 설계합니다:\n${quoted(open.join("\n"))}` : ""
   // build starts in a worktree of the session root's repository and of each
-  // the spec's `## 영향 범위` names, each with a usable config; one that
-  // differs from HEAD's is shown, since the approval puts it into the worktree.
+  // the spec's `## 영향 범위` names, each with a usable config.
   const c = await ctxOf($, run)
   const repos = await entryRepos($, c)
   const configs = await repoConfigs($, repos)
@@ -1750,8 +1695,6 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D50", reason: configs.bare })
     return { deny: `D50: build works in each repository the run touches, and ${configs.bare}. Invoke the rein:setup skill for each (it asks the user before it writes), then call advance again.` }
   }
-  const head = await headChanges($, repos, configs.texts)
-  const freeze = head === "" ? "" : "\n\n.rein/config.json이 커밋된 것과 다릅니다. 승인하면 지금 내용을 워크트리에 넣고 고정합니다."
   const unplanted = run.trees ? repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
   // the branch `브랜치:` names, where a repository has it; a name no
   // repository has (a typo, say) stops here rather than fall back to HEAD.
@@ -1771,16 +1714,15 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     return base === undefined ? `${r} (${now})` : `${r} (${now}, ${base} 없음, 지금 HEAD에서)`
   }))
   const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: ${onBranch.join(", ")}` : ""
-  const self = run.autopilot === true && head === ""
+  const self = run.autopilot === true
   if (answer === undefined) {
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: head === "" ? "D112" : "D120", reason: "no answer" })
+    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D112", reason: "no answer" })
     await mutate($, r => (r?.stage === "spec" ? { ...r, waits: { stage: "spec", hash: graded!.hash } } : undefined))
     const lead = self ? `autopilot이 ${next.artifact}를 승인하고 ${next.to} 단계로 넘어갑니다.` : `${next.artifact}가 승인을 기다립니다. /rein:${next.to}를 입력하면 승인하고 ${next.to} 단계로 넘어갑니다.`
-    const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}${freeze}${head}${planting}`
+    const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}${planting}`
     if (self) return selfAnswer("D112", facts, APPROVE)
     const questions = more ? ` The grade does not pass yet: they may also want more questions (ask the next one as the last grade said, one at a time, and grade again every ${EVERY} questions).` : ""
-    const config = head === "" ? "" : " Or have .rein/config.json fixed (they fix it, or /rein:setup does with their confirmation)."
-    return waiting(head === "" ? "D112" : "D120", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}${config}`)
+    return waiting("D112", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}`)
   }
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
   // the text the person approved, put back if a command rewrites it.
@@ -1906,10 +1848,10 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   let configs: Record<string, Config> | undefined
   let frozen: Partial<Run> = {}
   if (to === "qa-integration") {
-    const now = await currentConfigs($, base)
+    const now = await usableConfigs($, base)
     if ("problem" in now) return unplant(`the integration entry runs on each repository's .rein/config.json, and ${now.problem}. Fix it, then call goto again.`)
     configs = now.configs
-    frozen = { configHashes: now.hashes, configSeen: Object.fromEntries(Object.entries(now.configs).map(([repo, cfg]) => [repo, viewOf(cfg)])) }
+    frozen = { configSeen: Object.fromEntries(Object.entries(now.configs).map(([repo, cfg]) => [repo, viewOf(cfg)])) }
   }
   let landAt: Partial<Run> = {}
   if (to === "land") {
@@ -1964,7 +1906,7 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   return { result: head, context: [`${entry}${setupLine(planted.setup)}`] }
 }
 
-// review with precheck commands in the approved config (a compile, a
+// review with precheck commands in the config (a compile, a
 // typecheck): advance runs them in each worktree before any reviewer, as qa
 // runs its commands. All pass: the reviewers may be spawned. One fails: its
 // output's tail goes in precheck.md and the run goes to build with it,
@@ -2004,12 +1946,12 @@ async function precheckGate($: EngineInterface, run: Run): Promise<ToolCallResul
   }
 }
 
-// Work qa: a config that changed since build comes first, since nothing
+// Work qa: a config missing or unusable comes first, since nothing
 // can run past it; then a halt for e2e with no Aside from an older
 // version; else the hook runs the qa commands, asking first after a failed run.
 async function qaGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   if (run.halt?.rule === "D141") return asideHalt($, run)
   if (run.impact && !run.impact.verdicts && run.qaVisit?.passed) return impactGate($, run)
   return runQa($, run, answer)
@@ -2034,8 +1976,8 @@ async function impactDone($: EngineInterface, run: Run, verdicts: Record<string,
     const moved = await mutate($, r => (r?.stage === "qa" && r.impact && !r.impact.verdicts ? { ...r, impact: { ...r.impact, verdicts } } : undefined))
     if (!moved) return { deny: "the run no longer waits for rein:impact. Call mcp__rein__status." }
     await trace($, moved, { ev: "impact", stage: "qa", verdicts })
-    const frozen = await frozenConfigs($, moved)
-    if ("problem" in frozen) return { deny: `D50: ${frozen.problem}.${backendsHint(frozen.problem)} Call advance: it says what to ask the user.` }
+    const frozen = await usableConfigs($, moved)
+    if ("problem" in frozen) return unusable(frozen.problem)
     const context = await integrationEntry($, await ctxOf($, moved), moved, frozen.configs, "qa")
     return { context: `${what}. ${context}` }
   } finally {
@@ -2136,32 +2078,17 @@ async function runQa($: EngineInterface, run: Run, given: string | undefined): P
       const what = !now || now.stage !== "qa" ? `stage ${now?.stage ?? "none"}` : now.halt ? `halt ${now.halt.rule}` : asked ? "the failed run was replaced" : "a hook run failed meanwhile"
       return { deny: `D153: the run changed before the commands ran (${what}); nothing was run. Call advance again.` }
     }
-    const frozen = await frozenConfigs($, now)
-    if ("problem" in frozen) return { deny: `D50: a config changed before the commands ran: ${frozen.problem}.${backendsHint(frozen.problem)} Call advance again: it says what to ask the user.` }
+    const frozen = await usableConfigs($, now)
+    if ("problem" in frozen) return unusable(frozen.problem)
     const c = await ctxOf($, now)
     const results = await runAll($, now.repos ?? [], r => frozen.configs[r]?.qa ?? [], 600_000)
-    const drift = await configDrift($, now)
-    const all = drift.length > 0 ? [...results, rewrote(drift)] : results
-    const failure = failureOf(all)
+    const failure = failureOf(results)
     const rule = asked ? "D143" : "D153"
-    await trace($, now, { ev: "rerun", stage: "qa", results: stored(all), ...(answer ? { answer } : {}), rule, ...(drift.length > 0 ? { configRewritten: drift } : {}) })
+    await trace($, now, { ev: "rerun", stage: "qa", results: stored(results), ...(answer ? { answer } : {}), rule })
     if (results.length === 0) return { deny: "D56: the run stays in qa; there was no qa command to run. Tell the user." }
     const qaFile = `${c.dir}/agent/qa.md`
-    if (drift.length > 0) {
-      await $.fs.write(qaFile, `## 검증 명령\n\n${commandReport(all)}\n`)
-      let context = ""
-      const moved = await mutate($, r => {
-        if (r?.stage !== "qa") return undefined
-        const routed = holdRoute({ ...r, busy: undefined }, qaFile, "a config the hook had frozen changed while the qa commands ran (D120)")
-        context = routed.context
-        return { ...routed.run, qaFailure: failure }
-      })
-      if (!moved) return { deny: "D153: the run left qa while the commands ran; nothing was moved." }
-      await trace($, now, { ev: "halt", stage: "qa", halt: moved.halt, retries: moved.retries, rule: "D120" })
-      return { result: "The config changed while the qa commands ran (by the code or by hand); the run does not pass.", context: [`D120: the hook ran the qa commands and a config it had frozen changed while they ran:\n${commandReport(all)}\nIt counts as a failing qa that no agent judged. ${context}`] }
-    }
     const log = `${c.dir}/${OUTPUT_FILE}`
-    if (failure) await $.fs.write(log, outputLog(all))
+    if (failure) await $.fs.write(log, outputLog(results))
     const counted = await mutate($, r => {
       if (r?.stage !== "qa") return undefined
       const visit = { ...(r.qaVisit ?? { reruns: 0 }), reruns: (r.qaVisit?.reruns ?? 0) + (asked ? 1 : 0) }
@@ -2169,7 +2096,7 @@ async function runQa($: EngineInterface, run: Run, given: string | undefined): P
     })
     if (!counted) return { deny: "D153: the run left qa while the commands ran; nothing was moved." }
     if (failure) {
-      return { deny: `${rule}: the hook ran the qa commands and one failed:\n${commandReport(all)}\nThe whole output of the failing commands is in ${log}. The run stays in qa. Spawn rein:triage with this report, the path of that output and ${qaFile}: if the failure is the code's, it writes qa.md, the run goes to build with it, and the commands do not run again. If it is the environment's, it writes nothing and says what to fix: tell the user; once they say it is fixed, call advance again: it says what to ask them before it reruns (D143).` }
+      return { deny: `${rule}: the hook ran the qa commands and one failed:\n${commandReport(results)}\nThe whole output of the failing commands is in ${log}. The run stays in qa. Spawn rein:triage with this report, the path of that output and ${qaFile}: if the failure is the code's, it writes qa.md, the run goes to build with it, and the commands do not run again. If it is the environment's, it writes nothing and says what to fix: tell the user; once they say it is fixed, call advance again: it says what to ask them before it reruns (D143).` }
     }
     await $.fs.write(qaFile, `## 검증 명령\n\n${commandReport(results)}\n\n(${asked ? "사람이 환경을 고친 뒤 훅이 advance에서 다시 돌림, D143" : "훅이 advance에서 돌림, D153"})\n`)
     const context = await integrationEntry($, c, counted, frozen.configs, "qa")
@@ -2177,42 +2104,6 @@ async function runQa($: EngineInterface, run: Run, given: string | undefined): P
   } finally {
     await dropBusy($, token)
   }
-}
-
-// in work qa, or in a halted qa-integration, a
-// config.json missing, unusable or changed since it was frozen stops the
-// run. advance shows the person what changed; their approval freezes the
-// configs as they are now. In qa that also drops a halt and the
-// visit's last run, pass or fail, since it ran under the old config: the
-// next advance runs the commands again, unasked.
-async function approveConfigs($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const frozen = await frozenConfigs($, run)
-  if (!("problem" in frozen)) return noTransition($, run)
-  const stage = run.stage
-  const hint = backendsHint(frozen.problem)
-  const fixIt = `Fix .rein/config.json with the user (D176: you may write it; /rein:setup helps), then call advance again.${hint}`
-  if (answer === undefined) {
-    await trace($, run, { ev: "tool", stage, tool: ADVANCE, decision: "deny", rule: "D50", reason: "no answer" })
-    return unanswered("D50", `${stage}가 plan 때의 config로 돌 수 없습니다: ${frozen.problem}. 지금의 config를 승인할까요?${await configChanges($, run)}`, [NEW_CONFIG, KEEP_CONFIG])
-  }
-  if (answer !== NEW_CONFIG && answer !== KEEP_CONFIG) return offLabel("D50", answer, [NEW_CONFIG, KEEP_CONFIG])
-  if (answer !== NEW_CONFIG) {
-    await trace($, run, { ev: "tool", stage, tool: ADVANCE, decision: "deny", rule: "D50", answer })
-    return { deny: `D50: the current configs are not approved (answer: ${answer}). The run stays in ${stage}. ${fixIt}` }
-  }
-  const fresh = <T extends { qaVisit?: Run["qaVisit"] }>(x: T): T => ({ ...x, qaVisit: x.qaVisit && { ...x.qaVisit, passed: undefined, failed: undefined } })
-  // in a halted qa-integration the checks ran under the old config, so
-  // their results go; a halt on a failed check becomes a rerun question.
-  // A run waiting for the person ran nothing, so it keeps waiting.
-  const voided = (r: Run): Partial<Run> => (r.e2e?.path === "wait" ? {} : { e2e: undefined, ...(r.halt?.rule === "D173" ? { halt: { rule: "D120" as const, reason: "a config changed after the checks ran, so their results are void" } } : {}) })
-  const again = await refreezeConfigs($, run, stage, r => (stage === "qa" ? { ...fresh(r), halt: undefined } : voided(r)))
-  if ("problem" in again) return { deny: `D50: the user approved, but the configs are still not usable: ${again.problem}. The run stays in ${stage}. ${fixIt}` }
-  const next = stage === "qa"
-    ? "D50: the configs are frozen as they are now. Call advance again: the hook runs the qa commands under them (D153)."
-    : run.e2e?.path === "wait" && !run.halt
-      ? "D50: the configs are frozen as they are now. The run still waits for the user's integration test; call advance again with their answer."
-      : `D50: the configs are frozen as they are now; the run is still halted (${run.halt?.rule}). Call advance again: it says what to ask the user.`
-  return { result: "The user approved the current configs.", context: [next] }
 }
 
 // integration qa passed, but git status showed no
@@ -2249,42 +2140,15 @@ async function nothingToCommit($: EngineInterface, run: Run, answer: string | un
   return offLabel("D95", answer, [TO_BUILD, END_RUN])
 }
 
-// D120 at spec's approval: each repository's config as it differs from the
-// one in its HEAD commit, quoted, for the person to see before build freezes
-// it; "" when none differs. It compares the text repoConfigs read (texts), not a
-// second read, so what is shown is what gets frozen. A config HEAD does not hold (new, or untracked) is skipped:
-// /rein:setup had the person confirm it. Compared field by field, so line
-// endings alone are no change.
-async function headChanges($: EngineInterface, repos: string[], texts: Record<string, string>): Promise<string> {
-  const lines: string[] = []
-  for (const repo of repos) {
-    const committed = await runGit($, repo, ["show", "HEAD:.rein/config.json"])
-    if (!committed || committed.exitCode !== 0 || committed.stdout.trim() === "") continue
-    const path = `${repo}/.rein/config.json`
-    const text = texts[repo]!
-    let before: ConfigView | undefined
-    try {
-      before = viewOf(readConfig(committed.stdout))
-    } catch {
-      before = undefined
-    }
-    if (before && JSON.stringify(before) === JSON.stringify(viewOf(readConfig(text)))) continue
-    lines.push(...changeLines(path, before, text))
-  }
-  return lines.length > 0 ? `\n\n커밋된(HEAD) 것과 다른 것 (HEAD → 지금):\n${quoted(lines.join("\n"))}` : ""
-}
-
 // G11 (user decision): a halted integration qa starts over only when the
 // person says the environment is fixed (a D174 halt from an older version too).
 // The entry runs again from the top (the probe, the path,
 // the commands), the checks that passed in this visit kept; no retry
-// is spent. A config that changed since it was frozen is not approved by
-// this answer: advance first asks the D50 question and shows the change
-// (amended), and the release question comes on the next advance.
+// is spent.
 async function releaseHalt($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const halt = run.halt!
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   const c = await ctxOf($, run)
   if (c.run.busy) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
   if (answer === undefined) {
@@ -2303,8 +2167,8 @@ async function releaseHalt($: EngineInterface, run: Run, answer: string | undefi
     if (!now?.halt || now.halt.rule === "D173") {
       return { deny: `${halt.rule}: the run changed while the question was open; nothing was done. Call advance again.` }
     }
-    const again = await frozenConfigs($, now)
-    if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
+    const again = await usableConfigs($, now)
+    if ("problem" in again) return unusable(again.problem)
     await trace($, now, { ev: "release", stage: now.stage, halt: now.halt, answer })
     const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration")
     return { result: entryOutcome(await getRun($), false), context: [context] }
@@ -2319,10 +2183,10 @@ async function releaseHalt($: EngineInterface, run: Run, answer: string | undefi
 // the failed checks again (they fixed the environment or the data),
 // go on with the failure judged as what the code did before (the hook marks
 // it in `## e2e`; the completion check then finds a part only it covers not
-// shown), or keep the halt. A changed config is asked about first.
+// shown), or keep the halt.
 async function failGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   const c = await ctxOf($, run)
   if (c.run.busy) return { deny: "D79: the hook is already running the integration entry; wait for its result." }
   const file = `${c.dir}/agent/e2e.md`
@@ -2358,8 +2222,8 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
     const changed = { deny: "D173: the run changed while the question was open; nothing was done. Call advance again." }
     const now = await getRun($)
     if (now?.stage !== "qa-integration" || now.halt?.rule !== "D173") return changed
-    const again = await frozenConfigs($, now)
-    if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
+    const again = await usableConfigs($, now)
+    if ("problem" in again) return unusable(again.problem)
     if (answer === RERUN_FAILED) {
       await trace($, now, { ev: "release", stage: now.stage, halt: now.halt, answer })
       const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration")
@@ -2400,11 +2264,11 @@ async function failGate($: EngineInterface, run: Run, answer: string | undefined
 
 // the user chose Ego and nothing ran: ego did not answer
 // (ego-unavailable), or a check has no ego profile (ego-profile-missing).
-// They fix it and the entry runs again in ego, or go on without e2e. A config changed since it was frozen is asked about first.
+// They fix it and the entry runs again in ego, or go on without e2e.
 async function egoGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
   const rule = run.halt!.rule as "ego-unavailable" | "ego-profile-missing"
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   const busy = { deny: "D79: the hook is already running the integration entry; wait for its result." }
   if ((await ctxOf($, run)).run.busy) return busy
   const retry = rule === "ego-unavailable" ? EGO_ON : SETUP_DONE
@@ -2422,8 +2286,8 @@ async function egoGate($: EngineInterface, run: Run, answer: string | undefined)
   try {
     const now = await getRun($)
     if (now?.stage !== "qa-integration" || now.halt?.rule !== rule) return { deny: `${rule}: the run changed while the question was open; nothing was done.` }
-    const again = await frozenConfigs($, now)
-    if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
+    const again = await usableConfigs($, now)
+    if ("problem" in again) return unusable(again.problem)
     await trace($, now, { ev: "release", stage: now.stage, halt: now.halt, answer })
     const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration", answer === NO_E2E)
     const after = await getRun($)
@@ -2530,10 +2394,10 @@ async function tickBox($: EngineInterface, dir: string, name: string, why: strin
 // the run goes to land with no completion check), want ego to run
 // the checks (e2e 실행 (Ego), from /rein:e2e), or
 // found a problem (build로 보냄: what they found is in 5-checklist.md;
-// back to build with it). A changed config is asked about first.
+// back to build with it).
 async function waitGate($: EngineInterface, run: Run, answer: string | undefined): Promise<ToolCallResult> {
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return approveConfigs($, run, answer)
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   const c = await ctxOf($, run)
   const busy = { deny: "D79: the hook is already running the integration entry; wait for its result." }
   if (c.run.busy) return busy
@@ -2564,8 +2428,8 @@ async function waitGate($: EngineInterface, run: Run, answer: string | undefined
     if (now?.stage !== "qa-integration" || now.e2e?.path !== "wait" || now.halt) return changed
     const waiting = (r: Run | undefined): r is Run => r?.stage === "qa-integration" && r.e2e?.path === "wait" && !r.halt
     if (answer === E2E_EGO) {
-      const again = await frozenConfigs($, now)
-      if ("problem" in again) return { deny: `D50: a config changed while the question was open: ${again.problem}.${backendsHint(again.problem)} Call advance again: it says what to ask the user.` }
+      const again = await usableConfigs($, now)
+      if ("problem" in again) return unusable(again.problem)
       await trace($, now, { ev: "e2e", stage: now.stage, answer })
       const context = await integrationEntry($, await ctxOf($, now), now, again.configs, "qa-integration")
       return { result: entryOutcome(await getRun($), false), context: [context] }
@@ -3090,7 +2954,7 @@ ${quoted(info.title)}${held}${redo}${old}`,
   return carryOn($, run, `${back ? ` This PC has none of its code, so it went back to the start of the ${run.stage} stage (D222).` : ""}${fresh}${released === "" ? "" : ` ${released} Tell the user.`}`)
 }
 
-type PlanJudgment = { ok: true; files: string[]; handoff: string[]; checks: Check[]; layouts: Layout[]; repos: string[]; outside: string[]; hashes: Record<string, string>; views: Record<string, ConfigView>; texts: Record<string, string>; plan: string } | { ok: false; rule: string; reason: string; fix: string; take?: { outside: string[]; rules: Rule[] } }
+type PlanJudgment = { ok: true; files: string[]; handoff: string[]; checks: Check[]; layouts: Layout[]; repos: string[]; outside: string[]; views: Record<string, ConfigView>; texts: Record<string, string>; plan: string } | { ok: false; rule: string; reason: string; fix: string; take?: { outside: string[]; rules: Rule[] } }
 type OkPlan = Extract<PlanJudgment, { ok: true }>
 
 // the design note: agent/plan.md, or the 2-plan.md of a run an earlier
@@ -3166,18 +3030,14 @@ async function judgePlan($: EngineInterface, c: Ctx, path: string, also: string[
   const configs = await repoConfigs($, repos)
   if ("bare" in configs) return { ok: false, rule: "D50", reason: `${configs.bare}.`, fix: "Invoke the rein:setup skill for each (it asks the user before it writes)." }
   const texts = configs.texts
-  const hashes: Record<string, string> = {}
   const views: Record<string, ConfigView> = {}
-  for (const repo of repos) {
-    hashes[repo] = await sha256Text(texts[repo]!)
-    views[repo] = viewOf(readConfig(texts[repo]!))
-  }
+  for (const repo of repos) views[repo] = viewOf(readConfig(texts[repo]!))
   const checked = judgeChecks(plan, name, files, parsed.handoff, `${c.dir}/handoff`, repos.map(r => readConfig(texts[r]!)), repos, c.root)
   if ("reason" in checked) return { ok: false, rule: checked.rule, reason: checked.reason, fix: again }
   const html = `${c.dir}/1-mockup.html`
   const placed = judgeLayouts(plan, (await $.fs.exists(html)) ? toBeScreens(await $.fs.read(html)) : [])
   if ("reason" in placed) return { ok: false, rule: "", reason: placed.reason, fix: again }
-  return { ok: true, files, handoff: parsed.handoff, checks: checked.checks, layouts: placed.layouts, repos, outside: outer, hashes, views, texts, plan }
+  return { ok: true, files, handoff: parsed.handoff, checks: checked.checks, layouts: placed.layouts, repos, outside: outer, views, texts, plan }
 }
 
 // a plan judgment's rule as the message starts with it; a rule-less one says only why.
@@ -3255,7 +3115,7 @@ function designed(run: Run, j: OkPlan): Run {
   return {
     ...run, planFiles: j.files, handoff: j.handoff.length > 0 ? j.handoff : undefined, checks: j.checks, layouts: j.layouts.length > 0 ? j.layouts : undefined, repos: j.repos,
     outside: [...(run.outside ?? []), ...j.outside.filter(o => !(run.outside ?? []).some(x => same(x, o)))],
-    configHashes: j.hashes, configSeen: j.views,
+    configSeen: j.views,
     frozen: { ...run.frozen, plan: j.plan, planSpec: run.frozen?.spec },
     passed: keptPasses(run, j.checks, j.layouts),
   }
@@ -3500,7 +3360,7 @@ async function qaExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promi
       context = routed.context
       return routed.run
     })
-    if (!moved) return withContext(result, "D153: qa.md was not judged: the run no longer has a failed hook run in this qa visit (it left qa, or a rerun or a config approval replaced the failure). Call mcp__rein__status.")
+    if (!moved) return withContext(result, "D153: qa.md was not judged: the run no longer has a failed hook run in this qa visit (it left qa, or a rerun replaced the failure). Call mcp__rein__status.")
     await trace($, c.run, moved.halt ? { ev: "halt", stage: "qa", halt: moved.halt, retries: moved.retries, rule: "D153" } : { ev: "stage", from: "qa", to: moved.stage, retries: moved.retries, rule: "D153" })
     return withContext(result, `D153: qa.md reports the hook's failed run of the qa commands. ${context}`)
   } finally {
@@ -3853,16 +3713,6 @@ async function integrationExit($: EngineInterface, c: Ctx, result: ToolCallResul
     if (!held) return result
     await trace($, run, { ev: "halt", stage: "qa-integration", halt })
     return say(`layout-unchecked: integration qa passed, but ${halt.reason}, so the run waits for the user in qa-integration. Tell the user: they open each screen as built beside its to-be in ${c.dir}/1-mockup.html, and check its box when the layout matches, then run /rein:land; or they tell you a layout that differs, and you send the run to build. Then call mcp__rein__advance: it says what to ask them.`)
-  }
-  // a config that changed during integration qa (the app, an agent, or
-  // a hand) does not go to land; the run halts for the person's look.
-  const drift = await configDrift($, run)
-  if (drift.length > 0) {
-    const halt = { rule: "D120" as const, reason: `${drift.join(", ")} changed during integration qa` }
-    const held = await mutate($, r => (r?.stage === "qa-integration" && !r.halt ? { ...r, halt } : undefined))
-    if (!held) return result
-    await trace($, run, { ev: "exit", stage: "qa-integration", pass: false, rule: "D120", configRewritten: drift })
-    return say(`D120: the checks passed, but ${halt.reason}, so the run does not go to land; it is halted in qa-integration. Tell the user, then call mcp__rein__advance: the hook shows them the change and asks.`)
   }
   const heads = await headsOf($, land)
   if (typeof heads === "string") {
@@ -4464,7 +4314,7 @@ async function intoTrees($: EngineInterface, run: Run, j: OkPlan): Promise<{ j: 
     ...j,
     files: once(j.files),
     repos: once(j.repos),
-    hashes: keyed(j.hashes), views: keyed(j.views), texts: keyed(j.texts),
+    views: keyed(j.views), texts: keyed(j.texts),
     checks: j.checks.map(k => (k.files ? { ...k, files: k.files.map(move) } : k)),
   }
   return { j: moved, trees, made, setup }
@@ -4495,8 +4345,8 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     return { deny: `${resumed} drives no open ego check now, so it is not resumed. Spawn a new ${DRIVER} once mcp__rein__status asks for one.` }
   }
   await reapRunners($)
-  const frozen = await frozenConfigs($, run)
-  if ("problem" in frozen) return { deny: `D50: ${frozen.problem}. Call mcp__rein__advance: it says what to ask the user.` }
+  const frozen = await usableConfigs($, run)
+  if ("problem" in frozen) return unusable(frozen.problem)
   const e2e = (run.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
   if (!e2e) return { deny: "no repository's config has e2e any more, so no ego check can run. Tell the user." }
   const claim = `claim:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -4569,7 +4419,7 @@ async function spawnJudge($: EngineInterface, run: Run, e: AgentSpawnInput, next
   const check = k
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.ego?.judge === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.ego?.judge === claim ? { ...x, ego: { ...x.ego, judge: undefined } } : x)) } } : undefined))
   const c = await ctxOf($, claimed)
-  const frozen = await frozenConfigs($, claimed)
+  const frozen = await usableConfigs($, claimed)
   const e2e = "problem" in frozen ? undefined : (claimed.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
   const plan = planCheck(claimed, check, e2e)
   const prompt = egoJudgeTask(plan, check, `${c.dir}/${checkFolder(check)}`, `${c.dir}/${judgeOf(check)}`, check.ego!.driven, e2e?.apps[plan.app]?.url)
@@ -4773,7 +4623,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   if (outcome === "done") return withContext(result, `The hook recorded done() for check ${name}; its time stops. Stop now and answer \`완료: ${after.ego!.driven}\`. A rein:ego-judge decides it from the evidence.`)
   if (outcome === "attempt") {
     const plan = planCheck(moved, after, undefined)
-    const frozen = await frozenConfigs($, moved)
+    const frozen = await usableConfigs($, moved)
     const e2e = "problem" in frozen ? undefined : (moved.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
     const fresh = `${c.dir}/${checkFolder(after)}`
     if (e2e) await writeHarness($, fresh, after, e2e, plan)
@@ -5590,7 +5440,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "advance",
       description:
-        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval (with a config that differs from HEAD), build once rein:worker wrote agent/deviations.md, a failure the hook stopped the run for at the hidden cap, to send it to build (review, qa or qa-integration), a config changed since build (qa), a qa rerun after the environment was fixed (qa), a halted integration qa, a failed check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
+        `Moves the Rein run on, and where it takes a decision, on that decision: 1-spec.md's approval, build once rein:worker wrote agent/deviations.md, a failure the hook stopped the run for at the hidden cap, to send it to build (review, qa or qa-integration), a config changed since build (qa), a qa rerun after the environment was fixed (qa), a halted integration qa, a failed check (qa-integration), nothing left to commit (qa-integration), the commit (land), and the main session's own git commit. The hook asks no one: called without answer where a decision is needed, it changes nothing and says what is decided and which labels it takes. The user must answer 1-spec.md's approval and both commits: ask them with AskUserQuestion, and never pass an answer they did not give. The one exception is an autopilot run (status shows autopilot: on): where the hook's result says so, you pass 1-spec.md's approval, the e2e run or the run's commit yourself, with said "autopilot". Every other decision is yours, with the user or on your own. answer is the label of the decision; the user's own words, when there are any, go in said. ${MOVES}`,
       inputSchema: {
         type: "object",
         properties: {

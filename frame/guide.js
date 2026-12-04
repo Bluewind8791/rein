@@ -21,7 +21,7 @@ const Guide = (() => {
       does: "무엇을 해결할지와 지금 동작을 1-spec.md에 정리합니다.",
       you: "질문에 답하고 /rein:build로 승인", youAuto: "질문에만 답",
       lead: "요청을 「무엇을 해결할지」와 「지금 어떻게 동작하는지」로 `1-spec.md`에 정리합니다. 해결 방법은 다음 단계 build의 몫입니다.",
-      auto: "질문은 그대로 옵니다. 승인은 저장소의 `.rein/config.json`이 HEAD와 같으면 건너뛰고 build로 갑니다.",
+      auto: "질문은 그대로 옵니다. 승인은 건너뛰고 build로 갑니다.",
       steps: [
         { who: "me", title: "/rein:spec <요청> 입력", sub: "작은 작업이면 /rein:autopilot <요청>", side: [br("프레임 「새 요청」에서 썼다면 「Claude에게 전송」이 복사한 명령을 붙여 넣기")],
           what: "run을 여는 명령입니다. 기획서나 캡처가 많은 요청은 프레임의 「새 요청」 페이지에서 쓰고 전송하면 명령이 복사됩니다. 그 페이지에서 작업할 브랜치도 정할 수 있습니다.",
@@ -49,7 +49,7 @@ const Guide = (() => {
           todo: "없음", see: "통과하면 승인 요청 메시지. 「문서와 다르게 정한 것」과 미해결 질문이 함께 나옴", files: "—" },
         { who: "me", title: "읽고 /rein:build로 승인", sub: "run이 나를 기다림. 새 세션이면 /rein:build <slug>", side: [lp("고칠 곳을 말하면 1-spec.md를 고치고 다시 채점")],
           what: "`/rein:build` 입력이 곧 승인입니다. 에이전트는 스스로 승인할 수 없습니다. 코드를 쓰기 전에 사람이 승인하는 것은 이 spec 하나이고, 승인된 `1-spec.md`는 고정됩니다.",
-          todo: "1-spec.md와 1-mockup.html을 읽고 /rein:build를 입력합니다. 고칠 점은 말로 합니다.", see: "프레임 run 탭에 「질문」 표시", files: "—", note: "커밋된 것과 다른 config가 있으면 승인 질문에 함께 보입니다. 승인 뒤 1-spec.md가 바뀌면 다시 승인받습니다." },
+          todo: "1-spec.md와 1-mockup.html을 읽고 /rein:build를 입력합니다. 고칠 점은 말로 합니다.", see: "프레임 run 탭에 「질문」 표시", files: "—", note: "승인 뒤 1-spec.md가 바뀌면 다시 승인받습니다." },
       ],
     },
     {
@@ -105,7 +105,7 @@ const Guide = (() => {
       lead: "작업 qa입니다. 바뀐 저장소마다 `.rein/config.json`의 `qa` 명령을 훅이 돌립니다. 에이전트는 명령을 돌리지 않고 코드도 고치지 않습니다.",
       auto: "autopilot에서도 같습니다. 환경 탓 실패면 사용자를 기다립니다.",
       steps: [
-        { who: "hook", title: "qa 명령 실행", sub: "바뀐 저장소마다 config의 qa 명령을 모두", side: [br("build 통과 뒤 config가 바뀌었으면 먼저 「새 config 승인」/「그대로」를 물음"), br("명령 중 config가 바뀌면 멈춤")],
+        { who: "hook", title: "qa 명령 실행", sub: "바뀐 저장소마다 config의 qa 명령을 모두", side: [br("config는 돌릴 때의 내용 그대로. 없거나 쓸 수 없으면 고칠 때까지 멈춤")],
           what: "모두 통과하면 훅이 `qa.md`를 쓰고 통합 확인으로 옮깁니다. 전에 통과한 확인의 파일이 그 뒤 바뀌었으면 rein:impact 판정을 받은 뒤에 옮깁니다. 실패하면 qa에 머물고 전체 출력을 남깁니다.",
           todo: "config 질문이 오면 고릅니다.", see: "—", files: "agent/qa-output.log, agent/qa.md" },
         { who: "agent", title: "rein:triage 실패 가리기", sub: "실패했을 때만. 코드 탓인지 환경 탓인지", side: [lp("코드 탓이면 qa.md를 쓰고 build로")],

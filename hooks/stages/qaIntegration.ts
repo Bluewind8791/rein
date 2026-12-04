@@ -229,9 +229,10 @@ export function tick(text: string, name: string, why: string): string {
   return lines.join("\n")
 }
 
-// whether the person checked every box of check `name`'s expectation in
-// 5-checklist.md themselves: none is empty, and the hook did not check them
-// (its tick leaves why at the end of the check's line).
+// whether every box of check `name`'s expectation in 5-checklist.md is
+// checked and the hook did not check them (its tick leaves why at the end
+// of the check's line). Who checked them the hook cannot tell: the person,
+// or the main session for them.
 export function handChecked(text: string, name: string): boolean {
   const lines = text.split(/\r?\n/)
   const { at, end } = checkLines(lines, name)
@@ -462,7 +463,7 @@ export const NO_DATA_WORDS = "데이터 없음 (조건에 맞는 데이터를 �
 
 // what a check came to, as a person reads it.
 function result(k: CheckRun): string {
-  if (k.checked) return "통과 (사용자가 체크리스트로 확인)"
+  if (k.checked) return "통과 (5-checklist.md에서 체크됨, 훅의 증거 없음)"
   const verdict = k.noData ? `실패 — ${NO_DATA_WORDS}` : k.ego?.human ? "없음 — 넘긴 화면을 사용자가 직접 확인하기로 함" : k.over ? "없음 — 판정 없이 닫힘 (시간 초과나 스페이스 유실)" : (k.verdict ?? "진행 중")
   const person = k.person ? " → 사용자가 기존 동작으로 판단" : ""
   const varied = k.varied ? " (훅이 준 명령과 다르게 실행됨)" : ""
@@ -550,7 +551,7 @@ export function completionTask(run: Run, dir: string, completion: string, design
     `How each part of the line is checked: the \`## 완료 판정 덮기\` section of ${design} (D169), each part by e2e checks, a test file, or 확인 불가 with a reason.`,
     "",
     "Decide only whether that line is now true. Ask for nothing the line does not say.",
-    "The line is true only when every part of it is shown true. A part is not shown when no line of `## 완료 판정 덮기` covers it, when what covers it does not show it (read the test file; read the check's 본 것 in `## e2e` and, with Read, the screenshots on its 스크린샷 line, paths relative to the folder of e2e.md), when its 확인 불가 reason does not hold, or when only e2e checks the user passed as 기존 동작 cover it (their 결과 in `## e2e` says 사용자가 기존 동작으로 판단). A check passed as 기존 동작 whose only failed part is 레이아웃 still shows what its 기대 says: count it. A check whose 결과 says 사용자가 체크리스트로 확인 was tested by the person by hand, every part of its 기대 checked: it shows what its 기대 says, the surest evidence there is, though it has no 본 것 or screenshot. Any part not shown makes the verdict 실패. If the design has no `## 완료 판정 덮기`, judge the line from `## e2e` and the diff.",
+    "The line is true only when every part of it is shown true. A part is not shown when no line of `## 완료 판정 덮기` covers it, when what covers it does not show it (read the test file; read the check's 본 것 in `## e2e` and, with Read, the screenshots on its 스크린샷 line, paths relative to the folder of e2e.md), when its 확인 불가 reason does not hold, or when only e2e checks the user passed as 기존 동작 cover it (their 결과 in `## e2e` says 사용자가 기존 동작으로 판단). A check passed as 기존 동작 whose only failed part is 레이아웃 still shows what its 기대 says: count it. A check whose 결과 says 5-checklist.md에서 체크됨 has every box of its 기대 checked in 5-checklist.md, with no evidence the hook recorded (no 본 것, no screenshot): count it as showing what its 기대 says. Any part not shown makes the verdict 실패. If the design has no `## 완료 판정 덮기`, judge the line from `## e2e` and the diff.",
     "",
     `Keep \`## e2e\` of ${dir}/agent/e2e.md exactly as it is and add after it, with Edit (or Write of the whole file, \`## e2e\` and any \`## ${HISTORY}\` unchanged), this form, the <...> filled in:`,
     "",

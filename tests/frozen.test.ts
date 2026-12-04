@@ -188,9 +188,9 @@ describe("the seal of what build handed on (D176)", () => {
 
   test("advance tells what changed past a judgment along with its own answer", async ($, on) => {
     world(on, { [SPEC]: SPEC_TEXT, [PLAN]: FROZEN_PLAN, [SRC]: "x" }, undefined, QA_RUN)
-    const r = await $.tool.call(ADVANCE)
-    expect(context(r)).toContain("these files changed after build passed")
-    expect((r as { result?: string }).result).toContain("D50: this needs a decision")
+    const r = (await $.tool.call(ADVANCE)) as { deny?: string }
+    expect(r.deny).toContain("D50: E:/proj/.rein/config.json (it does not exist)")
+    expect(r.deny).toContain("these files changed after build passed")
     expect(record().stage).toBe("qa")
   })
 })

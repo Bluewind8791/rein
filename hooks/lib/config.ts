@@ -75,10 +75,9 @@ export function readConfig(raw: string): Config {
   }
 }
 
-// what the person approved of a config, kept at every freeze so the
-// next approval question can show what changed: the commands and every e2e
-// field (where e2e may go, as whom, how long). precheck is
-// there only when the config has any; review runs it from here.
+// a config as the run keeps it: the commands and every e2e field (where
+// e2e may go, as whom, how long). precheck is there only when the config
+// has any; review runs it from here.
 export type ConfigView = {
   qa: string[]
   precheck?: string[]
@@ -93,27 +92,3 @@ export function viewOf(config: Config): ConfigView {
   return { ...head, e2e: { apps, production, backends, timeout } }
 }
 
-// the lines that differ between the approved view and the file as it
-// is now (undefined: it does not exist), one field per line. A file the
-// hook cannot use shows why instead (checkConfig), not a diff of what it
-// would read from it.
-export function changeLines(path: string, before: ConfigView | undefined, now: string | undefined): string[] {
-  if (now === undefined) return [path, "  (파일 없음)"]
-  const bad = checkConfig(now)
-  if (bad !== undefined) return [path, `  (쓸 수 없음: ${bad})`]
-  const after = viewOf(readConfig(now))
-  const show = (v: unknown) => (v === undefined ? "(없음)" : JSON.stringify(v))
-  const fields: [string, (v: ConfigView) => unknown][] = [
-    ["qa", v => v.qa],
-    ["precheck", v => v.precheck],
-    ["e2e.apps", v => v.e2e?.apps],
-    ["e2e.production", v => v.e2e?.production],
-    ["e2e.backends", v => v.e2e?.backends],
-    ["e2e.timeout", v => v.e2e?.timeout],
-  ]
-  const lines = fields
-    .filter(([, get]) => before === undefined || show(get(before)) !== show(get(after)))
-    .map(([name, get]) => (before === undefined ? `  ${name}: ${show(get(after))}` : `  ${name}: ${show(get(before))} → ${show(get(after))}`))
-  const head = before === undefined ? `${path} (비교할 승인 기록 없음, 지금 내용)` : path
-  return lines.length > 0 ? [head, ...lines] : [head, "  (qa·precheck·e2e 필드는 그대로, 그 밖의 필드만 바뀜)"]
-}

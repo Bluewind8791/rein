@@ -29,4 +29,4 @@ Call `mcp__rein__advance` with `answer` set to `e2e 실행 (Ego)`, and the user'
 
 - The ego path: invoke the `rein:qa` skill and follow its layer 2. Before you spawn the first agent, make sure the change is in the app the checks open, as that skill says.
 - A halt (`halt:` in status), `ego-unavailable` and `ego-profile-missing` included: invoke the `rein:qa` skill; its "When the run is halted" says what to ask.
-- `D50` (a config changed): follow what advance says; it asks the user first.
+- `D50` (a config missing or unusable): fix it with the user, then call advance again.

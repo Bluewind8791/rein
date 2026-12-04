@@ -449,41 +449,19 @@ describe("re-entry and the person's exits", () => {
     expect(await status($)).not.toContain("verifier:")
   })
 
-  test("a halted integration qa with an edited config.json asks the D50 question first; 다시 돌리기 comes on the next advance (D132, D50)", async ($, on) => {
+  test("a halted integration qa with an unusable config.json refuses, asking no one, until it is fixed; then 다시 돌리기 is asked", async ($, on) => {
     const files = filesWith({ e2e: E2E })
-    const halted = { ...RUN, stage: "qa-integration", configHashes: { "E:/proj": "stale" }, halt: { rule: "D100", reason: "production" }, e2e: { path: "ego" } }
+    const halted = { ...RUN, stage: "qa-integration", halt: { rule: "D100", reason: "production" }, e2e: { path: "ego" } }
     const questions: string[] = []
-    let answer = "새 config 승인"
-    world(on, files, q => (questions.push(q), answer), halted, host({}, {}, files))
+    world(on, files, q => (questions.push(q), "다시 돌리기"), halted, host({}, {}, files))
     files["E:/proj/.rein/config.json"] = JSON.stringify({ qa: [] })
-    expect(await relay($, ADVANCE)).toEqual(refused("D50: the user approved, but the configs are still not usable: E:/proj/.rein/config.json (`qa` must be a non-empty array of command strings). The run stays in qa-integration."))
-    expect(questions[0]).toContain("지금의 config를 승인할까요?")
+    expect(await relay($, ADVANCE)).toEqual(refused("D50: E:/proj/.rein/config.json (`qa` must be a non-empty array of command strings). Fix .rein/config.json with the user"))
+    expect(questions).toHaveLength(0)
     expect(await status($)).toContain("halt: D100")
     files["E:/proj/.rein/config.json"] = config({ e2e: E2E })
-    const approved = await relay($, ADVANCE)
-    expect(context(approved)).toContain("the run is still halted (D100). Call advance again: it says what to ask the user.")
-    expect(await status($)).toContain("halt: D100")
-    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"freeze","stage":"qa-integration"`)
-    answer = "다시 돌리기"
     expect(context(await relay($, ADVANCE))).toContain("ego path")
-    expect(questions[2]).toContain("통합 qa를 다시 돌릴까요?")
+    expect(questions[0]).toContain("통합 qa를 다시 돌릴까요?")
     expect(await status($)).not.toContain("halt:")
-  })
-
-  test("a config changed since build: advance asks the user before running anything, and after their approval the next advance runs the qa commands (D50, D153)", async ($, on) => {
-    const files = filesWith()
-    let answer = "그대로"
-    world(on, files, () => answer, { ...RUN, configHashes: { "E:/proj": "stale" } }, host())
-    expect(await relay($, ADVANCE)).toEqual(refused("D50: the current configs are not approved (answer: 그대로)"))
-    expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
-    answer = "새 config 승인"
-    const r = await relay($, ADVANCE)
-    expect(r).toEqual(expect.objectContaining({ result: "The user approved the current configs." }))
-    expect(context(r)).toContain("Call advance again: the hook runs the qa commands under them (D153)")
-    expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
-    expect(context(await relay($, ADVANCE))).toContain("the qa commands passed")
-    expect(await status($)).toContain("stage: qa-integration")
-    expect(await relay($, ADVANCE)).toEqual(refused("D112: advance does not move the qa-integration stage as the run stands."))
   })
 
   const nothing = (more: Host = {}) => host({}, { run: argv => (gitSub(argv) === "status" ? { exitCode: 0, stdout: "" } : argv[0] === "git" ? { exitCode: 0, stdout: "abc123\n" } : { exitCode: 0 }), ...more })
@@ -670,15 +648,6 @@ describe("ego halts, a halt for Aside from before, production backends, and the 
     expect(await relay($, ADVANCE)).toEqual(refused("D143: no rerun (answer: 취소)"))
     expect(ran.filter(x => x.argv[0] !== "git" && x.argv[1] === "-c")).toHaveLength(0)
     expect(await status($)).toContain("advance reruns: 1")
-  })
-
-  test("in qa a changed config is asked first, even with a D141 halt", async ($, on) => {
-    const questions: string[] = []
-    const run = { ...RUN, configHashes: { "E:/proj": "stale" }, halt: { rule: "D141", reason: "aside down" } }
-    world(on, E2E_ONLY(), asking(questions, () => undefined), run, host())
-    expect(await relay($, ADVANCE)).toEqual(asks("D50: this needs a decision; nothing changed."))
-    expect(questions).toHaveLength(1)
-    expect(questions[0]).toContain("지금의 config를 승인할까요?")
   })
 
   test("in qa with nothing else pending advance runs the qa commands without asking (D153)", async ($, on) => {

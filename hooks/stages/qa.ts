@@ -57,20 +57,11 @@ export function outputLog(results: CommandResult[]): string {
     .join("\n")
 }
 
-// the failure the hook adds when a config it had frozen changed while
-// its commands ran, by the code under test or by hand: the run does not
-// pass and goes back to build as any failing qa does.
-export function rewrote(paths: string[]): CommandResult {
-  const root = paths[0]!.replace(/\/\.rein\/config\.json$/, "")
-  const out = `config changed while the commands ran (by the code or by hand): ${paths.join(", ")} (D120). A run whose checks changed under it does not pass; the config is left as it is, and at the next qa the user approves it or not (D200).`
-  return { root, cmd: ".rein/config.json unchanged", exit: 1, out }
-}
-
 // e2e.backends became required, so a config written before that is
 // refused in qa too; say what to add and who may add it.
 export function backendsHint(problem: string): string {
   return problem.includes("e2e.backends")
-    ? " `e2e.backends` is required since D142 (the hosts the app sends requests to): /rein:setup adds it, and the user approves the changed config at the next advance (D176)."
+    ? " `e2e.backends` is required since D142 (the hosts the app sends requests to): /rein:setup adds it."
     : ""
 }
 

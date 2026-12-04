@@ -1,6 +1,6 @@
 import { describe, expect } from "claude-code/testing"
 import type { AgentStatus } from "claude-code"
-import { readConfig, viewOf } from "../hooks/lib/config.ts"
+import { readConfig } from "../hooks/lib/config.ts"
 import { driverTask } from "../hooks/lib/ego.ts"
 import { sha256Text } from "../hooks/lib/hash.ts"
 import { checkConfig, parseChecks, parseCover } from "../hooks/lib/parse.ts"
@@ -297,16 +297,6 @@ describe("a failed check asks the user (D173)", () => {
     expect(await status($)).toContain("halt: D173")
   })
 
-  test("a config approved while halted voids the results: the halt becomes a rerun question", async ($, on) => {
-    const files = filesWith()
-    world(on, files, () => "새 config 승인", { ...RUN, configHashes: { "E:/proj": await sha256Text(config()) } }, host(files))
-    await toHalt($)
-    files["E:/proj/.rein/config.json"] = config({ ...E2E, timeout: 20 })
-    await relay($, ADVANCE)
-    const s = await status($)
-    expect(s).toContain("halt: D120: a config changed after the checks ran")
-    expect(s).not.toContain("e2e check")
-  })
 })
 
 describe("handoff files before e2e (D178)", () => {
@@ -536,7 +526,7 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     expect(await status($)).toContain("halt: D173")
     files[LIST] = files[LIST]!.replace(`    - [ ] ${CHECKS[1]!.expect}`, `    - [x] ${CHECKS[1]!.expect}`)
     expect(context(await $.tool.call(answer("실패 항목만 다시 돌리기")))).toContain("every check already passed")
-    expect(files[QAI]).toContain("- 기대: 우수회원으로 표시\n- 계정: 앱 login 설정대로\n- 본 것: (없음)\n- 결과: 통과 (사용자가 체크리스트로 확인)\n- ego 스페이스: 없음\n")
+    expect(files[QAI]).toContain("- 기대: 우수회원으로 표시\n- 계정: 앱 login 설정대로\n- 본 것: (없음)\n- 결과: 통과 (5-checklist.md에서 체크됨, 훅의 증거 없음)\n- ego 스페이스: 없음\n")
     expect(await status($)).not.toContain("halt:")
   })
 
@@ -548,7 +538,7 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     expect(context(await $.tool.call(answer("e2e 실행 (Ego)")))).toContain("with 1 check to run")
     await passCheck($, "mobile")
     expect(files[QAI]).toContain("### detail\n\n")
-    expect(files[QAI]).toContain("- 결과: 통과 (사용자가 체크리스트로 확인)\n- ego 스페이스: 없음\n- 스크린샷: 없음\n")
+    expect(files[QAI]).toContain("- 결과: 통과 (5-checklist.md에서 체크됨, 훅의 증거 없음)\n- ego 스페이스: 없음\n- 스크린샷: 없음\n")
     expect(files[LIST]).toContain(`- **mobile** ([ego 통과](agent/evidence/mobile/1/judge.md))\n`)
   })
 
@@ -559,7 +549,7 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     files[LIST] = files[LIST]!.replaceAll("    - [ ] ", "    - [x] ")
     expect(context(await $.tool.call(answer("e2e 실행 (Ego)")))).toContain("every check already passed")
     expect(files[QAI]).toContain("### mobile\n\n")
-    expect(files[QAI]!.match(/사용자가 체크리스트로 확인/g)).toHaveLength(2)
+    expect(files[QAI]!.match(/5-checklist.md에서 체크됨, 훅의 증거 없음/g)).toHaveLength(2)
   })
 
   test("a check the hook ticked, or with a box still empty, is not the user's", () => {
@@ -777,9 +767,9 @@ describe("a pass stands while the files its check names are unchanged", () => {
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
-  test("an approved config whose e2e changed keeps the passes", async ($, on) => {
+  test("a config whose e2e changed in qa keeps the passes", async ($, on) => {
     const files = filesNow()
-    world(on, files, () => "새 config 승인", { ...(await retried("w1")), configHashes: { "E:/proj": await sha256Text(config()) } }, host())
+    world(on, files, undefined, await retried("w1"), host())
     files["E:/proj/.rein/config.json"] = config({ ...E2E, timeout: 20 })
     await relay($, ADVANCE)
     expect(record().passed?.map(p => p.name)).toEqual(["detail", "mobile"])
@@ -803,8 +793,8 @@ describe("a pass stands while the files its check names are unchanged", () => {
     const k = FILED[0]!
     return `## 접근 방법\n\n${approach}\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n\n## e2e 확인\n\n### ${k.name}\n- 제목: t\n- 구분: 변경\n- 앱: ${k.app}\n- 페이지: ${k.page}\n- 경로: ${k.route}\n- 할 일: ${k.todo}\n- 기대: ${k.expect}\n- 저장: 없음\n- 파일: src/login.ts\n${COVER}`
   }
-  // the run in review on planWith("a"), its config frozen as `hash`.
-  const reviewed = async (hash: string) => ({ ...(await retried("w1")), stage: "review", configHashes: { "E:/proj": hash }, frozen: { spec: SPEC_TEXT, plan: planWith("a") } })
+  // the run in review on planWith("a").
+  const reviewed = async () => ({ ...(await retried("w1")), stage: "review", frozen: { spec: SPEC_TEXT, plan: planWith("a") } })
   // agent/plan.md rewritten with another 접근 방법, and goto takes it.
   const redesign = async ($: Engine) => {
     await $.tool.call({ tool: "Write", file_path: PLAN, content: planWith("b") } as never)
@@ -813,18 +803,16 @@ describe("a pass stands while the files its check names are unchanged", () => {
   }
 
   test("a design goto takes again keeps the pass of a check it gives as it was", async ($, on) => {
-    world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a") }, undefined, await reviewed(await sha256Text(config())), host())
+    world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a") }, undefined, await reviewed(), host())
     await redesign($)
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
 
   const CFG = "E:/proj/.rein/config.json"
-  // what the person approved of config(), as the hook keeps it.
-  const seen = { "E:/proj": viewOf(readConfig(config())) }
 
   test("a design goto takes again with the config's e2e changed keeps the pass of a check it gives as it was", async ($, on) => {
     const files = { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a"), [CFG]: config({ ...E2E, timeout: 20 }) }
-    world(on, files, undefined, { ...(await reviewed(await sha256Text(config()))), configSeen: seen }, host())
+    world(on, files, undefined, await reviewed(), host())
     await redesign($)
     expect(record().passed?.map(p => p.name)).toEqual(["detail"])
   })
@@ -855,7 +843,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
   })
 
   test("a design goto takes again keeps the pass of a layout check whose item and spec are as they were", async ($, on) => {
-    const run = await reviewed(await sha256Text(config()))
+    const run = await reviewed()
     world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a") + LAID(), [`${DIR}/1-mockup.html`]: MOCKUP }, undefined, { ...run, layouts: [LAYOUT], frozen: { ...run.frozen, plan: planWith("a") + LAID(), planSpec: SPEC_TEXT }, passed: [...run.passed, layoutPass(run.sealed)] }, host())
     await $.tool.call({ tool: "Write", file_path: PLAN, content: planWith("b") + LAID() } as never)
     await $.tool.call({ tool: "mcp__rein__goto", stage: "qa" } as never)
@@ -864,7 +852,7 @@ describe("a pass stands while the files its check names are unchanged", () => {
   })
 
   test("a design goto takes again drops the pass of a layout check whose item changed", async ($, on) => {
-    const run = await reviewed(await sha256Text(config()))
+    const run = await reviewed()
     world(on, { ...filesNow(), "E:/proj/.git/HEAD": "", [PLAN]: planWith("a") + LAID(), [`${DIR}/1-mockup.html`]: MOCKUP }, undefined, { ...run, layouts: [LAYOUT], frozen: { ...run.frozen, plan: planWith("a") + LAID(), planSpec: SPEC_TEXT }, passed: [...run.passed, layoutPass(run.sealed)] }, host())
     await $.tool.call({ tool: "Write", file_path: PLAN, content: planWith("b") + LAID("검색 영역 아래 탭 3개") } as never)
     await $.tool.call({ tool: "mcp__rein__goto", stage: "qa" } as never)

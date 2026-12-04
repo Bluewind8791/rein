@@ -280,7 +280,7 @@ describe("worktrees at spec's approval and in build", () => {
     expect(await built($, PLAN("web/src/a.ts"))).toContain("Build passed")
     expect(spawned.find(s => s.type === "rein:worker")!.prompt).toContain(`(원래 경로 → 워크트리 경로): ${WEB} → ${WT}`)
     expect(record()).toEqual(expect.objectContaining({ planFiles: [`${WT}/src/a.ts`], repos: [WT], trees: [{ repo: WEB, path: WT, branch: BRANCH, start: "develop" }] }))
-    expect(Object.keys(record()!.configHashes as object)).toEqual([WT])
+    expect(Object.keys(record()!.configSeen as object)).toEqual([WT])
   })
 
   test("a run from before worktrees is approved and passes build as it did", async ($, on) => {

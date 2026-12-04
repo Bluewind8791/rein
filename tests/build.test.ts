@@ -96,19 +96,7 @@ describe("entering build", () => {
     expect(record()?.stage).toBe("spec")
   })
 
-  test("a config that differs from HEAD is shown with the question (D120), and an autopilot run waits for the user then", async ($, on) => {
-    const files: Record<string, string> = repos({ [`${DIR}/1-spec.md`]: SPEC_TEXT })
-    files["E:/proj/.rein/config.json"] = JSON.stringify({ qa: ["npm test", "npm run lint"] })
-    const host = { run: (argv: string[]) => (gitSub(argv) === "show" ? { exitCode: 0, stdout: QA } : { exitCode: 0 }) }
-    world(on, files, () => undefined, { stage: "spec", runId: "login-fix", autopilot: true }, host)
-    await grade($)
-    const r = (await $.tool.call(ADVANCE)) as { result: string }
-    expect(r.result).toContain("D120: this waits for the user")
-    expect(r.result).toContain(".rein/config.json이 커밋된 것과 다릅니다.")
-    expect(r.result).toContain("커밋된(HEAD) 것과 다른 것 (HEAD → 지금)")
-  })
-
-  test("an autopilot run with every config as at HEAD approves 1-spec.md itself", async ($, on) => {
+  test("an autopilot run approves 1-spec.md itself", async ($, on) => {
     world(on, { ...REPO }, () => undefined, { stage: "spec", runId: "login-fix", autopilot: true })
     await grade($)
     const r = (await $.tool.call(ADVANCE)) as { result: string }
