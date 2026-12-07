@@ -162,7 +162,7 @@ export function builtVerifierTask(id: string, look: string, mockup: string | und
     `The target: the to-be of screen #${id} in ${html}${mockup ? `, rendered as ${mockup}` : " (it could not be rendered: read the section with that id, the part with class `after`)"}. Where to look: ${look}.`,
     `The screen as built: the screenshots a driver saved, each to open with Read: ${shots.join(", ") || "(none)"}. The log of round NN is round-NN.log in the same folder and says what the driver did.`,
     "",
-    "Judge the layout of the whole screen: the regions and their order, the columns of each table and their order, the order of the fields, and the place and size of each chart, panel, tab and button relative to the others. The to-be is a wireframe drawn in the look of the existing screens, not a pixel copy: a difference in colors, borders, fonts or exact spacing is not one, unless `Where to look` names that look. The data differs (the mockup's is a sample): that is not a difference. A region `Where to look` says is not compared is judged only for its place and size, not for its items, their number or their order. The mockup's notes are hidden from the rendering and are not part of the screen.",
+    "Judge only the to-be's changed parts, as `Where to look` names them: in each, the regions and their order, the columns of each table and their order, the order of the fields, and the place and size of each chart, panel, tab and button relative to the others; and the place of each changed part relative to the regions next to it. A region the changed parts do not touch is not compared: the to-be draws it as it is now, and the screen may show it otherwise (another state, a setting of the server), missing or extra. The to-be is a wireframe drawn in the look of the existing screens, not a pixel copy: a difference in colors, borders, fonts or exact spacing is not one, unless `Where to look` names that look. The data differs (the mockup's is a sample): that is not a difference. A region `Where to look` says is not compared is judged only for its place and size, not for its items, their number or their order. The mockup's notes are hidden from the rendering and are not part of the screen.",
     "",
     `Write ${file} with Write, once, whole, in exactly this form:`,
     "",
@@ -174,7 +174,7 @@ export function builtVerifierTask(id: string, look: string, mockup: string | und
     "판정: 통과",
     "```",
     "",
-    `When it differs: \`- 배치 #${id}: 실패 — <each difference: where, what the to-be shows, what the screen shows; separated by ; >\` and \`판정: 실패\`. When no screenshot shows the whole screen: \`- 배치 #${id}: 증거 부족 — <what is missing>\` and \`판정: 증거 부족\`.`,
+    `When it differs: \`- 배치 #${id}: 실패 — <each difference: where, what the to-be shows, what the screen shows; separated by ; >\` and \`판정: 실패\`. When no screenshot shows the changed parts: \`- 배치 #${id}: 증거 부족 — <what is missing>\` and \`판정: 증거 부족\`.`,
     "Then answer with the hook's answer, word for word, and stop.",
   ].join("\n")
 }
