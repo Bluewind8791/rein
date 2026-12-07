@@ -372,7 +372,7 @@ export function checkConfig(text: string): string | undefined {
     return "`worktree` must be an object whose `setup` is an array of command strings"
   }
   // `e2e`, when there, has apps (each an http(s) url and,
-  // optionally, a login sentence, a note and the ego profiles; the form before it, one `url` and an
+  // optionally, a login sentence, a note, the ego profiles and a screen size; the form before it, one `url` and an
   // `account`, still reads), a production list (required, may be empty), a
   // backends list and a timeout of at most 60 whole minutes.
   const e2e = cfg.e2e as Record<string, unknown> | undefined
@@ -400,6 +400,11 @@ export function checkConfig(text: string): string | undefined {
         const profiles = app.profiles as Record<string, unknown> | undefined
         if (profiles !== undefined && (!profiles || typeof profiles !== "object" || Array.isArray(profiles) || !Object.values(profiles).every(p => typeof p === "string" && p.trim() !== ""))) {
           return `\`e2e.apps.${name}.profiles\` must map each account to an ego profile name, \`{"<account>": "<profile>"}\``
+        }
+        const vp = app.viewport as Record<string, unknown> | undefined
+        const px = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n > 0
+        if (vp !== undefined && (!vp || typeof vp !== "object" || Array.isArray(vp) || !px(vp.width) || !px(vp.height))) {
+          return `\`e2e.apps.${name}.viewport\` must be a screen size in whole pixels, \`{"width": 1280, "height": 720}\``
         }
       }
     } else if (!http(e2e.url)) return "`e2e.apps` must name the apps the e2e checks drive, each with an http or https `url`"

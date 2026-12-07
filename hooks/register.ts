@@ -4495,18 +4495,21 @@ async function writeHarness($: EngineInterface, folder: string, k: CheckRun, e2e
   await $.fs.write(`${folder}/${HARNESS_FILE}`, harnessSource({ folder, space: k.ego!.space, profile: k.ego!.profile, app: e2e.apps[plan.app]?.url ?? "", production: e2e.production, ...(viewport ? { viewport } : {}) }))
 }
 
-type Viewport = { width: number; height: number }
+type Viewport = { width: number; height: number; phone: boolean }
 
-// the screen size of an app 1-mockup.html draws in a phone frame: the
-// frame width of the first to-be screen `## 배치 대조` places on one of
-// the app's pages, and a phone's height for it (390 wide, 844 high).
-// None for an app it draws no phone screen of: the ego window's size.
+// the screen size the app's checks run at: the config's viewport for the
+// app, when it names one, as a desktop. Else, for an app 1-mockup.html
+// draws in a phone frame, the frame width of the first to-be screen
+// `## 배치 대조` places on one of the app's pages, and a phone's height
+// for it (390 wide, 844 high). None for any other app: the ego window's size.
 async function viewportOf($: EngineInterface, run: Run, dir: string, app: string, e2e: E2e): Promise<Viewport | undefined> {
+  const set = e2e.apps[app]?.viewport
+  if (set) return { ...set, phone: false }
   const html = `${dir}/1-mockup.html`
   if (!(await $.fs.exists(html))) return undefined
   const widths = phoneWidths(await $.fs.read(html))
   const width = (run.layouts ?? []).filter(l => appFor(run, l.page, e2e) === app).map(l => widths[l.anchor]).find(w => w !== undefined)
-  return width === undefined ? undefined : { width, height: Math.round((width * 844) / 390) }
+  return width === undefined ? undefined : { width, height: Math.round((width * 844) / 390), phone: true }
 }
 
 // the folder's round files, by number.

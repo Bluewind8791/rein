@@ -10,7 +10,8 @@
 // after the round. It reads the round from the highest round-NN.mjs in the
 // folder: the hook runs only that one. For an app 1-mockup.html draws in a
 // phone frame, it sets every page to that screen size, touch on, the same
-// way and each round: a round's browser session forgets it.
+// way and each round: a round's browser session forgets it. For an app whose
+// config names a viewport, the same with that size, as a desktop, touch off.
 
 export type HarnessConfig = {
   folder: string // the attempt's evidence folder, forward slashes
@@ -18,7 +19,7 @@ export type HarnessConfig = {
   profile: string // the ego profile id
   app: string // the app's url
   production: string[] // config e2e.production
-  viewport?: { width: number; height: number } // a phone app's screen size
+  viewport?: { width: number; height: number; phone: boolean } // a phone app's screen size, or the config's for a desktop app
 }
 
 export const HARNESS_FILE = "harness.mjs"
@@ -110,8 +111,8 @@ async function guard(raw) {
   await raw.cdp("Log.enable")
   if (patterns.length > 0) await raw.cdp("Network.setBlockedURLs", { urlPatterns: patterns })
   if (CFG.viewport) {
-    await raw.cdp("Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: true })
-    await raw.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 })
+    await raw.cdp("Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: CFG.viewport.phone })
+    if (CFG.viewport.phone) await raw.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 })
   }
 }
 const buffers = new Map()

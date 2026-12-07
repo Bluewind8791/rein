@@ -295,7 +295,7 @@ export function onlyLayoutFailed(k: CheckRun): boolean {
 // the task the hook gives the rein:ego-driver it spawns for check k: the
 // check as the design gives it, the app's url, login and note, the round form the
 // hook accepts, the harness and what each of its functions records.
-export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, guide: string | undefined, limitMs: number, last?: string, viewport?: { width: number; height: number }): string {
+export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, guide: string | undefined, limitMs: number, last?: string, viewport?: { width: number; height: number; phone: boolean }): string {
   const app = e2e.apps[check.app]
   const url = app?.url ?? "(not in config e2e.apps)"
   return [
@@ -314,7 +314,7 @@ export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, 
     ...(check.evidence ?? []).map(ev => `- Evidence the plan asks for: ${ev.kind} — ${ev.text}`),
     `- Saving: ${savingRule(check)}`,
     ...(e2e.production.length > 0 ? [`- Production hosts, never to be opened: ${e2e.production.join(", ")}`] : []),
-    ...(viewport ? [`- Screen size: ${viewport.width}×${viewport.height}, a phone with touch, as 1-mockup.html draws this app. The harness sets it on every page each round; screenshots come out at this size`] : []),
+    ...(viewport ? [`- Screen size: ${viewport.width}×${viewport.height}, ${viewport.phone ? "a phone with touch, as 1-mockup.html draws this app" : "as the config sets for this app"}. The harness sets it on every page each round; screenshots come out at this size`] : []),
     `- Evidence folder: ${folder}`,
     `- Time limit: ${k.minutes} minutes in all, counted by the hook; the time the space is handed to the user does not count`,
     ...(last ? ["", `An earlier driver of this check stopped after round-${last}.mjs; its rounds and their logs are in the folder. Start at round-${String(Number(last) + 1).padStart(2, "0")}.mjs.`] : []),

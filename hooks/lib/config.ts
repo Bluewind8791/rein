@@ -8,8 +8,10 @@ import { checkConfig } from "./parse.ts"
 // check of the app must mind (a dialog after login, say), free text the
 // person reads too, so no password. On the ego path, profile, the ego
 // profile the app's checks run in, and profiles, the profile of each
-// account a check's `- 계정:` names, both by profile name.
-export type App = { url: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string> }
+// account a check's `- 계정:` names, both by profile name. viewport, the
+// screen size the ego checks set on every page of a desktop app, so its
+// screenshots come out at that size.
+export type App = { url: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
 
 export type E2e = {
   apps: Record<string, App>
@@ -38,6 +40,7 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
       const profiles = app.profiles && typeof app.profiles === "object" && !Array.isArray(app.profiles)
         ? Object.fromEntries(Object.entries(app.profiles as Record<string, unknown>).flatMap(([account, p]) => (text(p) ? [[account, text(p)!]] : [])))
         : undefined
+      const vp = app.viewport as Record<string, unknown> | undefined
       if (url) {
         out[name] = {
           url,
@@ -45,6 +48,7 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
           ...(text(app.note) ? { note: text(app.note) } : {}),
           ...(text(app.profile) ? { profile: text(app.profile) } : {}),
           ...(profiles && Object.keys(profiles).length > 0 ? { profiles } : {}),
+          ...(vp && typeof vp.width === "number" && typeof vp.height === "number" ? { viewport: { width: vp.width, height: vp.height } } : {}),
         }
       }
     }

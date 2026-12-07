@@ -29,7 +29,7 @@ If `<repository root>/.rein/config.json` already exists, read it and check it ag
 - `qa` is a non-empty array of non-empty command strings.
 - `precheck`, when present, is an array of non-empty command strings.
 - `worktree`, when present, is an object whose `setup`, if given, is an array of non-empty command strings.
-- `e2e`, when present, is an object with `apps` (at least one app, each an http(s) `url` and, if given, a `login` string, a `note` string, a `profile` string and a `profiles` object of strings), a `production` array of hosts (it may be empty), a `backends` array of hosts (empty only when the apps call no backend), and, if given, a `timeout` that is a whole number from 1 to 60. An older `e2e` has one `url` and an `account` instead of `apps`; the hook still reads it as one app named `app`. Offer to rewrite it as `apps` only when the user wants to name a second app or a login.
+- `e2e`, when present, is an object with `apps` (at least one app, each an http(s) `url` and, if given, a `login` string, a `note` string, a `profile` string, a `profiles` object of strings and a `viewport` of whole-pixel `width` and `height`), a `production` array of hosts (it may be empty), a `backends` array of hosts (empty only when the apps call no backend), and, if given, a `timeout` that is a whole number from 1 to 60. An older `e2e` has one `url` and an `account` instead of `apps`; the hook still reads it as one app named `app`. Offer to rewrite it as `apps` only when the user wants to name a second app or a login.
 
 If it passes, show it to the user and go to step 6; change it only if they ask. If it fails, show the user the file and what is wrong, and ask with `AskUserQuestion` whether to fix it, offering corrected values as options (steps 2 to 4). Write the fix only after they confirm it (step 5).
 
@@ -65,6 +65,7 @@ Ask with `AskUserQuestion`, the candidates as options. **Never write the file wi
   - `backends`, required: the hosts the apps send requests to, from step 2. `[]` only when the app calls no backend. **Always ask for it**: show what you found and where, and let the user correct it. If a backend is a production host, warn the user that e2e would act on production through the app, and offer to leave `e2e` out (or to point the app at a local backend first). Never offer a production backend as a safe candidate. The hook trusts this list; it cannot see where the app really sends requests.
   - The hook refuses a config whose `e2e` has no app with an http(s) `url`, no `production` array, no `backends` array, or a `timeout` that is not a whole number from 1 to 60.
   - `profile` and `profiles`, per app, optional: the ego profiles the checks run in at `/rein:e2e`. Ask whether they will run `/rein:e2e`; if not, leave both out. If they will, see "Ego profiles" below.
+  - `viewport`, per app, optional: `{"width": 1280, "height": 720}`, the screen size the ego checks set on every page of a desktop app, so its screenshots come out at that size. Ask whether the app has a size its screens are checked at; leave it out for a phone app, whose size comes from the phone frame of `1-mockup.html`, and when the ego window's size will do.
   - `timeout`, optional: minutes one e2e check may take, default 30, at most 60. A single check can set its own in the design (`agent/plan.md`).
 - `worktree.setup`: commands the hook runs once in each git worktree it makes for a run (`<repository>/.claude/worktrees/<slug>`, from HEAD or the branch the spec names), before the run works there. A worktree holds only what git tracks (`.rein/config.json` itself is copied from the main working tree when git does not track it), so dependencies (`node_modules`) and ignored files (`.env`) are missing: offer the install command step 2 found (`npm ci`, say) and a copy of an ignored file the commands need. May be left out. A failure is told to the user, and the run goes on. Each command runs from the worktree's root with at most 10 minutes. Ask whether to add it.
 
@@ -78,7 +79,7 @@ Write the confirmed values to `<repository root>/.rein/config.json`:
   "precheck": ["npm run typecheck"],
   "e2e": {
     "apps": {
-      "admin": { "url": "http://localhost:8090", "login": "tester / test-pass, id and password form", "note": "after login press Skip on the welcome tour", "profile": "Tester1", "profiles": { "tester2": "Tester2" } },
+      "admin": { "url": "http://localhost:8090", "login": "tester / test-pass, id and password form", "note": "after login press Skip on the welcome tour", "profile": "Tester1", "profiles": { "tester2": "Tester2" }, "viewport": { "width": 1280, "height": 720 } },
       "mobile": { "url": "http://localhost:3000" }
     },
     "production": ["app.example.com"],

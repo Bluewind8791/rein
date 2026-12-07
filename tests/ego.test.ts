@@ -109,6 +109,15 @@ describe("the ego path's pieces", () => {
     expect(bad({ profile: "Tester1", profiles: { tester2: "Tester2" } })).toBeUndefined()
   })
 
+  test("a config app may name a viewport in whole pixels; a malformed one is refused", () => {
+    const bad = (app: object) => checkConfig(JSON.stringify({ qa: ["t"], e2e: { apps: { admin: { url: "http://x", ...app } }, production: [], backends: [] } }))
+    expect(bad({ viewport: { width: 1280, height: 720 } })).toBeUndefined()
+    for (const viewport of [{ width: 1280 }, { width: 1280.5, height: 720 }, { width: 0, height: 720 }, [1280, 720], "1280x720"]) {
+      expect(bad({ viewport })).toContain("`e2e.apps.admin.viewport` must be a screen size in whole pixels")
+    }
+    expect(readConfig(JSON.stringify({ qa: ["t"], e2e: { ...E2E, apps: { admin: { ...APPS.admin, viewport: { width: 1280, height: 720 } } } } })).e2e?.apps.admin?.viewport).toEqual({ width: 1280, height: 720 })
+  })
+
   test("each check maps to its account's profile, else the app's; what is missing is named", () => {
     const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
     expect(resolveProfiles(e2e, CHECKS, PROFILES)).toEqual({ ids: { detail: "Profile 1", staff: "Profile 2" } })
@@ -260,9 +269,19 @@ describe("running checks in ego", () => {
     world(on, files, () => undefined, { ...RUN, layouts }, host(files, []))
     await toEgo($)
     await spawn($, DRIVER)
-    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":412,"height":892}')
-    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: true }')
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":412,"height":892,"phone":true}')
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('Emulation.setDeviceMetricsOverride", { width: CFG.viewport.width, height: CFG.viewport.height, deviceScaleFactor: 1, mobile: CFG.viewport.phone }')
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('if (CFG.viewport.phone) await raw.cdp("Emulation.setTouchEmulationEnabled"')
     expect(spawned.find(s => s.type === DRIVER)!.prompt).toContain("- Screen size: 412×892, a phone with touch")
+  })
+
+  test("an app whose config names a viewport runs at that size as a desktop, touch off", async ($, on) => {
+    const files = filesWith({ ...E2E, apps: { admin: { ...APPS.admin, viewport: { width: 1280, height: 720 } } } })
+    world(on, files, () => undefined, RUN, host(files, []))
+    await toEgo($)
+    await spawn($, DRIVER)
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":1280,"height":720,"phone":false}')
+    expect(spawned.find(s => s.type === DRIVER)!.prompt).toContain("- Screen size: 1280×720, as the config sets for this app")
   })
 
   test("with no phone frame for the app, the harness leaves the window's size", async ($, on) => {
