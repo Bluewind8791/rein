@@ -471,25 +471,37 @@ button.brow:hover { background: var(--hover-now); }
 .bhd .bx:hover { color: var(--ink); }
 .bhd .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bhd .pg { flex: none; color: var(--mute); }
-.btabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
-.btab { flex: none; max-width: 160px; padding: 2px 8px; border-radius: 6px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.btab:hover { background: var(--hover); color: var(--ink2); }
-.btab.on { background: var(--ink); color: var(--paper); }
+.bchips { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; align-self: center; }
+.bchip { min-width: 24px; height: 24px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--sans); color: var(--mute); }
+.bchip:hover { background: var(--hover); color: var(--ink2); }
+.bchip.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .bhd a { margin-left: auto; flex: none; }
 .bview { flex: 1; min-height: 0; margin: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: auto; }
 .bview iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
-.bview .bimg img { display: block; max-width: 100%; }
 .bview .dl { margin: 14px; }
 .bview > .doc { padding: 16px 18px 32px; }
 .work { min-height: 0; position: relative; }
-/* beside 1-mockup.html: a PDF drawn by pdf.js, its pages stacked on gray */
-.bview.own { margin: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--pdfbg); }
-.pdfv { position: relative; height: 100%; overflow: auto; box-sizing: border-box; padding: 16px 14px 40px; }
-.pdfv .pg { margin: 0 0 24px; cursor: zoom-in; }
+/* the planning documents in one column: images and PDF pages stacked on gray,
+   each under its file's name, which stays on top while its page is read */
+.bview.own { position: relative; margin: 0; border: 0; border-radius: 0; overflow: hidden; background: var(--pdfbg); }
+.pdfv { position: relative; height: 100%; overflow: auto; box-sizing: border-box; padding: 0 14px 56px; }
+.pdfv .pg { margin: 0 0 18px; cursor: zoom-in; }
 .pdfv canvas, .pzbox canvas { display: block; width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.pdfv.full canvas { width: auto; }
 .pdfv .lab, .pzbox .lab { display: flex; align-items: center; font-size: 12px; font-weight: 600; color: var(--ink2); margin: 0 0 6px; }
+.pdfv .lab { position: sticky; top: 0; z-index: 1; padding: 8px 0 4px; margin: 0; background: var(--pdfbg); }
 .pdfv .lab b, .pzbox .lab b { color: var(--now); font-weight: 600; margin-right: 4px; }
+.pdfv .lab .n { margin-left: auto; font: 11.5px var(--mono); color: var(--mute); }
 .pdfv .empty { padding: 20px 4px; }
+.cdoc .pgc { width: fit-content; max-width: 100%; }
+.cdoc img { display: block; max-width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.pdfv.full .pgc, .pdfv.full img { max-width: none; }
+.cfiles { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.cfiles .dl { margin: 0; }
+.bzt { position: absolute; z-index: 2; right: 14px; bottom: 14px; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 8px var(--shadow); }
+.bzt button { height: 26px; padding: 0 8px; border-radius: 5px; font-size: 12px; color: var(--ink2); }
+.bzt button:hover { background: var(--hover); }
+.bzt button.on { background: var(--nowbg); color: var(--now-ink); }
 .pzoom { position: absolute; z-index: 30; top: 0; bottom: 0; left: 0; overflow: auto; padding: 20px 32px 40px; background: oklch(0.2 0.01 260 / 0.55); }
 .pzbox { max-width: 100%; }
 .pzbox .lab { color: #fff; }
@@ -498,8 +510,6 @@ button.brow:hover { background: var(--hover-now); }
 .pzbox canvas { cursor: default; }
 /* the comments' basis boxes on a planning document, in the column and large */
 .pgc { position: relative; }
-.bimg .pgc { width: fit-content; max-width: 100%; }
-.work.left .bimg .pgc { cursor: zoom-in; }
 .zpg img { display: block; width: 100%; background: #fff; }
 .zpg.can, .zpg.can canvas, .zpg.can img { cursor: crosshair; touch-action: none; user-select: none; }
 .bxs, .bdraw { position: absolute; inset: 0; pointer-events: none; }

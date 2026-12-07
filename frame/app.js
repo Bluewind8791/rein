@@ -1779,83 +1779,206 @@ function renderSide(run) {
   aside.hidden = $("grip").hidden = !a
   if (!a) {
     aside._sig = null
-    aside._doc = null
-    closePdf(aside)
+    aside._at = null
+    closeCol(aside)
     aside.innerHTML = ""
     return
   }
   const d = sideDoc(run, a)
-  const page = d.ext === "pdf" ? sideAt.page : null
+  const docs = briefDocs(run)
+  if (docs.some((x) => x.id === a.key) || d.how === "img" || d.ext === "pdf") return renderCol(run, a, d, docs, aside)
   const url = fileUrl(run, d.file.name)
-  // beside 1-mockup.html a PDF is drawn by pdf.js, every page in one column,
-  // and a page asked for is scrolled to; elsewhere the browser's viewer opens it
-  const own = d.ext === "pdf" && $("work").classList.contains("left")
-  const sig = [run.project, run.state, run.slug, a.key, own ? "pdf.js" : page].join("/")
+  const sig = [run.project, run.state, run.slug, a.key].join("/")
   const ver = `${d.file.mtime}:${d.file.size}`
-  aside._doc = d.file.name
-  // the viewer is rebuilt only when it shows something else, so a PDF keeps
-  // its place; a changed file is reloaded where it is scrolled to
+  // the viewer is rebuilt only when it shows something else; a changed file
+  // is reloaded where it is scrolled to
   if (aside._sig !== sig) {
     aside._sig = sig
     aside._ver = ver
-    aside._at = null
-    closePdf(aside)
+    closeCol(aside)
     let view
-    if (own) view = `<div class="pdfv"></div>`
-    else if (d.how === "frame") view = `<iframe src="${url}${page ? `#page=${page}` : ""}" title="${esc(d.file.name)}"></iframe>`
-    else if (d.how === "img") view = `<div class="bimg"><div class="pgc"><img src="${url}" alt="${esc(d.file.name)}"><div class="bxs"></div></div></div>`
+    if (d.how === "frame") view = `<iframe src="${url}" title="${esc(d.file.name)}"></iframe>`
     else if (d.how === "md") view = `<div class="doc"></div>`
     else {
       const [act, label] = fileAct(d.file.name)
       view = `<div class="dl"><span class="fn">${esc(d.file.name)}</span><span class="meta">${fmtSize(d.file.size)}</span><a class="btn" href="${url}" ${act}>${label}</a></div>`
     }
-    aside.innerHTML = `<div class="bhead"></div><div class="bview${own ? " own" : ""}">${view}</div><div class="bft"></div>`
-    if (own) openPdf(aside, url)
+    aside.innerHTML = `<div class="bhead"></div><div class="bview">${view}</div><div class="bft"></div>`
     if (d.how === "md") sideMd(run, d.file, aside, sig, false)
-    // beside 1-mockup.html an image is shown large on a click, as a PDF page is
-    if (d.how === "img") {
-      aside.querySelector(".bimg .pgc").addEventListener("click", (e) => {
-        if (e.target.closest(".bpin") || !$("work").classList.contains("left")) return
-        openZoom({ img: aside.querySelector(".bimg img").src, doc: aside._doc })
-      })
-    }
   } else if (aside._ver !== ver) {
     aside._ver = ver
-    if (own) {
-      const at = aside._pdf.cur
-      closePdf(aside)
-      aside.querySelector(".pdfv").innerHTML = ""
-      openPdf(aside, url).go(at)
-    } else if (d.how === "md") sideMd(run, d.file, aside, sig, true)
+    if (d.how === "md") sideMd(run, d.file, aside, sig, true)
     else if (d.how === "frame") reloadFrame(aside.querySelector("iframe"))
-    else if (d.how === "img") aside.querySelector("img").src = `${url}?v=${enc(ver)}`
   }
-  if (own && aside._at !== sideAt) {
-    aside._at = sideAt
-    if (page) aside._pdf.go(page)
-  }
-  // a planning document among several shows them all as tabs
-  const docs = briefDocs(run)
-  const name = docs.length > 1 && docs.some((x) => x.id === a.key)
-    ? `<span class="btabs">${docs.map((x) => `<button type="button" class="btab${x.id === a.key ? " on" : ""}" data-btab="${esc(x.id)}" title="${esc(x.id)}">${esc(baseOf(x.id))}</button>`).join("")}</span>`
-    : `<span class="fn" title="${esc(d.file.name)}">${esc(d.file.name)}</span>`
-  const head = `<div class="bhd">${name}` +
-    (own ? `<span class="pg" data-pdfpg>${aside._pdf.label()}</span>` : page ? `<span class="pg">${page}쪽</span>` : "") +
-    `<a href="${url}" target="_blank" rel="noopener">새 탭 ↗</a>` +
-    `<button type="button" class="bx" data-sidex title="${$("work").classList.contains("left") ? "기획서 닫기" : "우측 탭 닫기"}">×</button></div>`
-  const [dlAct, dlLabel] = d.dl ? fileAct(d.dl.name) : []
-  const foot = [
-    sideAt.req ? `<span>선택한 줄: <b>${Md.inline(sideAt.req, { href: (u) => u })}</b></span>` : "",
-    d.dl ? `<span>원본 <a href="${fileUrl(run, d.dl.name)}" ${dlAct}>${esc(baseOf(d.dl.name))}</a> ${dlLabel}</span>` : "",
-  ].filter(Boolean).join("")
-  // while a comment's basis box is being picked
-  const boxes = own || d.how === "img"
-  const hint = !$("work").classList.contains("left") || pickingBasis(run) === null ? ""
-    : `<div class="bpick">${boxes ? `코멘트 ${cm.basis}의 근거: 쪽을 눌러 크게 본 뒤 끌어서 상자를 그리세요.` : "이 문서에는 근거 상자를 그릴 수 없습니다. PDF나 이미지 기획서를 고르세요."} Esc 취소</div>`
-  setHTML(aside.querySelector(".bhead"), head + hint)
+  const head = `<div class="bhd"><span class="fn" title="${esc(d.file.name)}">${esc(d.file.name)}</span>` +
+    `<a href="${url}" target="_blank" rel="noopener">새 탭 ↗</a>${sideX()}</div>`
+  setHTML(aside.querySelector(".bhead"), head + basisHint(run, false))
+  sideFoot(run, aside)
+}
+
+const sideX = () => `<button type="button" class="bx" data-sidex title="${$("work").classList.contains("left") ? "기획서 닫기" : "우측 탭 닫기"}">×</button>`
+
+// the line shown while a comment's basis box is being picked
+function basisHint(run, boxes) {
+  if (!$("work").classList.contains("left") || pickingBasis(run) === null) return ""
+  return `<div class="bpick">${boxes ? `코멘트 ${cm.basis}의 근거: 쪽을 눌러 크게 본 뒤 끌어서 상자를 그리세요.` : "이 문서에는 근거 상자를 그릴 수 없습니다. PDF나 이미지 기획서를 고르세요."} Esc 취소</div>`
+}
+
+function sideFoot(run, aside) {
+  const foot = sideAt.req ? `<span>선택한 줄: <b>${Md.inline(sideAt.req, { href: (u) => u })}</b></span>` : ""
   setHTML(aside.querySelector(".bft"), foot)
   aside.querySelector(".bft").hidden = !foot
+}
+
+// ----- the planning documents in one column -----
+
+// Each image and each PDF page (drawn by pdf.js) of brief/ under its file's
+// name, in file order, read on as one long page: a planning document is often
+// cut into several images. The files neither can be drawn are listed at its
+// end. The head's chips, one per file drawn, follow the file at the top and
+// scroll to the one picked. Another artifact that is a PDF or an image is a
+// column of its own.
+let colFit = true // pages fit the column's width, else each at its own size (100%)
+
+function renderCol(run, a, d, docs, aside) {
+  const brief = docs.some((x) => x.id === a.key)
+  const all = (brief ? docs.map((x) => ({ id: x.id, file: x.show, ext: x.ext })) : [{ id: a.key, file: d.file, ext: d.ext }])
+    .sort((x, y) => x.id.localeCompare(y.id, undefined, { numeric: true }))
+  const drawn = all.filter((x) => x.ext === "pdf" || IMAGE.has(x.ext))
+  // the rest, and the .pptx each PDF of the same name stands for
+  const rest = all.filter((x) => !drawn.includes(x)).map((x) => x.file)
+  for (const x of drawn) {
+    const orig = !brief ? d.dl : x.file.name !== x.id ? run.files.find((f) => f.name === x.id) : null
+    if (orig) rest.push(orig)
+  }
+  const sig = [run.project, run.state, run.slug, colFit ? "fit" : "full", ...all.map((x) => x.file.name)].join("/")
+  const ver = drawn.map((x) => `${x.file.mtime}:${x.file.size}`).join()
+  const was = aside._col
+  if (aside._sig !== sig || aside._ver !== ver) {
+    // a changed file or another width is drawn where the column was
+    const keep = was && was.of === `${run.project}/${run.slug}` && aside._at === sideAt ? { k: was.cur, page: was.page } : null
+    aside._sig = sig
+    aside._ver = ver
+    closeCol(aside)
+    const tool = (z, label) => `<button type="button" data-bzoom="${z}"${z === "big" ? "" : ` class="${(z === "fit") === colFit ? "on" : ""}"`}>${label}</button>`
+    aside.innerHTML = `<div class="bhead"></div><div class="bview own"><div class="pdfv${colFit ? "" : " full"}"></div>` +
+      (drawn.length ? `<div class="bzt">${tool("fit", "폭 맞춤")}${tool("full", "100%")}${tool("big", "⤢ 크게")}</div>` : "") + `</div><div class="bft"></div>`
+    openCol(run, aside, drawn, rest, d.file)
+    if (keep) aside._col.go(keep.k, keep.page)
+    else aside._at = null
+  }
+  if (aside._at !== sideAt) {
+    aside._at = sideAt
+    aside._col.go(drawn.findIndex((x) => x.id === a.key), sideAt.page)
+  }
+  colHead(aside)
+  sideFoot(run, aside)
   paintBoxes(run)
+}
+
+function colHead(aside) {
+  const col = aside._col
+  const run = findRun(sel.project, sel.slug)
+  if (!col || !run) return
+  const x = col.drawn[col.cur]
+  const f = x ? x.file : col.file
+  const pdf = col.pdfs[col.cur]
+  const name = col.drawn.length > 1
+    ? `<span class="bchips">${col.drawn.map((y, k) => `<button type="button" class="bchip${k === col.cur ? " on" : ""}" data-bchip="${k}" title="${esc(y.file.name)}">${k + 1}</button>`).join("")}</span>`
+    : `<span class="fn" title="${esc(f.name)}">${esc(f.name)}</span>`
+  const head = `<div class="bhd">${name}` + (pdf && pdf.total ? `<span class="pg">p.${col.page || 1} / ${pdf.total}</span>` : "") +
+    `<a href="${fileUrl(run, f.name)}" target="_blank" rel="noopener">새 탭 ↗</a>${sideX()}</div>`
+  setHTML(aside.querySelector(".bhead"), head + basisHint(run, col.drawn.length > 0))
+}
+
+// aside._col: { drawn, cur, page, pdfs, go(k, page), big(), close() }; cur is
+// the file at the top (its index in drawn), page its PDF page
+function openCol(run, aside, drawn, rest, file) {
+  const box = aside.querySelector(".pdfv")
+  const col = { of: `${run.project}/${run.slug}`, drawn, file, cur: 0, page: null, pdfs: [], want: null, skip: false, closed: false }
+  const lab = (x, k) => (more) => `<div class="lab"><b>${esc(baseOf(x.file.name))}</b>${more}` +
+    (drawn.length > 1 ? `<span class="n">${k + 1} / ${drawn.length}</span>` : "") + `</div>`
+  box.innerHTML = drawn.map((x, k) => `<section class="cdoc" data-k="${k}">` + (x.ext === "pdf" ? "" : `<div class="pg" title="크게 보기">${lab(x, k)("")}` +
+    `<div class="pgc"><img src="${fileUrl(run, x.file.name)}?v=${enc(`${x.file.mtime}:${x.file.size}`)}" alt="${esc(x.file.name)}"><div class="bxs" data-doc="${esc(x.file.name)}"></div></div></div>`) + `</section>`).join("") +
+    (rest.length ? `<div class="cfiles">${rest.map((f) => {
+      const [act, label] = fileAct(f.name)
+      return `<div class="dl"><span class="fn">${esc(baseOf(f.name))}</span><span class="meta">${fmtSize(f.size)}</span><a class="btn" href="${fileUrl(run, f.name)}" ${act}>${label}</a></div>`
+    }).join("")}</div>` : "")
+  const setCur = (k, page) => {
+    if (k === col.cur && page === col.page) return
+    col.cur = k
+    col.page = page
+    const x = drawn[k]
+    if (x && sel.side !== x.id) {
+      sel.side = x.id
+      writeHash()
+    }
+    colHead(aside)
+  }
+  // the place asked for is kept until the person scrolls: images and PDF
+  // pages drawn above it later push it down
+  const place = () => {
+    const w = col.want
+    if (!w) return
+    const pdf = col.pdfs[w.k]
+    const el = (pdf && w.page && pdf.pages[w.page - 1]) || (w.k < 0 ? box.querySelector(".cfiles") : box.querySelector(`.cdoc[data-k="${w.k}"]`))
+    if (!el) return
+    const top = box.scrollTop
+    box.scrollTop = el.offsetTop - 12
+    col.skip = box.scrollTop !== top
+    if (w.k >= 0) setCur(w.k, pdf ? w.page || 1 : null)
+  }
+  col.go = (k, page) => {
+    col.want = { k, page }
+    place()
+  }
+  col.added = () => {
+    place()
+    colHead(aside)
+    paintBoxes(findRun(sel.project, sel.slug))
+  }
+  const pageEl = (k, page) => (col.pdfs[k] ? col.pdfs[k].pages[(page || 1) - 1] : box.querySelector(`.cdoc[data-k="${k}"] .pg`))
+  const zoom = (k, pg) => {
+    if (!pg) return
+    if (pg._page) openZoom({ page: pg._page, n: pg._n, total: col.pdfs[k].total, doc: drawn[k].file.name })
+    else openZoom({ img: pg.querySelector("img").src, doc: drawn[k].file.name })
+  }
+  col.big = () => zoom(col.cur, pageEl(col.cur, col.page))
+  col.close = () => {
+    col.closed = true
+    for (const p of col.pdfs) if (p) p.close()
+  }
+  for (const e of ["wheel", "pointerdown", "keydown"]) box.addEventListener(e, () => { col.want = null }, { passive: true })
+  // an image does not bubble its load: caught on its way down
+  box.addEventListener("load", () => col.added(), true)
+  box.addEventListener("scroll", () => {
+    if (col.closed) return
+    if (col.skip) {
+      col.skip = false
+      return
+    }
+    let k = 0, page = null
+    for (const pg of box.querySelectorAll(".pg")) {
+      if (pg.offsetTop - box.scrollTop >= 80) break
+      k = Number(pg.closest(".cdoc").dataset.k)
+      page = pg._n || null
+    }
+    setCur(k, col.pdfs[k] ? page || 1 : null)
+  })
+  box.addEventListener("click", (e) => {
+    const pg = e.target.closest(".pg")
+    if (!col.closed && pg && !e.target.closest(".bpin")) zoom(Number(pg.closest(".cdoc").dataset.k), pg)
+  })
+  aside._col = col
+  drawn.forEach((x, k) => {
+    if (x.ext === "pdf") col.pdfs[k] = openPdf(box.querySelector(`.cdoc[data-k="${k}"]`), fileUrl(run, x.file.name), x.file.name, col, lab(x, k))
+  })
+}
+
+function closeCol(aside) {
+  closeZoom()
+  if (aside._col) aside._col.close()
+  aside._col = null
 }
 
 // ----- the comments' basis boxes on the planning documents (PDF or image) -----
@@ -1873,15 +1996,13 @@ function pickingBasis(run) {
 
 const boxStyle = (b) => `left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%`
 
-// the boxes of the document beside the mockup, on its pages in the column
+// the boxes of the documents beside the mockup, on their pages in the column
 // and on the page shown large; a box asked for is scrolled to and flashed
 function paintBoxes(run) {
-  const aside = $("side")
-  const name = $("work").classList.contains("left") ? aside._doc : null
-  const list = run && name ? commentsOfRun(run).filter((c) => c.basis && c.basis.doc === name) : []
+  const list = run && $("work").classList.contains("left") ? commentsOfRun(run).filter((c) => c.basis) : []
   for (const host of document.querySelectorAll("#side .bxs, #pzoom .bxs")) {
     const page = host.dataset.page ? Number(host.dataset.page) : undefined
-    const here = list.filter((c) => c.basis.page === page)
+    const here = list.filter((c) => c.basis.doc === host.dataset.doc && c.basis.page === page)
     setHTML(host, here.map((c) => {
       const st = c.status === "done" || c.status === "declined" ? c.status : ""
       return `<div class="bbox ${st}${cm.on === c.n ? " on" : ""}" data-bn="${c.n}" style="${boxStyle(c.basis)}">` +
@@ -1901,11 +2022,7 @@ function showBasis(run, c) {
   const d = basisDocOf(run, c)
   if (!d) return
   cm.flash = c.n
-  const page = Number.isInteger(c.basis.page) ? c.basis.page : null
-  if (sel.side !== d.id) return openSide(d.id, page)
-  const pdf = $("side")._pdf
-  if (pdf && page) pdf.go(page)
-  paintBoxes(run)
+  openSide(d.id, Number.isInteger(c.basis.page) ? c.basis.page : null)
 }
 
 // pick the basis box of draft c: the column shows a document a box can be
@@ -2004,63 +2121,30 @@ function pdfLib() {
   }))
 }
 
-// the PDF at url drawn into the side tab's .pdfv: each page under a 「기획서 ·
-// p.N / 전체」 label, painted as it nears the view; the column head follows
-// the page at the top. aside._pdf: { cur, label(), go(n), close() }
-function openPdf(aside, url) {
-  const box = aside.querySelector(".pdfv")
-  const st = { cur: 1, total: 0, want: null, closed: false, task: null, io: null, pages: [] }
-  const head = () => {
-    const pg = aside.querySelector("[data-pdfpg]")
-    if (pg) pg.textContent = st.label()
-  }
-  st.label = () => (st.total ? `p.${st.cur} / ${st.total}` : "")
-  st.go = (n) => {
-    const sec = st.pages[n - 1]
-    if (!sec) return void (st.want = n)
-    st.want = null
-    // the head names the page asked for, even when the last pages cannot
-    // scroll up to the top
-    const was = box.scrollTop
-    box.scrollTop = sec.offsetTop - 12
-    st.skip = box.scrollTop !== was
-    st.cur = n
-    head()
-  }
+// the PDF at url drawn into its section sec of the column: each page under
+// lab's label, painted as it nears the view, at the column's width or at its
+// own size (100%: 96 CSS pixels to the inch). The column hears of each page
+// added. Returns { total, pages, close() }
+function openPdf(sec, url, name, col, lab) {
+  const box = sec.closest(".pdfv")
+  const st = { total: 0, closed: false, task: null, io: null, pages: [] }
   st.close = () => {
     st.closed = true
     if (st.io) st.io.disconnect()
     if (st.task) st.task.destroy()
   }
-  const paint = (sec) => {
-    if (sec._painted) return
-    sec._painted = true
-    const vp = sec._page.getViewport({ scale: 1 })
-    const scale = Math.min(4, ((box.clientWidth - 28) * devicePixelRatio) / vp.width)
-    const v = sec._page.getViewport({ scale })
-    const c = sec.querySelector("canvas")
+  const own = (vp) => (vp.width * 96) / 72
+  const paint = (pg) => {
+    if (pg._painted) return
+    pg._painted = true
+    const vp = pg._page.getViewport({ scale: 1 })
+    const css = colFit ? box.clientWidth - 28 : own(vp)
+    const v = pg._page.getViewport({ scale: Math.min(4, (css * devicePixelRatio) / vp.width) })
+    const c = pg.querySelector("canvas")
     c.width = Math.floor(v.width)
     c.height = Math.floor(v.height)
-    sec._page.render({ canvasContext: c.getContext("2d"), viewport: v })
+    pg._page.render({ canvasContext: c.getContext("2d"), viewport: v })
   }
-  box.addEventListener("scroll", () => {
-    if (st.closed) return
-    if (st.skip) {
-      st.skip = false
-      return
-    }
-    let cur = 1
-    for (const [i, sec] of st.pages.entries()) if (sec.offsetTop - box.scrollTop < 80) cur = i + 1
-    if (cur !== st.cur) {
-      st.cur = cur
-      head()
-    }
-  })
-  box.addEventListener("click", (e) => {
-    const sec = e.target.closest(".pg")
-    if (!st.closed && sec && sec._page && !e.target.closest(".bpin")) openZoom({ page: sec._page, n: st.pages.indexOf(sec) + 1, total: st.total, doc: aside._doc })
-  })
-  aside._pdf = st
   ;(async () => {
     try {
       const lib = await pdfLib()
@@ -2073,30 +2157,24 @@ function openPdf(aside, url) {
         const page = await doc.getPage(n)
         if (st.closed) return
         const vp = page.getViewport({ scale: 1 })
-        const sec = document.createElement("div")
-        sec.className = "pg"
-        sec.title = "크게 보기"
-        sec.innerHTML = `<div class="lab"><b>기획서</b> · p.${n} / ${doc.numPages}</div>` +
-          `<div class="pgc"><canvas style="aspect-ratio: ${vp.width} / ${vp.height}"></canvas><div class="bxs" data-page="${n}"></div></div>`
-        sec._page = page
-        box.appendChild(sec)
-        st.pages.push(sec)
-        st.io.observe(sec)
-        if (st.want === n) st.go(n)
-        paintBoxes(findRun(sel.project, sel.slug))
+        const pg = document.createElement("div")
+        pg.className = "pg"
+        pg.title = "크게 보기"
+        pg.innerHTML = lab(` · p.${n} / ${doc.numPages}`) +
+          `<div class="pgc"><canvas style="aspect-ratio: ${vp.width} / ${vp.height}${colFit ? "" : `; width: ${own(vp)}px`}"></canvas>` +
+          `<div class="bxs" data-doc="${esc(name)}" data-page="${n}"></div></div>`
+        pg._page = page
+        pg._n = n
+        sec.appendChild(pg)
+        st.pages.push(pg)
+        st.io.observe(pg)
+        col.added()
       }
-      head()
     } catch {
-      if (!st.closed) box.innerHTML = `<div class="empty">기획서를 그리지 못했습니다.</div>`
+      if (!st.closed) sec.innerHTML = lab("") + `<div class="empty">기획서를 그리지 못했습니다.</div>`
     }
   })()
   return st
-}
-
-function closePdf(aside) {
-  closeZoom()
-  if (aside._pdf) aside._pdf.close()
-  aside._pdf = null
 }
 
 // one page large over the planning documents and the mockup, with its basis
@@ -2115,7 +2193,7 @@ function openZoom(src) {
   z.innerHTML = `<div class="pzbox"><div class="lab"><b>기획서</b> · ${lab}<button type="button" class="evx" title="닫기 (Esc)">×</button></div>` +
     (pick !== null ? `<div class="zhint">끌어서 코멘트 ${pick}의 근거 상자를 그리세요. Esc 취소</div>` : "") +
     `<div class="pgc zpg${pick !== null ? " can" : ""}">${src.page ? "<canvas></canvas>" : `<img src="${esc(src.img)}" alt="">`}` +
-    `<div class="bxs"${src.page ? ` data-page="${src.n}"` : ""}></div><div class="bdraw"></div></div></div>`
+    `<div class="bxs" data-doc="${esc(src.doc)}"${src.page ? ` data-page="${src.n}"` : ""}></div><div class="bdraw"></div></div></div>`
   $("work").appendChild(z)
   if (src.page) {
     const vp = src.page.getViewport({ scale: 1 })
@@ -3260,7 +3338,7 @@ document.addEventListener("click", (e) => {
   $("cmenu").hidden = true
   $("emenu").hidden = true
   // a page shown large closes on a click anywhere but on it
-  if (!e.target.closest("#pzoom .zpg, .pdfv .pg, .bimg .pgc")) closeZoom()
+  if (!e.target.closest("#pzoom .zpg, .pdfv .pg, [data-bzoom]")) closeZoom()
   // a basis box's pin picks its comment and scrolls the mockup to it
   const pin = e.target.closest(".bpin[data-bn]")
   const run = pin && findRun(sel.project, sel.slug)
@@ -3427,8 +3505,14 @@ $("cmenu").addEventListener("click", (e) => {
 
 $("side").addEventListener("click", (e) => {
   if (e.target.closest("[data-sidex]")) return closeSide()
-  const t = e.target.closest("[data-btab]")
-  if (t && t.dataset.btab !== sel.side) openSide(t.dataset.btab)
+  const col = $("side")._col
+  const c = e.target.closest("[data-bchip]")
+  if (c && col) return col.go(Number(c.dataset.bchip), null)
+  const z = e.target.closest("[data-bzoom]")
+  if (!z) return
+  if (z.dataset.bzoom === "big") return col && col.big()
+  colFit = z.dataset.bzoom === "fit"
+  renderSide(findRun(sel.project, sel.slug))
 })
 
 dragWidth($("grip"))
