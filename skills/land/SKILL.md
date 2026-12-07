@@ -68,8 +68,11 @@ The message follows the project's commit convention when one is set: in its Rein
 - One title line, then a blank line. In the default form, ideally within 50 characters and never over 72, and no `feat:` or `fix:` prefixes.
 - The reference is the `참조:` line in the front matter of `1-spec.md`, copied as it is without its quotes. Under a convention it goes where the convention puts it, else in a last body line `Refs: <reference>`. When it says `없음`, write no reference (in the default form, no brackets). Never invent one.
 - If the repositories' conventions differ, use the default form and say so in `6-land.md`: one message serves every repository.
+- The message is read by developers who never see the run: name no run file or folder (`handoff/`, `1-spec.md`, `6-land.md`). Something left to do outside the commit (a SQL to run, an app release) is told to the user at the end, as below; it is not in the message.
 
 ## 3. Finish
+
+Before you ask (or, without worktrees, before you hand the staging over), read `## 완료 판정 덮기` in the design (`agent/plan.md`). The parts whose line names no e2e check (a test file only, or `확인 불가`) were never run on a screen: a mobile app shell, a camera, a batch, say. Tell the user those parts and what covered each, in the commit question itself, so they can try them by hand before the commit. In an autopilot run, name them in the one line you tell the user.
 
 ### In worktrees
 
