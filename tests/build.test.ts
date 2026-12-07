@@ -3,7 +3,7 @@ import { globToRegExp } from "../hooks/lib/glob.ts"
 import { parseDeviations, parsePlan } from "../hooks/lib/parse.ts"
 import { applicableRules } from "../hooks/lib/rules.ts"
 import { normalizeRun } from "../hooks/lib/state.ts"
-import { backToBuild, gitWrite, holdRoute, toBuild } from "../hooks/stages/build.ts"
+import { backToBuild, gitWrite, holdRoute, toBuild, workerTask } from "../hooks/stages/build.ts"
 import { built, COVER, DIR, gitSub, grade, PLAN_FILE, ran, REIN, relay, SPEC_TEXT, spawned, store, world, test } from "./world.ts"
 
 // The build stage: entered from spec's approval with the run's worktrees,
@@ -469,5 +469,22 @@ describe("glob", () => {
     expect(names(["E:/proj/web/x/y.tsx"])).toEqual(["web", "all"])
     expect(names(["e:/PROJ/Src/a.ts"])).toEqual(["api", "all"])
     expect(names(["E:/other/src/a.ts"])).toEqual(["all"])
+  })
+})
+
+describe("the worker's task", () => {
+  const run = (over: object) => ({ v: 2, stage: "build", runId: "login-fix", rules: [], retries: 0, planFiles: FILES, ...over }) as never
+
+  test("lists the run's frozen rules, so the worker writes to them", () => {
+    const task = workerTask(run({ rules: [...RULES, { name: "s", path: `${REIN}/rules/s.md`, hash: "h", paths: ["**/*.sql"], shared: true }] }), DIR, "E:/proj", "")
+    expect(task).toContain("Project rules frozen for this run. Read each rule whose paths globs match a file you change, tests included, and write the code to it: the reviewer holds every changed line to them.")
+    expect(task).toContain(`  - ${REIN}/rules/api.md (paths: src/**)`)
+    expect(task).toContain(`  - ${REIN}/rules/all.md (no paths: list, always applies)`)
+    expect(task).toContain(`  - ${REIN}/rules/s.md (shared, every repository of the run; paths: **/*.sql)`)
+    expect(workerTask(run({}), DIR, "E:/proj", "")).not.toContain("Project rules")
+  })
+
+  test("on a retry, the same broken rule is fixed in the tests too", () => {
+    expect(workerTask(run({ failFile: `${DIR}/agent/review.md` }), DIR, "E:/proj", "")).toContain("fix every place in the files you changed (tests included) that breaks the same rule in the same way")
   })
 })
