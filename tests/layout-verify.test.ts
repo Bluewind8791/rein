@@ -1,7 +1,7 @@
 import { describe, expect } from "claude-code/testing"
 import { importLine } from "../hooks/lib/egoHarness.ts"
 import { MARK, PROBE_SCRIPT, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
-import { layoutCheck, parseLayoutVerdict, tickLayout, toBeSources } from "../hooks/lib/layout.ts"
+import { layoutCheck, parseBreakVerdict, parseLayoutVerdict, tickLayout, toBeSources } from "../hooks/lib/layout.ts"
 import { workerTask } from "../hooks/stages/build.ts"
 import type { Run } from "../hooks/lib/state.ts"
 import { DIR, gitSub, grade, ran, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
@@ -40,6 +40,16 @@ const verify = async ($: Engine, body: string) => {
 }
 const DIFFER = "## #dash0101\n판정: 다름\n- 도넛 차트: 그림은 오른쪽 위, 목업은 왼쪽 아래\n"
 const MATCH = "## #dash0101\n판정: 맞음\n"
+// rein:mockup-checker looks at every to-be screen: dash0101 and flow.
+const BREAKS = `${DIR}/agent/mockup-check.md`
+const check = async ($: Engine, body: string) => {
+  const { agentId } = await spawnAs($, "rein:mockup-checker")
+  return $.tool.call({ tool: "Write", file_path: BREAKS, content: body, agentId } as never)
+}
+const WHOLE = "## #dash0101\n판정: 정상\n\n## #flow\n판정: 정상\n"
+const BROKEN = "## #dash0101\n판정: 깨짐\n- 탭 줄: 버튼 사이로 검은 바탕이 비침\n\n## #flow\n판정: 정상\n"
+// both checks of a drawing answer, the breakage first; what the layout verdict's Write returned.
+const both = async ($: Engine, layout: string, breakage = WHOLE) => (await check($, breakage), verify($, layout))
 // the renderer as the hook runs it: every id it is given rendered.
 const renders: Host = {
   run: argv => {
@@ -77,16 +87,20 @@ describe("spec's layout check", () => {
   test("a to-be drawn from a picture is rendered and the main session is told to have it compared", async ($, on) => {
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
     const r = await sketch($)
-    expect(ran.find(c => c.argv[1]?.endsWith("hooks/render-mockup.js"))?.argv.slice(2)).toEqual([HTML, SHOTS, "dash0101"])
-    expect(context(r)).toContain("The to-be of #dash0101 is drawn from a planning-document picture. Spawn rein:layout-verifier")
+    expect(ran.find(c => c.argv[1]?.endsWith("hooks/render-mockup.js"))?.argv.slice(2)).toEqual([HTML, SHOTS, "dash0101", "flow"])
+    expect(context(r)).toContain("The to-be of #dash0101 is drawn from a planning-document picture: rein:layout-verifier compares each with its picture.")
+    expect(context(r)).toContain("Spawn rein:layout-verifier and rein:mockup-checker (both at once")
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "pending", fails: 0, sources: { dash0101: "brief/기획서.pdf (3쪽)" }, shots: { dash0101: "agent/layout/mockup/dash0101.png" } }))
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "pending", fails: 0, shots: { dash0101: "agent/layout/mockup/dash0101.png", flow: "agent/layout/mockup/flow.png" } }))
   })
 
-  test("a drawing that names no picture is not checked", async ($, on) => {
+  test("a drawing that names no picture is not compared", async ($, on) => {
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
     const r = await sketch($, TO_BE(""))
     expect(context(r)).not.toContain("layout-verifier")
     expect(record().sketchCheck).toBeUndefined()
+    // it is still looked at for breakage.
+    expect(context(r)).toContain("Spawn rein:mockup-checker (a short prompt does")
   })
 
   test("the verifier is spawned only when asked, on the hook's task, reads and writes its verdict alone", async ($, on) => {
@@ -118,21 +132,24 @@ describe("spec's layout check", () => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
     await sketch($)
-    expect(context(await verify($, DIFFER))).toContain("The to-be differs from the planning-document picture (#dash0101: 도넛 차트: 그림은 오른쪽 위, 목업은 왼쪽 아래). Spawn rein:sketcher again, in the foreground")
+    // the sketcher is sent back only once both checks answered.
+    expect(context(await verify($, DIFFER))).toContain("The to-be differs from the planning-document picture (#dash0101: 도넛 차트: 그림은 오른쪽 위, 목업은 왼쪽 아래). rein:mockup-checker has not answered on this drawing yet")
+    expect(context(await check($, WHOLE))).toContain(`No to-be screen is broken. Spawn rein:sketcher again, in the foreground: the hook gives it agent/layout-verify.md.`)
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "differ", fails: 1 }))
     await sketch($)
     const second = spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt ?? ""
     expect(second).toContain(`Your last to-be differs from the planning document's picture: ${VERDICT} says where`)
     expect(second).not.toContain("boxes.txt")
-    await verify($, DIFFER)
+    expect(second).not.toContain("broken")
+    await both($, DIFFER)
     await sketch($)
-    await verify($, DIFFER)
+    await both($, DIFFER)
     await sketch($)
     const fourth = spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt ?? ""
     expect(fourth).toContain(`It came out different 3 times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt.`)
-    await verify($, DIFFER)
+    await both($, DIFFER)
     await sketch($)
-    expect(context(await verify($, DIFFER))).toContain("5 drawings in a row differ from the planning-document picture")
+    expect(context(await both($, DIFFER))).toContain("5 drawings in a row differ from the planning-document picture")
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 5 }))
     await grade($)
     await relay($, ADVANCE)
@@ -143,12 +160,14 @@ describe("spec's layout check", () => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
     await sketch($)
+    await check($, WHOLE)
     const first = await spawnAs($, "rein:layout-verifier")
     expect(spawned.at(-1)!.prompt ?? "").not.toContain("진전")
     await $.tool.call({ tool: "Write", file_path: VERDICT, content: DIFFER, agentId: first.agentId } as never)
     const redraw = await sketch($)
     expect(spawned.filter(s => s.type === "rein:sketcher").at(-1)).toEqual(expect.objectContaining({ background: false }))
     expect(context(redraw)).toContain("Spawn rein:layout-verifier")
+    await check($, WHOLE)
     await spawnAs($, "rein:layout-verifier")
     const task = spawned.at(-1)!.prompt ?? ""
     expect(task).toContain("This drawing was made to fix the differences found in the one before:\n- #dash0101: 도넛 차트: 그림은 오른쪽 위, 목업은 왼쪽 아래")
@@ -167,29 +186,32 @@ describe("spec's layout check", () => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }
     world(on, files, q => (questions.push(q), undefined), undefined, renders)
     await sketch($)
-    await verify($, MATCH)
+    await both($, MATCH)
     const renders0 = ran.filter(c => c.argv[1]?.endsWith("hooks/render-mockup.js")).length
     files[SPEC] = `${SPEC_TEXT}답 하나\n`
     const again = await sketch($, `${TO_BE()}<!-- 답 반영 -->`)
     expect(context(again)).not.toContain("layout-verifier")
     expect(ran.filter(c => c.argv[1]?.endsWith("hooks/render-mockup.js")).length).toBe(renders0)
     await grade($)
-    expect(await relay($, ADVANCE)).toEqual(refused("The to-be of #dash0101 is drawn from a planning-document picture. Spawn rein:layout-verifier"))
+    expect(await relay($, ADVANCE)).toEqual(refused("Spawn rein:layout-verifier and rein:mockup-checker (both at once"))
     expect(questions).toEqual([])
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "pending", fails: 0 }))
-    expect(await relay($, ADVANCE)).toEqual(refused("The to-be is being compared with its planning-document picture."))
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "pending", fails: 0 }))
+    expect(await relay($, ADVANCE)).toEqual(refused("The to-be is being checked. Spawn rein:layout-verifier and rein:mockup-checker if not running"))
     await verify($, MATCH)
+    expect(await relay($, ADVANCE)).toEqual(refused("The to-be is being checked. Spawn rein:mockup-checker if not running"))
+    await check($, WHOLE)
     await relay($, ADVANCE)
-    expect(questions[0]).toContain("기획서 그림과 배치 비교: 맞음.")
+    expect(questions[0]).toContain("기획서 그림과 배치 비교: 맞음. 화면 깨짐 검사: 정상.")
   })
 
   test("a match after a difference starts the count again, and approval says it matches", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
     await sketch($)
-    await verify($, DIFFER)
+    await both($, DIFFER)
     await sketch($)
-    await verify($, MATCH)
+    await both($, MATCH)
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "match", fails: 0 }))
     await grade($)
     await relay($, ADVANCE)
@@ -201,12 +223,103 @@ describe("spec's layout check", () => {
     const none: Host = { run: argv => (argv[1]?.endsWith("hooks/render-mockup.js") ? { exitCode: 2, stdout: JSON.stringify({ error: "no Chrome or Edge found" }) + "\n" } : { exitCode: 0 }) }
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, none)
     const r = await sketch($)
-    expect(context(r)).toContain("the hook could not render it to compare (no Chrome or Edge found)")
+    expect(context(r)).toContain("the hook could not render it to compare (no Chrome or Edge found), so the layout is not checked against the picture. Nor is it looked at for breakage. Tell the user in one line, and go on.")
     expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "unrendered", why: "no Chrome or Edge found" }))
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "unrendered", why: "no Chrome or Edge found" }))
     expect(await spawnAs($, "rein:layout-verifier")).toEqual(refused("only when the hook asks for it"))
+    expect(await spawnAs($, "rein:mockup-checker")).toEqual(refused("only when the hook asks for it"))
     await grade($)
     await relay($, ADVANCE)
-    expect(questions[0]).toContain("주의: 목업을 렌더링하지 못해 기획서 그림과 배치를 비교하지 않았습니다 (no Chrome or Edge found).")
+    expect(questions[0]).toContain("주의: 목업을 렌더링하지 못해 기획서 그림과 배치를 비교하지 않았습니다. 화면 깨짐도 검사하지 않았습니다 (no Chrome or Edge found).")
+  })
+})
+
+// spec's breakage check: every to-be screen is rendered, and
+// rein:mockup-checker says whether it came out broken; a broken drawing goes
+// back to the sketcher, picture or not.
+describe("spec's breakage check", () => {
+  test("parseBreakVerdict takes one verdict per screen, and a 깨짐 says what is broken", () => {
+    expect(parseBreakVerdict(BROKEN, ["dash0101", "flow"])).toEqual({ verdicts: [{ id: "dash0101", ok: false, breaks: ["탭 줄: 버튼 사이로 검은 바탕이 비침"] }, { id: "flow", ok: true, breaks: [] }] })
+    expect(parseBreakVerdict("## #dash0101\n판정: 깨짐\n- 겹침\n진전: 없음\n", ["dash0101"])).toEqual({ verdicts: [{ id: "dash0101", ok: false, breaks: ["겹침"], stuck: true }] })
+    expect(parseBreakVerdict(WHOLE, ["dash0101", "x"])).toEqual({ problem: "it has no `## #<id>` section for #x" })
+    expect(parseBreakVerdict("## #dash0101\n판정: 맞음\n", ["dash0101"])).toEqual({ problem: "#dash0101 needs exactly one line `판정: 정상` or `판정: 깨짐`" })
+    expect(parseBreakVerdict("## #dash0101\n판정: 깨짐\n", ["dash0101"])).toEqual({ problem: "#dash0101 is 깨짐 with no `- ` line saying what is broken" })
+  })
+
+  test("the checker is spawned only when asked, on the hook's task, reads and writes its verdict alone", async ($, on) => {
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
+    expect(await spawnAs($, "rein:mockup-checker")).toEqual(refused("only when the hook asks for it in spec"))
+    await sketch($, TO_BE(""))
+    const { agentId } = await spawnAs($, "rein:mockup-checker")
+    const task = spawned.at(-1)!.prompt ?? ""
+    expect(task).toContain(`- #dash0101: ${DIR}/agent/layout/mockup/dash0101.png\n- #flow: ${DIR}/agent/layout/mockup/flow.png`)
+    expect(task).toContain("the background behind a part showing through")
+    expect(task).not.toContain("진전")
+    expect(task).not.toContain("the user said a lot")
+    expect(spawned.at(-1)).toEqual(expect.objectContaining({ background: false }))
+    expect(record().breakCheck?.agent).toBe(agentId)
+    const as = (e: object) => ({ ...e, agentId }) as never
+    expect(await $.tool.call(as({ tool: "Bash", command: "ls" }))).toEqual(refused("the mockup checker reads the pictures with Read and writes its verdict with Write; Bash is refused."))
+    expect(await $.tool.call(as({ tool: "Write", file_path: HTML, content: "x" }))).toEqual(refused(`the mockup checker writes ${BREAKS} and nothing else.`))
+    expect(context(await $.tool.call(as({ tool: "Write", file_path: BREAKS, content: "## #dash0101\n판정: 정상\n" })))).toContain("was not taken: it has no `## #<id>` section for #flow")
+    expect(context(await $.tool.call(as({ tool: "Write", file_path: BREAKS, content: WHOLE })))).toContain("No to-be screen is broken. Go on.")
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "ok", fails: 0 }))
+    expect(await status($)).toContain("breakage check of 1-mockup.html: ok")
+  })
+
+  test("a broken drawing goes back to the sketcher with what is broken, measured from the third, and stops at the fifth", async ($, on) => {
+    const questions: string[] = []
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
+    await sketch($, TO_BE(""))
+    expect(context(await check($, BROKEN))).toContain("The to-be came out broken (#dash0101: 탭 줄: 버튼 사이로 검은 바탕이 비침). Spawn rein:sketcher again, in the foreground: the hook gives it agent/mockup-check.md.")
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "broken", fails: 1 }))
+    const redraw = await sketch($, TO_BE(""))
+    const second = spawned.filter(s => s.type === "rein:sketcher").at(-1)!
+    expect(second).toEqual(expect.objectContaining({ background: false }))
+    expect(second.prompt).toContain(`Your last to-be came out broken on screen: ${BREAKS} says where`)
+    expect(second.prompt).toContain("name it on the `spec에 없음:` line")
+    expect(second.prompt).not.toContain("boxes.txt")
+    expect(context(redraw)).toContain("Spawn rein:mockup-checker")
+    // the checker of a redrawing is given the breakage it named before.
+    await spawnAs($, "rein:mockup-checker")
+    expect(spawned.at(-1)!.prompt).toContain("This drawing was made to fix the breakage found in the one before:\n- #dash0101: 탭 줄: 버튼 사이로 검은 바탕이 비침")
+    await $.tool.call({ tool: "Write", file_path: BREAKS, content: BROKEN, agentId: record().breakCheck?.agent } as never)
+    await sketch($, TO_BE(""))
+    await check($, BROKEN)
+    await sketch($, TO_BE(""))
+    expect(spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt).toContain(`It came out broken 3 times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt, ${SHOTS}/flow.boxes.txt.`)
+    await check($, BROKEN)
+    await sketch($, TO_BE(""))
+    expect(context(await check($, BROKEN))).toContain("5 drawings in a row came out broken (#dash0101: 탭 줄: 버튼 사이로 검은 바탕이 비침). The hook stops redrawing for it")
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 5 }))
+    await grade($)
+    await relay($, ADVANCE)
+    expect(questions[0]).toContain(`주의: 목업 to-be가 5번 연달아 깨져 다시 그리기를 멈췄습니다. 깨진 곳: ${BREAKS}`)
+  })
+
+  test("a drawing broken where the one before was stops the redrawing", async ($, on) => {
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
+    await sketch($, TO_BE(""))
+    await check($, BROKEN)
+    await sketch($, TO_BE(""))
+    const r = await check($, BROKEN.replace("- 탭 줄: 버튼 사이로 검은 바탕이 비침\n", "- 탭 줄: 버튼 사이로 검은 바탕이 비침\n진전: 없음\n"))
+    expect(context(r)).toContain("The last drawing is broken where the one before was")
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 2 }))
+  })
+
+  test("a drawing that differs and is broken goes back once, with both, after both checks answered", async ($, on) => {
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
+    await sketch($)
+    expect(context(await check($, BROKEN))).toContain("rein:layout-verifier has not answered on this drawing yet")
+    expect(context(await verify($, DIFFER))).toContain("Spawn rein:sketcher again, in the foreground: the hook gives it agent/layout-verify.md and agent/mockup-check.md.")
+    await sketch($)
+    const prompt = spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt ?? ""
+    expect(prompt).toContain(`Your last to-be differs from the planning document's picture: ${VERDICT} says where`)
+    expect(prompt).toContain(`Your last to-be came out broken on screen: ${BREAKS} says where`)
+    // a check that passed the last drawing starts again from 0.
+    await both($, MATCH, BROKEN)
+    expect(record().sketchCheck).toEqual(expect.objectContaining({ state: "match", fails: 0 }))
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "broken", fails: 2 }))
   })
 })
 

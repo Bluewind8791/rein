@@ -35,7 +35,7 @@ const Guide = (() => {
         { who: "agent", title: "rein:collator 기획서 대조", sub: "기획서가 있을 때만. 빠지거나 틀린 요구사항을 찾음", side: [],
           what: "대화를 보지 않고 `1-spec.md`와 기획서만 읽습니다. 줄이 없는 요구사항과 기획서와 다른 줄을 답하고, 메인 세션이 `## 요구사항`에 반영합니다.",
           todo: "없음", see: "1-spec.md의 ## 요구사항에 기획서 줄이 채워짐", files: "brief/ (기획서 사본)" },
-        { who: "agent", title: "첫 그림 1-mockup.html", sub: "화면 배치가 바뀔 때만. rein:as-is가 지금 화면, rein:sketcher가 바뀐 화면", side: [br("기획서 그림이 있으면 rein:layout-verifier가 배치를 비교")],
+        { who: "agent", title: "첫 그림 1-mockup.html", sub: "화면 배치가 바뀔 때만. rein:as-is가 지금 화면, rein:sketcher가 바뀐 화면", side: [br("기획서 그림이 있으면 rein:layout-verifier가 배치를 비교"), br("rein:mockup-checker가 to-be 화면이 깨졌는지 봄. 깨졌으면 다시 그림")],
           what: "as-is는 코드와 도메인 지식으로 지금 화면 전체를, sketcher는 `1-spec.md`와 기획서 그림으로 바뀐 화면 전체를 그립니다. 훅이 둘을 합쳐 `1-mockup.html`을 씁니다. 도메인에 그 앱의 샘플(`/rein:sample`)이 있으면 실제 CSS와 화면 틀로 그려지고, 없으면 메인 세션이 한 줄 알립니다. 아직 정하지 않은 곳에는 ? 핀이 붙습니다.",
           todo: "지금 화면이 실제와 다르면 말하고, 고칠 곳에는 코멘트를 답니다.", see: "프레임에서 1-mockup.html이 기획서 옆에 열림", files: "1-mockup.html" },
         { who: "agent", title: "rein:grader 채점", sub: "1-spec.md만 읽고 모호도를 계산", side: [br("모호도 0.25 이하이고 범위 표가 다 차고 묻지 않은 결정이 없으면 「승인 전 확인」으로")],

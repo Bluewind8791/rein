@@ -8,7 +8,7 @@ import { eol, lineDiff } from "./lib/diff.ts"
 import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, phoneWidths, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
 import { climbs, isAbsolute, resolve, same, slash, under, worktreeMain, writeTarget } from "./lib/paths.ts"
 import { sha256Text } from "./lib/hash.ts"
-import { builtVerifierTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_SHOTS, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeSources } from "./lib/layout.ts"
+import { BREAK_VERDICT, breakRedrawLines, builtVerifierTask, checkerTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_CHECKER, MOCKUP_SHOTS, parseBreakVerdict, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeSources } from "./lib/layout.ts"
 import { pastedImages, pasteName } from "./lib/brief.ts"
 import { TRACE_LIMIT, traceFile, traceInput, utf8Bytes } from "./lib/trace.ts"
 import { buildViewData, buildViewHtml, parseBuildNote, parseDeviationLines, type Changed } from "./lib/buildView.ts"
@@ -19,7 +19,7 @@ import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, send
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
-import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree } from "./lib/state.ts"
+import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree, type SketchCheck, type BreakCheck } from "./lib/state.ts"
 import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
@@ -200,6 +200,9 @@ const asIsAgents = new Set<string>()
 // every layout verifier this module spawned. It reads the pictures and
 // writes its verdict, nothing else.
 const layoutVerifiers = new Set<string>()
+// every mockup checker this module spawned. It reads the pictures and writes
+// its verdict, nothing else.
+const mockupCheckers = new Set<string>()
 const SPLITTER = "rein:review-splitter"
 const IMPACT = "rein:impact"
 const COLLATOR = "rein:collator"
@@ -385,14 +388,14 @@ async function scopeOf($: EngineInterface, run: Run, agentId: string | undefined
     if (judged) return { c, spec: judgeRow(judged), main: false }
   }
   if (counts(run, agentId)) return { c, spec: run.stage === "qa" ? impactRow() : stageOf(run), main: false }
-  const recorded = [run.worker, run.reviewer, run.splitter, run.verifier, run.grader, run.sketcher, run.asIs, run.sketchCheck?.agent, run.impact?.agent].includes(agentId)
-  if (reinAgents.has(agentId) || graders.has(agentId) || sketchers.has(agentId) || asIsAgents.has(agentId) || layoutVerifiers.has(agentId) || recorded) return { c, spec: retired(`its part in the run is over (the run is in ${run.stage})`), main: false }
+  const recorded = [run.worker, run.reviewer, run.splitter, run.verifier, run.grader, run.sketcher, run.asIs, run.sketchCheck?.agent, run.breakCheck?.agent, run.impact?.agent].includes(agentId)
+  if (reinAgents.has(agentId) || graders.has(agentId) || sketchers.has(agentId) || asIsAgents.has(agentId) || layoutVerifiers.has(agentId) || mockupCheckers.has(agentId) || recorded) return { c, spec: retired(`its part in the run is over (the run is in ${run.stage})`), main: false }
   return { c, spec: master(run.stage), main: true }
 }
 
 // whether the run counts on this Rein agent in its stage now.
 function counts(run: Run, agentId: string): boolean {
-  if (run.stage === "spec") return run.grader === agentId || graders.has(agentId) || run.sketcher === agentId || run.asIs === agentId || run.sketchCheck?.agent === agentId
+  if (run.stage === "spec") return run.grader === agentId || graders.has(agentId) || run.sketcher === agentId || run.asIs === agentId || run.sketchCheck?.agent === agentId || run.breakCheck?.agent === agentId
   if (run.stage === "build") return run.worker === agentId
   if (run.stage === "review") return run.reviewer === agentId || run.splitter === agentId || (run.reviewGroups ?? []).some(g => g.reviewer === agentId)
   if (run.stage === "qa-integration") return run.verifier === agentId
@@ -1677,7 +1680,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: "layout check" })
     return { deny: unchecked }
   }
-  const seen =drawn === undefined ? "" : ` 시각 자료: ${visual}${fresh ? "" : " — 주의: 1-mockup.html이 1-spec.md보다 오래됐습니다. 지금의 1-spec.md를 rein:sketcher가 그린 것이 아닙니다."}${fresh ? sketchLine(run.sketchCheck, visual) : ""}`
+  const seen =drawn === undefined ? "" : ` 시각 자료: ${visual}${fresh ? "" : " — 주의: 1-mockup.html이 1-spec.md보다 오래됐습니다. 지금의 1-spec.md를 rein:sketcher가 그린 것이 아닙니다."}${fresh ? sketchLine(run, visual) : ""}`
   // a 1-spec.md approved before and changed since (the run came back to
   // spec) shows the person what changed, quoted (the file may be anyone's).
   const changed = run.stage === "spec" && run.frozen?.spec !== undefined ? lineDiff(run.frozen.spec, shown) : []
@@ -4879,6 +4882,7 @@ async function judgeFile($: EngineInterface, c: Ctx, file: string, result: ToolC
   if (c.run.stage === "spec" && file === TOBE_FILE) return tobeExit($, c, result)
   if (c.run.stage === "spec" && file === ASIS_FILE) return asIsExit($, c, result)
   if (c.run.stage === "spec" && file === SPEC_VERDICT) return layoutVerifyExit($, c, result)
+  if (c.run.stage === "spec" && file === BREAK_VERDICT) return breakVerifyExit($, c, result)
   if (c.run.stage === "build" && file === DEVIATIONS_FILE) return deviationsExit($, c, result)
   if (c.run.stage === "review" && file === "agent/review.md") return reviewExit($, c, result)
   if (c.run.stage === "review" && file === GROUPS_FILE) return groupsExit($, c, result)
@@ -4998,66 +5002,122 @@ async function asIsExit($: EngineInterface, c: Ctx, result: ToolCallResult): Pro
 
 // once the to-be is joined into 1-mockup.html, the hook records which
 // 1-spec.md the sketcher drew and what 1-mockup.html became, so advance can
-// tell when the picture is older than the spec. The first drawing of the run, and each
-// drawing of a comparison under way, is compared with its planning-document
-// picture; a drawing redone for an answer is not, until advance.
+// tell when the picture is older than the spec. The first drawing of the run,
+// and each drawing of a check that sent the last one back, is checked: compared
+// with its planning-document picture, and looked at for breakage; a drawing
+// redone for an answer is not, until advance.
 async function sketchExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
   const html = await $.fs.read(`${c.dir}/1-mockup.html`)
   const sketched = { spec: await sha256Text(await $.fs.read(`${c.dir}/1-spec.md`)), html: await sha256Text(html) }
   const moved = await mutate($, r => (r?.stage === "spec" && r.sketcher === c.agentId ? { ...r, sketched } : undefined))
   if (!moved) return result
   await trace($, moved, { ev: "sketch", stage: "spec", agentId: c.agentId })
-  const looping = c.run.sketchCheck?.state === "differ"
+  const looping = redrawing(c.run)
   if (c.run.sketched !== undefined && !looping) return result
-  const line = await checkSketch($, c.dir, html, sketched.html, looping ? c.run.sketchCheck!.fails : 0)
+  const line = await checkSketch($, c.dir, html, sketched.html, looping ? c.run : undefined)
   return line === undefined ? result : withContext(result, line)
 }
 
-// End's comparison: what the main session does before the person is asked,
-// or undefined when the drawing as it is was compared already, or names no
-// planning-document picture.
+// whether the last drawing went back to the sketcher: it differed from its
+// planning-document picture, or came out broken.
+function redrawing(run: Run): boolean {
+  return run.sketchCheck?.state === "differ" || run.breakCheck?.state === "broken"
+}
+
+// End's checks: what the main session does before the person is asked, or
+// undefined when the drawing as it is was checked already, or has no to-be.
 async function endCheck($: EngineInterface, run: Run, visual: string, html: string): Promise<string | undefined> {
   const hash = await sha256Text(html)
-  const check = run.sketchCheck
-  if (check?.html === hash) {
-    if (check.state === "pending") return `The to-be is being compared with its planning-document picture. Spawn ${LAYOUT_VERIFIER} if it is not running (a short prompt does), and call advance again once it has answered.`
-    if (check.state === "differ") return `The to-be differs from its planning-document picture (${visual.slice(0, visual.lastIndexOf("/"))}/${SPEC_VERDICT} says where). Spawn ${SKETCHER} in the foreground to draw it again; call advance again once the comparison is over.`
-    return undefined
-  }
-  const line = await checkSketch($, visual.slice(0, visual.lastIndexOf("/")), html, hash, 0)
+  const dir = visual.slice(0, visual.lastIndexOf("/"))
+  if (run.breakCheck?.html === hash) return checksLeft(run, dir)
+  const line = await checkSketch($, dir, html, hash, undefined)
   return line === undefined ? undefined : `${line} Then call advance again.`
 }
 
-// a to-be drawn from a planning-document picture is rendered and compared
-// with it: the hook renders each such screen and has the main
-// session spawn rein:layout-verifier. What the main session is told, or
-// undefined when no to-be screen names a picture. fails: the drawings in a
-// row that differed before this one, 0 when a comparison starts.
-async function checkSketch($: EngineInterface, dir: string, html: string, hash: string, fails: number): Promise<string | undefined> {
-  const sources = toBeSources(html)
-  const ids = Object.keys(sources)
-  if (ids.length === 0) {
-    await mutate($, r => (r?.stage === "spec" && r.sketchCheck ? { ...r, sketchCheck: undefined } : undefined))
-    return undefined
-  }
-  const rendered = await renderMockup($, `${dir}/1-mockup.html`, `${dir}/${MOCKUP_SHOTS}`, ids)
-  const shots = "shots" in rendered ? Object.fromEntries(Object.keys(rendered.shots).map(id => [id, `${MOCKUP_SHOTS}/${id}.png`])) : {}
-  const why = "error" in rendered ? rendered.error : rendered.missing.length > 0 ? `the to-be of ${rendered.missing.map(m => `#${m}`).join(", ")} rendered nothing` : undefined
-  const state = why === undefined ? "pending" : "unrendered"
-  const moved = await mutate($, r => (r?.stage === "spec" ? { ...r, sketchCheck: { html: hash, sources, shots, state, fails, ...(fails > 0 && r.sketchCheck?.last ? { last: r.sketchCheck.last } : {}), ...(why ? { why } : {}) } } : undefined))
-  if (moved) await trace($, moved, { ev: "sketch-check", stage: "spec", state, screens: ids, ...(why ? { why } : {}) })
-  if (why !== undefined) return `The to-be of ${ids.map(i => `#${i}`).join(", ")} is drawn from a planning-document picture, but the hook could not render it to compare (${why}), so the layout is not checked against the picture. Tell the user in one line, and go on.`
-  return `The to-be of ${ids.map(i => `#${i}`).join(", ")} is drawn from a planning-document picture. Spawn ${LAYOUT_VERIFIER} (a short prompt does: the hook writes its task) to compare each with its picture, before you call mcp__rein__advance.`
+// what is left of the checks of the drawing as it is: a verdict still to
+// come, or a drawing to redo; undefined when both are over.
+function checksLeft(run: Run, dir: string): string | undefined {
+  const waiting = [run.sketchCheck?.state === "pending" ? LAYOUT_VERIFIER : undefined, run.breakCheck?.state === "pending" ? MOCKUP_CHECKER : undefined].filter((a): a is string => a !== undefined)
+  if (waiting.length > 0) return `The to-be is being checked. Spawn ${waiting.join(" and ")} if not running (a short prompt does), and call advance again once ${waiting.length > 1 ? "they have" : "it has"} answered.`
+  const wrong = [
+    run.sketchCheck?.state === "differ" ? `differs from its planning-document picture (${dir}/${SPEC_VERDICT} says where)` : undefined,
+    run.breakCheck?.state === "broken" ? `came out broken (${dir}/${BREAK_VERDICT} says where)` : undefined,
+  ].filter((w): w is string => w !== undefined)
+  if (wrong.length > 0) return `The to-be ${wrong.join(" and ")}. Spawn ${SKETCHER} in the foreground to draw it again; call advance again once the checks are over.`
+  return undefined
 }
 
-// the approval's word on the layout check of the drawing as it is.
-function sketchLine(check: Run["sketchCheck"], visual: string): string {
-  if (check === undefined) return ""
-  const verdict = `${visual.slice(0, visual.lastIndexOf("/"))}/${SPEC_VERDICT}`
-  if (check.state === "match") return " 기획서 그림과 배치 비교: 맞음."
-  if (check.state === "given-up") return ` 주의: 기획서 그림과 배치가 ${check.fails}번 연달아 달라 다시 그리기를 멈췄습니다. 다른 곳: ${verdict}`
-  if (check.state === "unrendered") return ` 주의: 목업을 렌더링하지 못해 기획서 그림과 배치를 비교하지 않았습니다 (${check.why}).`
-  return " 주의: 기획서 그림과 배치 비교가 끝나지 않았습니다."
+// each drawing checked is rendered, every to-be screen: a to-be drawn from a
+// planning-document picture is compared with it by rein:layout-verifier, and
+// every to-be is looked at for breakage by rein:mockup-checker. What the main
+// session is told, or undefined when the drawing has no to-be screen. last:
+// the run as the drawing before left it, when that drawing went back to the
+// sketcher; the checks that sent it back go on counting, the others start at 0.
+async function checkSketch($: EngineInterface, dir: string, html: string, hash: string, last: Run | undefined): Promise<string | undefined> {
+  const ids = toBeScreens(html)
+  if (ids.length === 0) {
+    await mutate($, r => (r?.stage === "spec" && (r.sketchCheck || r.breakCheck) ? { ...r, sketchCheck: undefined, breakCheck: undefined } : undefined))
+    return undefined
+  }
+  const sources = toBeSources(html)
+  const picked = Object.keys(sources)
+  const rendered = await renderMockup($, `${dir}/1-mockup.html`, `${dir}/${MOCKUP_SHOTS}`, ids)
+  const shotsOf = (list: string[]) => ("shots" in rendered ? Object.fromEntries(list.filter(id => rendered.shots[id] !== undefined).map(id => [id, `${MOCKUP_SHOTS}/${id}.png`])) : {})
+  const whyOf = (list: string[]) => {
+    if ("error" in rendered) return rendered.error
+    const none = list.filter(id => rendered.missing.includes(id))
+    return none.length > 0 ? `the to-be of ${none.map(m => `#${m}`).join(", ")} rendered nothing` : undefined
+  }
+  const layoutWhy = whyOf(picked)
+  const breakWhy = whyOf(ids)
+  const layoutFails = last?.sketchCheck?.state === "differ" || last?.sketchCheck?.state === "given-up" ? last.sketchCheck.fails : 0
+  const breakFails = last?.breakCheck?.state === "broken" || last?.breakCheck?.state === "given-up" ? last.breakCheck.fails : 0
+  const moved = await mutate($, r => {
+    if (r?.stage !== "spec") return undefined
+    const sketchCheck: SketchCheck | undefined = picked.length === 0 ? undefined : { html: hash, sources, shots: shotsOf(picked), state: layoutWhy === undefined ? "pending" : "unrendered", fails: layoutFails, ...(layoutFails > 0 && r.sketchCheck?.last ? { last: r.sketchCheck.last } : {}), ...(layoutWhy ? { why: layoutWhy } : {}) }
+    const breakCheck: BreakCheck = { html: hash, shots: shotsOf(ids), state: breakWhy === undefined ? "pending" : "unrendered", fails: breakFails, ...(breakFails > 0 && r.breakCheck?.last ? { last: r.breakCheck.last } : {}), ...(breakWhy ? { why: breakWhy } : {}) }
+    return { ...r, sketchCheck, breakCheck }
+  })
+  if (moved?.sketchCheck) await trace($, moved, { ev: "sketch-check", stage: "spec", state: moved.sketchCheck.state, screens: picked, ...(layoutWhy ? { why: layoutWhy } : {}) })
+  if (moved?.breakCheck) await trace($, moved, { ev: "break-check", stage: "spec", state: moved.breakCheck.state, screens: ids, ...(breakWhy ? { why: breakWhy } : {}) })
+  const named = picked.map(i => `#${i}`).join(", ")
+  const lines: string[] = []
+  const spawn: string[] = []
+  if (picked.length > 0 && layoutWhy === undefined) {
+    lines.push(`The to-be of ${named} is drawn from a planning-document picture: ${LAYOUT_VERIFIER} compares each with its picture.`)
+    spawn.push(LAYOUT_VERIFIER)
+  }
+  if (breakWhy === undefined) {
+    lines.push(`${MOCKUP_CHECKER} looks at every to-be screen for breakage.`)
+    spawn.push(MOCKUP_CHECKER)
+  }
+  if (picked.length > 0 && layoutWhy !== undefined) lines.push(`The to-be of ${named} is drawn from a planning-document picture, but the hook could not render it to compare (${layoutWhy}), so the layout is not checked against the picture.`)
+  if (breakWhy !== undefined && breakWhy !== layoutWhy) lines.push(`The hook could not render the to-be to look at it for breakage (${breakWhy}).`)
+  else if (breakWhy !== undefined) lines.push("Nor is it looked at for breakage.")
+  if (layoutWhy !== undefined || breakWhy !== undefined) lines.push(spawn.length > 0 ? "Tell the user in one line what is not checked." : "Tell the user in one line, and go on.")
+  if (spawn.length > 0) lines.push(`Spawn ${spawn.join(" and ")} (${spawn.length > 1 ? "both at once; short prompts do" : "a short prompt does"}: the hook writes the task) before you call mcp__rein__advance.`)
+  return lines.join(" ")
+}
+
+// the approval's word on the checks of the drawing as it is.
+function sketchLine(run: Run, visual: string): string {
+  const dir = visual.slice(0, visual.lastIndexOf("/"))
+  const check = run.sketchCheck
+  const broke = run.breakCheck
+  const both = check?.state === "unrendered" && broke?.state === "unrendered" && check.why === broke.why
+  const layout =
+    check === undefined ? ""
+    : check.state === "match" ? " 기획서 그림과 배치 비교: 맞음."
+    : check.state === "given-up" ? ` 주의: 기획서 그림과 배치가 ${check.fails}번 연달아 달라 다시 그리기를 멈췄습니다. 다른 곳: ${dir}/${SPEC_VERDICT}`
+    : check.state === "unrendered" ? ` 주의: 목업을 렌더링하지 못해 기획서 그림과 배치를 비교하지 않았습니다${both ? ". 화면 깨짐도 검사하지 않았습니다" : ""} (${check.why}).`
+    : " 주의: 기획서 그림과 배치 비교가 끝나지 않았습니다."
+  const breakage =
+    broke === undefined || both ? ""
+    : broke.state === "ok" ? " 화면 깨짐 검사: 정상."
+    : broke.state === "given-up" ? ` 주의: 목업 to-be가 ${broke.fails}번 연달아 깨져 다시 그리기를 멈췄습니다. 깨진 곳: ${dir}/${BREAK_VERDICT}`
+    : broke.state === "unrendered" ? ` 주의: 목업을 렌더링하지 못해 화면 깨짐을 검사하지 않았습니다 (${broke.why}).`
+    : " 주의: 화면 깨짐 검사가 끝나지 않았습니다."
+  return layout + breakage
 }
 
 // renders the to-be of screens of a 1-mockup.html with a headless Chrome
@@ -5127,18 +5187,76 @@ async function layoutVerifyExit($: EngineInterface, c: Ctx, result: ToolCallResu
   const moved = await mutate($, r => (r?.stage === "spec" && r.sketchCheck !== undefined && r.sketchCheck.agent === c.agentId ? { ...r, sketchCheck: { ...r.sketchCheck, agent: undefined, state, fails, last } } : undefined))
   if (!moved) return withContext(result, "The run left spec, or the drawing changed, while this comparison was on its way; it was not recorded. Stop.")
   await trace($, moved, { ev: "sketch-verdict", stage: "spec", agentId: c.agentId, state, fails, differ: differ.map(v => v.id), ...(stuck ? { stuck } : {}) })
-  if (state === "match") return withContext(result, "Every to-be drawn from a planning-document picture matches its picture. Go on.")
   const where = differ.map(v => `#${v.id}: ${v.diffs.join("; ")}`).join(" / ")
-  if (state === "given-up") return withContext(result, `${stuck ? "The last drawing got no closer to the planning-document picture" : `${fails} drawings in a row differ from the planning-document picture`} (${where}). The hook stops redrawing: tell the user what still differs, in one line per screen; the approval names ${SPEC_VERDICT} too. Then go on.`)
-  return withContext(result, `The to-be differs from the planning-document picture (${where}). Spawn ${SKETCHER} again, in the foreground: the hook gives it ${SPEC_VERDICT}. Its drawing is compared again.`)
+  const said =
+    state === "match" ? "Every to-be drawn from a planning-document picture matches its picture."
+    : state === "given-up" ? `${stuck ? "The last drawing got no closer to the planning-document picture" : `${fails} drawings in a row differ from the planning-document picture`} (${where}). The hook stops redrawing for it: tell the user what still differs, in one line per screen; the approval names ${SPEC_VERDICT} too.`
+    : `The to-be differs from the planning-document picture (${where}).`
+  return withContext(result, `${said} ${checksNext(moved)}`)
+}
+
+// rein:mockup-checker in spec, while the last to-be waits for its look for
+// breakage: it runs in the foreground on the hook's task, the rendered to-be
+// screens, nothing of the conversation.
+async function spawnMockupChecker($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
+  const check = run.breakCheck
+  if (run.stage !== "spec" || check?.state !== "pending") return { deny: `${MOCKUP_CHECKER} looks at the to-be of 1-mockup.html for breakage only when the hook asks for it in spec, after the sketcher drew it.` }
+  const dir = await folderOf($, "active", run.runId)
+  const result = await next({ ...e, prompt: checkerTask(dir, check.shots, check.fails > 0 ? check.last : undefined), background: false })
+  if (result.deny !== undefined || result.agentId === undefined) return result
+  const agentId = result.agentId
+  reinAgents.add(agentId)
+  mockupCheckers.add(agentId)
+  try {
+    const moved = await mutate($, r => (r?.stage === "spec" && r.breakCheck?.state === "pending" ? { ...r, breakCheck: { ...r.breakCheck, agent: agentId } } : undefined))
+    if (moved) await trace($, moved, { ev: "spawn", stage: "spec", agent: MOCKUP_CHECKER, agentId })
+  } catch (err) {
+    // The agent started; without its id recorded its verdict is refused.
+    await trace($, run, { ev: "error", stage: "spec", agent: MOCKUP_CHECKER, agentId, error: String(err) })
+  }
+  return result
+}
+
+// right after the checker's mockup-check.md went through: every screen is
+// whole, or the sketcher draws again with what is broken, or the hook stops
+// and the breakage goes to the approval, as the layout comparison does.
+async function breakVerifyExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
+  const check = c.run.breakCheck
+  if (check === undefined || check.agent !== c.agentId || check.state !== "pending") return result
+  const parsed = parseBreakVerdict(await $.fs.read(`${c.dir}/${BREAK_VERDICT}`), Object.keys(check.shots))
+  if ("problem" in parsed) return withContext(result, `${BREAK_VERDICT} was not taken: ${parsed.problem}. Write it again.`)
+  const broken = parsed.verdicts.filter(v => !v.ok)
+  const fails = broken.length === 0 ? 0 : check.fails + 1
+  const stuck = fails > 1 && broken.every(v => v.stuck)
+  const state = broken.length === 0 ? "ok" : stuck || fails >= GIVE_UP_AT ? "given-up" : "broken"
+  const last = Object.fromEntries(broken.map(v => [v.id, v.breaks]))
+  const moved = await mutate($, r => (r?.stage === "spec" && r.breakCheck !== undefined && r.breakCheck.agent === c.agentId ? { ...r, breakCheck: { ...r.breakCheck, agent: undefined, state, fails, last } } : undefined))
+  if (!moved) return withContext(result, "The run left spec, or the drawing changed, while this check was on its way; it was not recorded. Stop.")
+  await trace($, moved, { ev: "break-verdict", stage: "spec", agentId: c.agentId, state, fails, broken: broken.map(v => v.id), ...(stuck ? { stuck } : {}) })
+  const where = broken.map(v => `#${v.id}: ${v.breaks.join("; ")}`).join(" / ")
+  const said =
+    state === "ok" ? "No to-be screen is broken."
+    : state === "given-up" ? `${stuck ? "The last drawing is broken where the one before was" : `${fails} drawings in a row came out broken`} (${where}). The hook stops redrawing for it: tell the user what is still broken, in one line per screen; the approval names ${BREAK_VERDICT} too.`
+    : `The to-be came out broken (${where}).`
+  return withContext(result, `${said} ${checksNext(moved)}`)
+}
+
+// what comes after one check of the drawing answered: the other check still
+// to answer, the sketcher to draw again for either, or going on.
+function checksNext(run: Run): string {
+  const waiting = [run.sketchCheck?.state === "pending" ? LAYOUT_VERIFIER : undefined, run.breakCheck?.state === "pending" ? MOCKUP_CHECKER : undefined].filter((a): a is string => a !== undefined)
+  if (waiting.length > 0) return `${waiting.join(" and ")} has not answered on this drawing yet: wait for it (spawn it if it is not running), and do what its answer says.`
+  const files = [run.sketchCheck?.state === "differ" ? SPEC_VERDICT : undefined, run.breakCheck?.state === "broken" ? BREAK_VERDICT : undefined].filter((f): f is string => f !== undefined)
+  if (files.length > 0) return `Spawn ${SKETCHER} again, in the foreground: the hook gives it ${files.join(" and ")}. Its drawing is checked again.`
+  return "Go on."
 }
 
 // the sketcher draws the to-be of 1-mockup.html in spec, on the hook's
 // task, the main session's prompt dropped, so nothing of the conversation
 // reaches it; never before rein:as-is drew every screen of `## 화면` it
 // draws on. The last one spawned is recorded and the only one that writes. The first
-// drawing and a drawing of a comparison under way run in the foreground,
-// since the comparison follows them; a drawing redone for an answer runs as
+// drawing and a drawing a check sent back run in the foreground, since the
+// checks follow them; a drawing redone for an answer runs as
 // the main session spawned it, in the background while the questions go on.
 async function spawnSketcher($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
   if (run.stage !== "spec") return { deny: `${SKETCHER} draws 1-mockup.html in the spec stage only; the run is in ${run.stage}.` }
@@ -5147,11 +5265,16 @@ async function spawnSketcher($: EngineInterface, run: Run, e: AgentSpawnInput, n
   const drawn = await asIsDrawn($, dir)
   const missing = asIsWanted(screenRows(await $.fs.read(`${dir}/1-spec.md`))).filter(id => !drawn.includes(id))
   if (missing.length > 0) return { deny: `${dir}/${ASIS_FILE} has no as-is of ${missing.map(id => `#${id}`).join(", ")}, which \`## 화면\` of 1-spec.md lists. Spawn ${AS_IS} first (a short prompt does: the hook writes its task), then ${SKETCHER}.` }
-  // a to-be that came out different from its planning-document picture is
-  // drawn again with what differs.
+  // a to-be that came out different from its planning-document picture, or
+  // broken, is drawn again with what differs and what is broken.
   const check = run.sketchCheck
-  const looping = check?.state === "differ"
-  const redraw = looping ? redrawLines(dir, check.fails, Object.keys(check.shots).map(id => `${MOCKUP_SHOTS}/${id}.boxes.txt`)) : []
+  const broke = run.breakCheck
+  const looping = redrawing(run)
+  const boxes = (shots: Record<string, string>) => Object.keys(shots).map(id => `${MOCKUP_SHOTS}/${id}.boxes.txt`)
+  const redraw = [
+    ...(check?.state === "differ" ? redrawLines(dir, check.fails, boxes(check.shots)) : []),
+    ...(broke?.state === "broken" ? breakRedrawLines(dir, broke.fails, boxes(broke.shots)) : []),
+  ]
   const prompt = sketcherTask(dir, redraw)
   const background = run.sketched !== undefined && !looping && e.background
   const result = await next({ ...e, prompt, background })
@@ -5680,6 +5803,7 @@ export const register: Register = (on) => {
     const run = await getRun($)
     if (run?.stage === "qa-integration" && e.subagentType === LAYOUT_VERIFIER) return spawnLayoutJudge($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     if (run && e.subagentType === LAYOUT_VERIFIER) return spawnLayoutVerifier($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
+    if (run && e.subagentType === MOCKUP_CHECKER) return spawnMockupChecker($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     if (run && e.subagentType === SKETCHER) return spawnSketcher($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     if (run && e.subagentType === AS_IS) return spawnAsIs($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     if (run && e.subagentType === IMPACT) return spawnImpact($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
@@ -5868,6 +5992,11 @@ export const register: Register = (on) => {
     // rule judges the write); every other tool is refused.
     if (as !== undefined && layoutVerifiers.has(as) && !handback && !["Read", "Write"].includes(tool as string)) {
       const deny = `the layout verifier reads the pictures with Read and writes its verdict with Write; ${tool as string} is refused.`
+      await trace($, run, { ev: "tool", stage: run.stage, tool, agentId, decision: "deny", deny })
+      return { deny }
+    }
+    if (as !== undefined && mockupCheckers.has(as) && !handback && !["Read", "Write"].includes(tool as string)) {
+      const deny = `the mockup checker reads the pictures with Read and writes its verdict with Write; ${tool as string} is refused.`
       await trace($, run, { ev: "tool", stage: run.stage, tool, agentId, decision: "deny", deny })
       return { deny }
     }

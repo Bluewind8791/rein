@@ -122,6 +122,93 @@ export function redrawLines(dir: string, fails: number, boxes: string[]): string
   ]
 }
 
+// The breakage check of spec: rein:mockup-checker looks at every to-be of
+// 1-mockup.html, rendered, for what a person sees at once as a drawing gone
+// wrong (parts on top of each other, text out of its box, the background
+// showing through), whether or not a planning-document picture is behind
+// it, and answers 정상 or 깨짐 per screen; a 깨짐 sends the sketcher back.
+export const MOCKUP_CHECKER = "rein:mockup-checker"
+export const BREAK_VERDICT = "agent/mockup-check.md"
+
+// stuck: under 깨짐, the checker's `진전: 없음`, every breakage it names was
+// named last time too.
+export type BreakVerdict = { id: string; ok: boolean; breaks: string[]; stuck?: true }
+
+// the checker's file: one `## #<id>` section per screen asked, each with
+// `판정: 정상` or `판정: 깨짐`, and under 깨짐 one `- ` line per breakage and,
+// when it was given the breakage of the last drawing, `진전: 있음` or `진전: 없음`.
+export function parseBreakVerdict(text: string, ids: string[]): { verdicts: BreakVerdict[] } | { problem: string } {
+  const sections = new Map<string, string>()
+  for (const part of text.split(/^##\s+/m).slice(1)) {
+    const nl = part.indexOf("\n")
+    const head = (nl < 0 ? part : part.slice(0, nl)).trim().replace(/^`?#?/, "").replace(/`$/, "")
+    sections.set(head, nl < 0 ? "" : part.slice(nl + 1))
+  }
+  const missing = ids.filter(id => !sections.has(id))
+  if (missing.length > 0) return { problem: `it has no \`## #<id>\` section for ${missing.map(m => `#${m}`).join(", ")}` }
+  const verdicts: BreakVerdict[] = []
+  for (const id of ids) {
+    const body = sections.get(id)!
+    const said = [...body.matchAll(/^판정:\s*(\S+)\s*$/gm)].map(m => m[1])
+    if (said.length !== 1 || (said[0] !== "정상" && said[0] !== "깨짐")) return { problem: `#${id} needs exactly one line \`판정: 정상\` or \`판정: 깨짐\`` }
+    const breaks = body.split(/\r?\n/).filter(l => /^\s*[-*]\s+\S/.test(l)).map(l => l.trim().replace(/^[-*]\s+/, ""))
+    if (said[0] === "깨짐" && breaks.length === 0) return { problem: `#${id} is 깨짐 with no \`- \` line saying what is broken` }
+    const stuck = said[0] === "깨짐" && /^진전:\s*없음\s*$/m.test(body)
+    verdicts.push({ id, ok: said[0] === "정상", breaks: said[0] === "정상" ? [] : breaks, ...(stuck ? { stuck } : {}) })
+  }
+  return { verdicts }
+}
+
+// rein:mockup-checker's task: every to-be screen, rendered. Paths of the
+// pictures are relative to the run folder. last: the breakage it named in the
+// drawing before, by screen, when this one is drawn again to fix it.
+export function checkerTask(dir: string, shots: Record<string, string>, last?: Record<string, string[]>): string {
+  const ids = Object.keys(shots)
+  return [
+    `Look at pictures of screens for a Rein run whose folder is ${dir}. You did not see the conversation, and you do not fix anything.`,
+    "",
+    "Each picture is the to-be of one screen of the run's mockup, rendered the way the user sees it, with its notes taken off. Open each with Read:",
+    ...ids.map(id => `- #${id}: ${dir}/${shots[id]}`),
+    "",
+    "Judge whether each screen is broken: something a person would see at once as a drawing gone wrong, the way a screen of a working app never looks:",
+    "- parts on top of each other that should sit side by side or one under the other, or a part covering text",
+    "- text running out of its box, cut off, or broken into pieces in a box too small for it",
+    "- a part out of the screen's frame, or the screen cut off",
+    "- the background behind a part showing through where the part should have its own (dark blocks between buttons, a dark band)",
+    "- a box far taller or wider than what it holds, or a gap no app would leave",
+    "Not broken: the colors, fonts and sample data, where the screen puts its parts, and a part drawn as a labeled box in place of an icon or image (the mockup draws no icons or images). Whether the screen matches a planning document is not yours to judge.",
+    ...(last
+      ? [
+          "",
+          "This drawing was made to fix the breakage found in the one before:",
+          ...Object.entries(last).flatMap(([id, breaks]) => breaks.map(b => `- #${id}: ${b}`)),
+          "For each screen still broken, add `진전: 없음` when every breakage you name is one of those, still there; otherwise `진전: 있음`.",
+        ]
+      : []),
+    "",
+    `Write ${dir}/${BREAK_VERDICT} with Write, one section per screen, in this form, and nothing else:`,
+    "",
+    "```",
+    ...ids.flatMap(id => [`## #${id}`, "판정: 정상 | 깨짐", "- <under 깨짐, one line per breakage: where, what is wrong>", ...(last ? ["진전: 있음 | 없음 <under 깨짐 only>"] : []), ""]),
+    "```",
+    "",
+    "Then answer with the verdict of each screen in one line, and stop.",
+  ].join("\n")
+}
+
+// what the sketcher is told when its last to-be came out broken.
+export function breakRedrawLines(dir: string, fails: number, boxes: string[]): string[] {
+  const lines = [
+    "",
+    `Your last to-be came out broken on screen: ${dir}/${BREAK_VERDICT} says where, screen by screen. Fix each breakage it names; keep what it does not name. Where your own markup or styles cause it (a selector that reaches parts it was not meant for, such as the pins inside a button; a box too small for its text), fix them. Where the service's CSS breaks because \`1-spec.md\` puts a part where the design does not draw it, the look there is not settled: name it on the \`spec에 없음:\` line.`,
+  ]
+  if (fails < MEASURE_AT) return lines
+  return [
+    ...lines,
+    `It came out broken ${fails} times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${boxes.map(b => `${dir}/${b}`).join(", ")}. Find what makes it break, write the cause in one sentence as \`<!-- 원인: ... -->\` at the top of that to-be, then fix that cause at once.`,
+  ]
+}
+
 // In integration qa, on the ego path, each to-be screen of `## 배치 대조`
 // is an ego check of its own, `배치-<id>`: a rein:ego-driver opens the screen
 // as built and screenshots it, and rein:layout-verifier, as its judge,

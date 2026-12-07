@@ -1,5 +1,5 @@
 import { parseGrade, parseImpacts, type GradeDim } from "../lib/parse.ts"
-import { SPEC_VERDICT } from "../lib/layout.ts"
+import { BREAK_VERDICT, SPEC_VERDICT } from "../lib/layout.ts"
 import { ASIS_FILE, TOBE_FILE } from "../lib/mockup.ts"
 import { DRIFT_FILE } from "../lib/knowledge.ts"
 import { same } from "../lib/paths.ts"
@@ -24,6 +24,9 @@ export const spec: StageSpec = {
     if (c.agentId !== undefined && c.agentId === c.run.sketchCheck?.agent) {
       return path !== undefined && same(path, `${c.dir}/${SPEC_VERDICT}`) ? { allow: true } : { deny: `the layout verifier writes ${c.dir}/${SPEC_VERDICT} and nothing else.` }
     }
+    if (c.agentId !== undefined && c.agentId === c.run.breakCheck?.agent) {
+      return path !== undefined && same(path, `${c.dir}/${BREAK_VERDICT}`) ? { allow: true } : { deny: `the mockup checker writes ${c.dir}/${BREAK_VERDICT} and nothing else.` }
+    }
     if (path !== undefined && same(path, `${c.dir}/agent/grade.md`)) {
       return c.agentId !== undefined && c.agentId === c.run.grader
         ? { allow: true }
@@ -40,7 +43,7 @@ export const spec: StageSpec = {
     return parsed.ok ? undefined : `D175: ${parsed.reason}`
   },
 
-  artifacts: ["agent/grade.md", TOBE_FILE, ASIS_FILE, SPEC_VERDICT],
+  artifacts: ["agent/grade.md", TOBE_FILE, ASIS_FILE, SPEC_VERDICT, BREAK_VERDICT],
 }
 
 // the sketcher's whole task, built by the hook at agent.spawn in place of

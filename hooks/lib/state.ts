@@ -78,6 +78,7 @@ export type Run = {
   layoutChecks?: Check[] // the ego checks of integration qa made from `## 배치 대조`, one per to-be screen whose box was empty at the entry
   layoutFails?: Record<string, number> // per to-be screen, the layout checks in a row that found the screen as built different from the to-be
   sketchCheck?: SketchCheck // the to-be screens drawn from a planning-document picture, and rein:layout-verifier's comparison of the last drawing with it
+  breakCheck?: BreakCheck // every to-be screen of the last drawing, rendered, and rein:mockup-checker's look at it for breakage
   asked?: number // the questions the main session asked the user in spec
   grades?: Grade[] // every grade of 1-spec.md, oldest first
   autopilot?: true // opened by /rein:autopilot: the main session itself passes 1-spec.md's approval, the e2e run in Ego and the commit, with said "autopilot", where the hook's result says so
@@ -110,6 +111,16 @@ export type SketchCheck = {
   state: "pending" | "match" | "differ" | "given-up" | "unrendered"
   fails: number
   last?: Record<string, string[]> // the differences of the last drawing that differed, by screen, given to the verifier of the next
+  why?: string
+}
+
+export type BreakCheck = {
+  html: string
+  shots: Record<string, string>
+  agent?: string
+  state: "pending" | "ok" | "broken" | "given-up" | "unrendered"
+  fails: number
+  last?: Record<string, string[]> // the breakage of the last drawing that broke, by screen, given to the checker of the next
   why?: string
 }
 
@@ -254,6 +265,7 @@ export function renderRun(run: Run): string {
   if (run.asIs) lines.push(`as-is: ${run.asIs} (may write agent/asis.html)`)
   if (run.sketcher) lines.push(`sketcher: ${run.sketcher} (may write agent/tobe.html)`)
   if (run.sketchCheck) lines.push(`layout check of 1-mockup.html: ${run.sketchCheck.state}${run.sketchCheck.agent ? `, rein:layout-verifier ${run.sketchCheck.agent} on it` : ""}${run.sketchCheck.fails > 0 ? `, ${run.sketchCheck.fails} drawings in a row differed` : ""}`)
+  if (run.breakCheck) lines.push(`breakage check of 1-mockup.html: ${run.breakCheck.state}${run.breakCheck.agent ? `, rein:mockup-checker ${run.breakCheck.agent} on it` : ""}${run.breakCheck.fails > 0 ? `, ${run.breakCheck.fails} drawings in a row broke` : ""}`)
   if (run.verifier) lines.push(`verifier: ${run.verifier}`)
   if (run.halt) lines.push(`halt: ${run.halt.rule}: ${run.halt.reason}`)
   if (run.qaVisit) {
