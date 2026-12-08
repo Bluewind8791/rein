@@ -447,6 +447,19 @@ describe("land in worktrees", () => {
     expect(land.result).toEqual([{ repo: "E:/proj", branch: "main", commit: "c-E:/proj", removed: false, folder: TREE }])
   })
 
+  test("the error Node gave on the worktree folder it could not delete goes in the message", async ($, on) => {
+    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE }
+    const repos: Record<string, Git> = { "E:/proj": { branch: "main", fail: { "worktree remove": `error: failed to delete '${TREE}': Filename too long` } }, [TREE]: { branch: BRANCH, changed: ["src/login.ts"] } }
+    const busy = `[eval]:1\nrequire('fs').rmSync(process.env.REIN_TO, { recursive: true, force: true })\n               ^\n\nError: EBUSY: resource busy or locked, rmdir '${TREE}/node_modules/.cache'\n    at rmSync (node:fs:1234:5)\n`
+    world(on, files, () => "커밋", LANDING, gitHost(files, repos, [], { run: argv => argv[0] === "node" ? { exitCode: 1, stderr: busy } : { exitCode: 0 } }))
+    const r = await relay($, ADVANCE)
+    expect(text(r)).toContain("The run is finished.")
+    expect(context(r)).toContain(`and Node could not either (Error: EBUSY: resource busy or locked, rmdir '${TREE}/node_modules/.cache'): a program may hold it, often an app started from the worktree. The user deletes the folder once that program is closed`)
+    expect(context(r)).not.toContain("[eval]:1")
+    const land = JSON.parse(files[`${REIN}/complete/login-fix/agent/land.json`] ?? "{}") as Land
+    expect(land.result).toEqual([{ repo: "E:/proj", branch: "main", commit: "c-E:/proj", removed: false, folder: TREE }])
+  })
+
   test("agent/land.json keeps each repository's result across advances: a cherry-pick refused in one, then a run folder that cannot move", async ($, on) => {
     const API = "E:/api/.claude/worktrees/login-fix"
     const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE, [`${API}/.git`]: "gitdir: E:/api/.git/worktrees/login-fix" }

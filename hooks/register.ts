@@ -4230,7 +4230,8 @@ const setupLine = (failed: string[]) =>
 // the run's worktree and its branch gone; the problems, none when both went.
 // A folder git cannot delete fails the removal after git has dropped the
 // worktree: a path too long for git on Windows, or a program holding it.
-// Node, which deletes long paths, tries the folder once more.
+// Node, which deletes long paths, tries the folder once more. Its error goes
+// in the message.
 async function removeTree($: EngineInterface, t: Tree): Promise<string[]> {
   const problems: string[] = []
   const removed = await gitQuiet($, t.repo, ["worktree", "remove", "--force", t.path])
@@ -4240,8 +4241,13 @@ async function removeTree($: EngineInterface, t: Tree): Promise<string[]> {
     const kept = listed.exitCode !== 0 || listed.stdout.split(/\r?\n/).some(l => l.startsWith("worktree ") && same(resolve(l.slice(9).trim(), t.repo), t.path))
     if (kept) problems.push(`\`git -C ${t.repo} worktree remove --force ${t.path}\` failed (${firstLine(removed)}); the user runs it again once no program holds the folder`)
     else {
-      if (await $.fs.exists(t.path)) await $.process.run(["node", "-e", REMOVE_JS], { env: { REIN_TO: t.path }, timeoutMs: 120_000 }).catch(() => {})
-      if (await $.fs.exists(t.path)) problems.push(`git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either: a program may hold it. The user deletes the folder once that program is closed`)
+      const node = (await $.fs.exists(t.path)) ? await $.process.run(["node", "-e", REMOVE_JS], { env: { REIN_TO: t.path }, timeoutMs: 120_000 }).catch(err => ({ exitCode: 1, stdout: "", stderr: String(err) })) : undefined
+      if (await $.fs.exists(t.path)) {
+        const said = /\b\w*Error: .*/.exec(node?.stderr ?? "")?.[0].trim().slice(0, 300)
+        problems.push(said
+          ? `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either (${said}): a program may hold it, often an app started from the worktree. The user deletes the folder once that program is closed`
+          : `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either: a program may hold it. The user deletes the folder once that program is closed`)
+      }
     }
   }
   const branch = await gitQuiet($, t.repo, ["branch", "-D", t.branch])
