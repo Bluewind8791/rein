@@ -29,9 +29,9 @@ describe("pasted images", () => {
     const open = Date.parse("2026-11-13T00:00:00Z")
     const later = user(open + 5000, [{ type: "text", text: "이것도 [Image #2]" }, image("BBB", "image/jpeg"), image("CCC", "image/webp")], { imagePasteIds: [2, 3] })
     expect(pastedImages([{ lines: [...transcript(open), later, "{broken"], since: open }])).toEqual([
-      { mediaType: "image/png", data: "AAA" },
-      { mediaType: "image/jpeg", data: "BBB" },
-      { mediaType: "image/webp", data: "CCC" },
+      { mediaType: "image/png", data: "AAA", t: open - 1000 },
+      { mediaType: "image/jpeg", data: "BBB", t: open + 5000 },
+      { mediaType: "image/webp", data: "CCC", t: open + 5000 },
     ])
     // a session that took the run later counts from its own prompt; the sessions' images go by time.
     const other = [user(open - 9000, [image("EEE")]), user(open + 2000, [{ type: "text", text: "/rein:plan login-fix" }, image("DDD")])]
@@ -43,16 +43,18 @@ describe("pasted images", () => {
     expect([pasteName(1, "image/png"), pasteName(2, "image/jpeg"), pasteName(3, "image/gif"), pasteName(4, "image/webp"), pasteName(5, "image/svg+xml")]).toEqual(["paste-1.png", "paste-2.jpg", "paste-3.gif", "paste-4.webp", "paste-5.png"])
   })
 
-  test("saved in brief/ when the run opens, and the later ones as rein:collator starts and when 1-spec.md is approved; a name there already is kept", async ($, on) => {
+  test("saved in brief/ when the run opens, and the later ones as rein:collator starts and when 1-spec.md is approved, each dated to its paste; a name there already is kept", async ($, on) => {
     const files: Record<string, string> = { "C:/Users/u/.claude/projects/E--proj/s1.jsonl": "" }
     let lines: string[] = []
     const saved: { to: string; data: string | undefined }[] = []
+    const dated: (string | undefined)[] = []
     world(on, files, () => "승인", null, {
       run: (argv, _cwd, stdin, env) => {
         if (argv[0] !== "node") return { exitCode: 0 }
         if (env?.REIN_FILE === "C:/Users/u/.claude/projects/E--proj/s1.jsonl") return { exitCode: 0, stdout: `${lines.join("\n")}\n` }
         if (env?.REIN_TO !== undefined) {
           saved.push({ to: env.REIN_TO, data: stdin })
+          dated.push(env.REIN_MTIME)
           files[env.REIN_TO] = "bytes"
         }
         return { exitCode: 0 }
@@ -73,6 +75,8 @@ describe("pasted images", () => {
     await grade($)
     await relay($, { tool: "mcp__rein__advance" } as never)
     expect(saved).toEqual([{ to: `${DIR}/brief/paste-1.png`, data: "AAA" }, { to: `${DIR}/brief/paste-2.jpg`, data: "BBB" }, { to: `${DIR}/brief/paste-3.png`, data: "CCC" }])
+    // the frame shows brief/ by file date, so a paste saved late still keeps its place.
+    expect(dated).toEqual([String(open - 1000), String(open + 1000), String(open + 2000)])
   })
 
   test("with no transcript found nothing is run", async ($, on) => {

@@ -118,12 +118,14 @@ const TITLE_PS = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Select-Stri
 // A transcript is past what $.fs.read takes, and $.fs.write writes only
 // text, so Node (which Rein's frame and SessionStart hook run on already)
 // reads the transcript's user lines but the tools' results (screenshots the
-// session read), and writes a pasted image's bytes from base64 on stdin.
+// session read), and writes a pasted image's bytes from base64 on stdin,
+// dated to its paste (REIN_MTIME, ms epoch) so the frame shows brief/ in
+// the order the files came.
 const USER_LINES_JS = "const rl = require('readline').createInterface({ input: require('fs').createReadStream(process.env.REIN_FILE), crlfDelay: Infinity }); rl.on('line', l => { if (l.includes('\"type\":\"user\"') && !l.includes('\"tool_result\"')) process.stdout.write(l + '\\n') })"
 // $.fs cannot rename either, so Node puts a temp file in place, again a few
 // times while Windows says EPERM or EBUSY (a reader holds the target).
 const RENAME_JS = "const fs = require('fs'); for (let i = 0; ; i++) { try { fs.renameSync(process.env.REIN_FROM, process.env.REIN_TO); break } catch (e) { if (i >= 5 || (e.code !== 'EPERM' && e.code !== 'EBUSY')) { try { fs.unlinkSync(process.env.REIN_FROM) } catch {} console.error(e.message); process.exit(1) } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)) } }"
-const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')) })"
+const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')); const t = new Date(Number(process.env.REIN_MTIME)); fs.utimesSync(process.env.REIN_TO, t, t) })"
 // how each stage moves on, for the advance tool and its refusals.
 const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want ego to run the checks (/rein:e2e), or found a problem (back to build); once a rein:ego-driver drove each check of the design's ## e2e 확인 and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
 // what the main session reads when the completion check failed.
@@ -659,7 +661,7 @@ async function savePastes($: EngineInterface, run: Run): Promise<void> {
     }
     for (const [i, image] of pastedImages(transcripts).entries()) {
       const to = `${dir}/brief/${pasteName(i + 1, image.mediaType)}`
-      if (!(await $.fs.exists(to))) await $.process.run(["node", "-e", WRITE_BYTES_JS], { env: { REIN_TO: to }, stdin: image.data })
+      if (!(await $.fs.exists(to))) await $.process.run(["node", "-e", WRITE_BYTES_JS], { env: { REIN_TO: to, REIN_MTIME: String(image.t) }, stdin: image.data })
     }
   } catch {}
 }

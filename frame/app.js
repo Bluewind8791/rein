@@ -1711,7 +1711,9 @@ function briefSec(run, lines, docs, title) {
 }
 
 // the documents of brief/ the right tab opens for 요구사항, by artifact
-// key. A .pptx stands for the PDF of the same name.
+// key, oldest first: the request's own files on top, each added later
+// below (the hook dates a pasted image to its paste). A .pptx stands for
+// the PDF of the same name.
 function briefDocs(run) {
   const files = run.files.filter((f) => f.name.startsWith("brief/"))
   const has = new Set(files.map((f) => f.name.slice(6)))
@@ -1722,9 +1724,9 @@ function briefDocs(run) {
     const base = ext ? name.slice(0, -ext.length - 1) : name
     if (ext === "pdf" && (has.has(base + ".pptx") || has.has(base + ".ppt"))) continue
     const twin = ext === "pptx" || ext === "ppt" ? files.find((x) => x.name === `brief/${base}.pdf`) : null
-    docs.push({ id: f.name, ext: twin ? "pdf" : ext, show: twin || f })
+    docs.push({ id: f.name, ext: twin ? "pdf" : ext, show: twin || f, mtime: f.mtime })
   }
-  return docs
+  return docs.sort((x, y) => x.mtime - y.mtime || x.id.localeCompare(y.id, undefined, { numeric: true }))
 }
 
 // ---------- the right tab: one artifact beside the main view ----------
@@ -1835,7 +1837,7 @@ function sideFoot(run, aside) {
 // ----- the planning documents in one column -----
 
 // Each image and each PDF page (drawn by pdf.js) of brief/ under its file's
-// name, in file order, read on as one long page: a planning document is often
+// name, in the order briefDocs gives, read on as one long page: a planning document is often
 // cut into several images. The files neither can be drawn are listed at its
 // end. The head's chips, one per file drawn, follow the file at the top and
 // scroll to the one picked. Another artifact that is a PDF or an image is a
@@ -1844,8 +1846,7 @@ let colFit = true // pages fit the column's width, else each at its own size (10
 
 function renderCol(run, a, d, docs, aside) {
   const brief = docs.some((x) => x.id === a.key)
-  const all = (brief ? docs.map((x) => ({ id: x.id, file: x.show, ext: x.ext })) : [{ id: a.key, file: d.file, ext: d.ext }])
-    .sort((x, y) => x.id.localeCompare(y.id, undefined, { numeric: true }))
+  const all = brief ? docs.map((x) => ({ id: x.id, file: x.show, ext: x.ext })) : [{ id: a.key, file: d.file, ext: d.ext }]
   const drawn = all.filter((x) => x.ext === "pdf" || IMAGE.has(x.ext))
   // the rest, and the .pptx each PDF of the same name stands for
   const rest = all.filter((x) => !drawn.includes(x)).map((x) => x.file)

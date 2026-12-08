@@ -30,11 +30,11 @@ function userLine(line: string): { t: number; prompt: boolean; images: Pasted[] 
   return { t, prompt: e.isMeta !== true, images }
 }
 
-// the images pasted into the sessions that held the run, in paste order:
-// each transcript's lines from the prompt that was current when its session
-// took the run (`since`, ms epoch; the prompt that opened it, with its
-// images, included) on.
-export function pastedImages(transcripts: { lines: string[]; since: number }[]): Pasted[] {
+// the images pasted into the sessions that held the run, in paste order,
+// each with when it was pasted (`t`, ms epoch): each transcript's lines
+// from the prompt that was current when its session took the run (`since`;
+// the prompt that opened it, with its images, included) on.
+export function pastedImages(transcripts: { lines: string[]; since: number }[]): (Pasted & { t: number })[] {
   const found: { t: number; image: Pasted }[] = []
   for (const { lines, since } of transcripts) {
     const entries = lines.flatMap(l => userLine(l) ?? [])
@@ -43,7 +43,7 @@ export function pastedImages(transcripts: { lines: string[]; since: number }[]):
     if (start < 0) continue
     for (const e of entries.slice(start)) found.push(...e.images.map(image => ({ t: e.t, image })))
   }
-  return found.sort((a, b) => a.t - b.t).map(f => f.image)
+  return found.sort((a, b) => a.t - b.t).map(f => ({ ...f.image, t: f.t }))
 }
 
 const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp" }
