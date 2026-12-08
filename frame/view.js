@@ -337,6 +337,10 @@ function summary(runDir, load, frame) {
 // spec, and files handed over at land. Listed as "<folder>/<file>".
 const SUBS = ["brief", "handoff"]
 
+function mtimeOf(p) {
+  try { return Math.round(fs.statSync(p).mtimeMs) } catch { return null }
+}
+
 function rootFiles(runDir) {
   const out = []
   const add = (dir, prefix) => {
@@ -580,6 +584,9 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       // the person's comments on 1-mockup.html (agent/comments.json)
       comments: commentsOf(readJson(path.join(runDir, COMMENTS))),
       files: rootFiles(runDir),
+      // when agent/e2e.md last changed: the checklist shows a failed check's
+      // evidence from it, and a failure leaves 5-checklist.md as it was
+      e2eAt: mtimeOf(path.join(runDir, "agent", "e2e.md")),
     }
     if (recordOf) run.pc = (recordOf(project, slug) || {}).pc ?? null
     // what the 작업 기록 page needs to move or delete a closed run

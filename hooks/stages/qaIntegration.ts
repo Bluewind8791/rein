@@ -477,7 +477,9 @@ function result(k: CheckRun): string {
 // judge found part by part as 본 것, its result and the person's judgment
 // where they passed a failure as what the code did before, its space, and
 // every evidence file its passed parts cite, the screenshots also as image
-// lines a markdown preview shows. A check from before todo was kept says so.
+// lines a markdown preview shows, and an ego check's evidence folder, which
+// the frame opens a failed check's evidence from (a failed part cites
+// nothing). A check from before todo was kept says so.
 // The section passes when every check passed or was passed by the person;
 // verdict, when given, is its 판정 instead.
 export function egoSection(checks: CheckRun[], verdict?: string): string {
@@ -506,6 +508,7 @@ function checksSection(checks: CheckRun[], method: string, sessionLabel: string,
     session: k.session ?? "없음",
     shots: k.shots?.length ? k.shots.join(", ") : "없음",
     cited: k.cited?.length ? `- 증거: ${k.cited.join(", ")}` : "",
+    folder: k.ego !== undefined ? `- 증거 폴더: ${folderOf(k)}` : "",
     images: (k.shots ?? []).map(s => `![](${fromAgent(s).replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29")})`).join("\n"),
   }))
   const verdict = overall ?? (checks.every(k => k.verdict === "통과" || k.person) ? "통과" : "실패")

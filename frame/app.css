@@ -636,6 +636,7 @@ button.brow:hover { background: var(--hover-now); }
 .bdg.ego, .bdg.aside { background: var(--nowbg); color: var(--now-ink); }
 .bdg.keep { background: var(--paper2); color: var(--ink2); border: 1px solid var(--line); }
 .bdg.person { background: var(--donebg); color: var(--done-ink); }
+.bdg.fail { background: var(--badbg); color: var(--bad-ink); }
 button.bdg:hover { box-shadow: 0 0 0 1px currentColor; }
 
 /* evidence modal: "v4 evidence" 6a */

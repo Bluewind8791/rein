@@ -1275,7 +1275,8 @@ function renderMain(run) {
   const file = view === "html" ? a.html : view === "md" || view === "draw" ? a.md : a.file
   const id = [run.project, run.state, run.slug, a.key, view].join("/")
   // a drawn view reads other files of the run and land.json too
-  const sig = `${file.mtime}:${file.size}` + (view === "draw" ? run.files.map((f) => `|${f.name}:${f.mtime}`).join("") + JSON.stringify(run.land) : "")
+  const sig = `${file.mtime}:${file.size}` + (view === "draw" ? run.files.map((f) => `|${f.name}:${f.mtime}`).join("") + JSON.stringify(run.land) : "") +
+    (file.name === "5-checklist.md" ? `|e2e:${run.e2eAt}` : "")
   const url = fileUrl(run, file.name)
   if (shown && shown.id === id) {
     // the tab bar changes without the view: closed tabs, the comment panel
@@ -1322,11 +1323,12 @@ async function showMd(run, file, keep) {
   } catch {
     return
   }
+  const list = file.name === "5-checklist.md"
+  if (list) failed = await failedChecks(run)
   if (!shown || shown.id !== id) return
   const pane = $("main").querySelector(".pane")
   const top = pane.scrollTop
   doc = { src, run }
-  const list = file.name === "5-checklist.md"
   const checkable = list && run.state === "active" && !ro
   const d = pane.querySelector(".doc")
   d.innerHTML = Md.render(src, { href: linkHref(run), checkable, item: list ? checkItem : null })
@@ -2447,7 +2449,44 @@ function drawRetro(pane, d) {
 // …"), or plain words in older runs
 const TICK = /\s\((?:\[([^\]]+)\]\(([^)\s]+)\)(?: · (.*))?|(ego 통과|aside 통과|이전 통과 유지 — .*|사용자가 기존 동작으로 판단))\)\s*$/
 
-// Md item hook: a check's title line gets a badge of who passed it
+// the checks agent/e2e.md's `## e2e` says failed, by name: { result, judge },
+// judge the path of its judge.md, from the check's 증거 폴더 line (or, in a
+// run from before that line, the folder its screenshots are in)
+let failed = {}
+
+async function failedChecks(run) {
+  if (!run.e2eAt) return {}
+  let src
+  try {
+    const res = await fetch(fileUrl(run, "agent/e2e.md"), { cache: "no-store" })
+    if (!res.ok) return {}
+    src = await res.text()
+  } catch {
+    return {}
+  }
+  const lines = src.replace(/\r/g, "").split("\n")
+  const out = {}
+  const at = lines.findIndex((l) => /^##\s+e2e\s*$/.test(l))
+  if (at < 0) return out
+  for (let i = at + 1; i < lines.length && !/^##\s/.test(lines[i]); i++) {
+    if (!/^###\s+/.test(lines[i])) continue
+    const name = lines[i].replace(/^###\s+/, "").trim()
+    let result = "", folder = null
+    for (let j = i + 1; j < lines.length && !/^#{1,3}\s/.test(lines[j]); j++) {
+      const r = /^-\s*결과\s*:\s*(.+)$/.exec(lines[j])
+      if (r) result = r[1].trim()
+      const f = /^-\s*증거 폴더\s*:\s*(\S+)\s*$/.exec(lines[j])
+      if (f) folder = f[1]
+      const s = !folder && /^-\s*스크린샷\s*:.*?(agent\/evidence\/[^,\s]+)\/[^/,\s]+/.exec(lines[j])
+      if (s) folder = s[1]
+    }
+    if (/^실패/.test(result) && folder) out[name] = { result, judge: `${folder}/judge.md` }
+  }
+  return out
+}
+
+// Md item hook: a check's title line gets a badge of who passed it, and a
+// failed check one that opens its evidence
 function checkItem(text, body) {
   if (!/^\*\*/.test(text)) return null
   const m = TICK.exec(text)
@@ -2461,20 +2500,26 @@ function checkItem(text, body) {
   } else {
     // no mark and every box checked: the person checked it
     const boxes = body.map((l) => /^\s*[-*+]\s+\[([ xX])\]/.exec(l.s)).filter(Boolean)
-    if (!boxes.length || boxes.some((b) => b[1] === " ")) return null
-    kind = "person"
-    why = "사람이 직접 체크함"
+    if (boxes.length && !boxes.some((b) => b[1] === " ")) {
+      kind = "person"
+      why = "사람이 직접 체크함"
+    }
   }
   const t = /^\*\*(.+?)\*\*/.exec(text)
   const n = /`([^`]+)`\s*$/.exec(text)
   const title = t ? t[1] : text
   const name = n ? n[1] : title
+  const f = !link && failed[name]
+  const fail = f
+    ? `<button type="button" class="bdg fail" title="${esc(f.result)}" data-ev="${esc(f.judge.split("/").map(encodeURIComponent).join("/"))}" data-title="${esc(title)}" data-name="${esc(name)}">ego 실패 ↗</button>`
+    : ""
+  if (!kind) return fail ? [text, fail] : null
   const label = kind === "keep" ? `유지 · ${/파일 변경 없음/.test(why) ? "파일 변경 없음" : "영향 없음 판정"}` : kind === "person" ? "사람" : kind
   const attrs = `class="bdg ${kind}" title="${esc(m && m[3] ? `${why} · ${m[3]}` : why)}"`
   const badge = link
     ? `<button type="button" ${attrs} data-ev="${esc(link)}" data-title="${esc(title)}" data-name="${esc(name)}">${esc(label)} ↗</button>`
     : `<span ${attrs}>${esc(label)}</span>`
-  return [text, badge]
+  return [text, badge + fail]
 }
 
 let ev = null // the evidence modal: { kind, lines, i, shot, ... }
@@ -2563,7 +2608,7 @@ function drawEvidence() {
   const meta = [ev.name !== ev.title ? ev.name : "", ev.attempt ? `시도 ${ev.attempt}` : "", ev.when ? fmtDate(ev.when) : ""].filter(Boolean).join(" · ")
   const links = (ev.kind === "ego" ? `<a href="${fileUrl(run, ev.path)}" target="_blank" rel="noopener">judge.md ↗</a>` : `<a href="${fileUrl(run, ev.path)}" target="_blank" rel="noopener">e2e.md ↗</a>`) +
     (ev.dir ? `<a href="${fileUrl(run, ev.dir)}" target="_blank" rel="noopener">증거 폴더 ↗</a>` : "")
-  const head = `<div class="evhd"><span class="bdg ${ev.kind}">${ev.kind}${ev.verdict ? ` ${esc(ev.verdict)}` : ""}</span><b>${esc(ev.title)}</b>` +
+  const head = `<div class="evhd"><span class="bdg ${ev.verdict && ev.verdict !== "통과" ? "fail" : ev.kind}">${ev.kind}${ev.verdict ? ` ${esc(ev.verdict)}` : ""}</span><b>${esc(ev.title)}</b>` +
     `<span class="meta">${esc(meta)}</span><span class="sp"></span>${links}<button type="button" class="evx" title="닫기 (Esc)">×</button></div>`
   let body
   if (ev.error) body = `<div class="empty">${esc(ev.error)}</div>`

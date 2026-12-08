@@ -25,6 +25,7 @@ export const QA_INTEGRATION_TEMPLATE = `## e2e
 - {{sessionLabel}}: {{session}}
 - 스크린샷: {{shots}}
 {{cited}}
+{{folder}}
 
 {{images}}
 <!-- /check -->

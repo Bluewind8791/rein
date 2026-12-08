@@ -689,6 +689,8 @@ describe("data conditions", () => {
     expect(run.halt?.rule).toBe("D173")
     expect(run.e2e.checks.find(k => k.name === "detail")).toMatchObject({ verdict: "실패", noData: true })
     expect(files[QAI]).toContain("- 결과: 실패 — 데이터 없음 (조건에 맞는 데이터를 찾지도 만들지도 못함)")
+    // a failure cites no file; its folder is where the frame finds its evidence
+    expect(files[QAI]).toContain("- 스크린샷: 없음\n- 증거 폴더: agent/evidence/detail/1\n")
     await relay($, ADVANCE)
     expect(questions[0]).toContain("detail — 세션 rein-login-fix-detail-1 — 판정: 데이터 없음 (조건에 맞는 데이터를 찾지도 만들지도 못함)")
     expect(questions[0]).toContain("데이터 없음인 항목은 코드 문제가 아닙니다")
