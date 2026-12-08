@@ -94,6 +94,16 @@ describe("grade.md (D175)", () => {
   test("경계 조건 asks what a new saving or linking action needs and does on an empty or 0 value", () => {
     expect(graderTask("d", "feature")).toContain("what a new action that saves or links data needs before it runs and does when its value is empty or 0")
   })
+
+  test("경계 조건 asks where the change applies and where it does not, not what it leaves as it is", () => {
+    for (const kind of ["feature", "bugfix", "improvement"] as const) {
+      const task = graderTask("d", kind)
+      expect(task).toContain("where the change applies and where it does not")
+      expect(task).toContain("its look or behaviour as it is today stays out of it")
+      expect(task).not.toContain("must stay")
+      expect(task).not.toContain("must not change")
+    }
+  })
 })
 
 describe("the grader (D175)", () => {

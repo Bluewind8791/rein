@@ -194,7 +194,7 @@ export function checklist(title: string, checks: Check[], apps: Record<string, A
       note: apps[first.app]?.note ? `- 주의: ${apps[first.app]!.note}` : "",
     })
     const check = group.map(k => fill(block[1]!, {
-      head: k.title ? `**${k.title}** — ${k.kind === "대조" ? "대조군 (바뀌면 안 됨)" : "변경 확인"} · \`${k.name}\`` : `**${k.name}**`,
+      head: k.title ? `**${k.title}** · \`${k.name}\`` : `**${k.name}**`,
       account: shared ? "" : `  - 계정: ${account(k)}`,
       todo: listed(k.todo, true, "    "),
       data: k.data ? `  - 데이터 조건 (할 일의 데이터가 이와 맞지 않으면 맞는 데이터로 바꿔서 확인): ${listed(k.data, false, "    ")}` : "",
@@ -289,7 +289,7 @@ export function carriedTick(k: CheckRun): string {
 }
 
 // the files a check's pass rests on: those its `- 파일:` names, or every
-// sealed file when it names none (a 대조 check, say).
+// sealed file when it names none.
 const restsOn = (run: Run, k: Check | undefined): string[] => (k?.files?.length ? k.files : Object.keys(run.sealed ?? {}))
 
 // the passes kept once check k has its verdict: k's earlier record goes,
@@ -388,7 +388,6 @@ export function impactTask(dir: string, checks: Check[], doubt: { name: string; 
     return [
       `### ${k.name}`,
       ...(k.title ? [`- 제목: ${k.title}`] : []),
-      ...(k.kind ? [`- 구분: ${k.kind}`] : []),
       ...(k.page ? [`- 페이지: ${k.page}`] : []),
       `- 할 일: ${listed(k.todo, true)}`,
       `- 기대: ${listed(k.expect, false)}`,

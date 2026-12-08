@@ -96,7 +96,7 @@ describe("the ego path's pieces", () => {
   test("a check may name evidence a screenshot cannot show, each line a kind and what", () => {
     const one = "## e2e 확인\n\n### a\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: p\n- 경로: a > b\n- 할 일: x\n- 기대: y\n- 저장: 없음\n"
     expect(parseChecks(`${one}- 증거: 측정 — option 수\n- 증거: 앱 상태 - 그리드 전체 행\n`)).toEqual({
-      checks: [{ name: "a", title: "t", kind: "변경", app: "admin", page: "p", route: "a > b", todo: "x", expect: "y", saves: false, evidence: [{ kind: "측정", text: "option 수" }, { kind: "앱 상태", text: "그리드 전체 행" }] }],
+      checks: [{ name: "a", title: "t", app: "admin", page: "p", route: "a > b", todo: "x", expect: "y", saves: false, evidence: [{ kind: "측정", text: "option 수" }, { kind: "앱 상태", text: "그리드 전체 행" }] }],
     })
     expect((parseChecks(`${one}- 증거: 사진 — 화면\n`) as { reason: string }).reason).toContain("a has `- 증거: 사진 — 화면`, not `<kind> — <what>` with a kind of 측정, 앱 상태, 서버 응답, 네트워크, 콘솔, 다운로드, snapshot")
   })
@@ -178,24 +178,38 @@ describe("the ego path's pieces", () => {
     expect(parseJudge("판정: 통과\n", has)).toEqual({ problem: expect.stringContaining("judge.md needs `## 기대 대조`") })
   })
 
-  test("a check that changes the screen has its layout measured and judged; a 대조 check does not", () => {
+  test("every check has its layout measured and judged, a 구분 line of a plan from before or not", () => {
     const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
     const k: CheckRun = { name: "detail", minutes: 30, spent: 0 }
     const base = CHECKS[0] as Check
     const tasks = (check: Check) => [driverTask(e2e, check, k, "f", undefined, 1000), judgeTask(check, k, "f", "f/judge.md", undefined)]
-    const [drive, judge] = tasks({ ...base, kind: "변경" })
+    const [drive, judge] = tasks(base)
     expect(drive).toContain("one measure noted `레이아웃`")
     expect(drive).toContain("the sum of its columns' widths (from the grid's API, or else from the widths of its header cells in the DOM)")
     // values read after a load step come from its answer, not the screen before it.
     expect(drive).toContain("After a step that loads data (a search, a tab), wait in the same round until its request has answered")
-    expect(judge).toContain("add one more part, `레이아웃`")
+    expect(judge).toContain("Add one more part, `레이아웃`")
     expect(judge).toContain("wider than its widest content plus 60px")
     expect(judge).toContain("differ by more than 3px")
     expect(judge).toContain("Judge only what the expected parts say appears or changes on the screen (a new or changed field, button, column, link); an element the task only uses (clicks, fills, uploads into) keeps the size and columns it had before this change, so note its defect in its line without failing it. When the expected parts name nothing on the screen, `레이아웃` is 통과.")
     expect(judge).not.toContain("Judge only the elements the task or the expected parts are about")
     expect(judge).toContain("only about a printed or downloaded file, `레이아웃` is 통과")
     expect(tasks(base).join(" ")).toContain("`레이아웃`")
-    expect(tasks({ ...base, kind: "대조" }).join(" ")).not.toContain("레이아웃")
+    const old = (parseChecks(`## e2e 확인
+
+### detail
+- 제목: 정상 회원
+- 구분: 대조
+- 앱: ${base.app}
+- 페이지: 회원상세
+- 경로: 회원 > 회원상세
+- 할 일:
+  1. /member를 연다
+- 기대:
+  - 일반
+- 저장: 없음
+`) as { checks: Check[] }).checks[0]!
+    expect(tasks(old).join(" ")).toContain("`레이아웃`")
   })
 
   test("the judge counts only evidence recorded on the check's app address, and the driver opens that address", () => {

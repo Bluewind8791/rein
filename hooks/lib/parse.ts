@@ -93,12 +93,7 @@ export function parseImpacts(text: string): Impacts | undefined {
 // data, the `- 데이터 조건:` lines (one item per line): what the data of
 // 할 일 must be for the check to show its 기대; the ego driver checks it
 // and finds or makes other data when it no longer holds.
-export type Check = { name: string; title?: string; kind?: CheckKind; app: string; page?: string; route?: string; todo: string; expect: string; data?: string; reference?: string; saves: boolean; minutes?: number; account?: string; files?: string[]; evidence?: Evidence[] }
-
-// what a check is for: 변경, its expectation differs from what the screen
-// shows with the code before the change; 대조, it looks the same before
-// and after.
-export type CheckKind = "변경" | "대조"
+export type Check = { name: string; title?: string; app: string; page?: string; route?: string; todo: string; expect: string; data?: string; reference?: string; saves: boolean; minutes?: number; account?: string; files?: string[]; evidence?: Evidence[] }
 
 // a check's steps or expectation as its items, one per line; a check from
 // before they were lists is one item.
@@ -119,7 +114,7 @@ export type Evidence = { kind: (typeof EVIDENCE_KINDS)[number]; text: string }
 const checkName = (name: string) => name.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)
 
 // the `## e2e 확인` section: `### <name>` items (a slug, at most 40
-// characters), each with one line of `- 제목:`, `- 구분: 변경|대조`,
+// characters), each with one line of `- 제목:`,
 // `- 앱:`, `- 페이지:`, `- 경로:`, `- 할 일:`, `- 기대:` (each of these two
 // with its value, or empty with indented `- ` or `1.` items under it) and
 // `- 저장: 없음|있음`, and optionally `- 데이터 조건:` (in the same two
@@ -150,6 +145,8 @@ export function parseChecks(text: string): { checks: Check[] } | { reason: strin
       items.push({ name: head[1]!.replace(/`/g, "").trim(), fields: {}, lists: {} })
       continue
     }
+    // 구분 (변경 or 대조) is read so that a plan from before it went is not
+    // refused, and nothing uses it.
     const field = /^\s*[-*]\s+(제목|구분|앱|페이지|경로|할 일|기대|데이터 조건|참고|저장|시간|계정|파일|증거)\s*:\s*(.*?)\s*$/.exec(line)
     if (field && items.length > 0) {
       const { fields, lists } = items.at(-1)!
@@ -158,7 +155,7 @@ export function parseChecks(text: string): { checks: Check[] } | { reason: strin
       if ((key === "할 일" || key === "기대" || key === "데이터 조건") && field[2] === "") open = lists[key] = []
     } else if (items.length === 0 && /^없음(?:\s|[.—–-]|$)/.test(line.trim())) none = true
   }
-  const form = `Each check is \`### <name>\` (lowercase letters, digits and single hyphens, at most 40 characters) with one line each of \`- 제목: <what it looks at, in a few words>\`, \`- 구분: 변경\` (its expectation differs from the screen before the change) or \`- 구분: 대조\` (it looks the same before and after), \`- 앱: <an app of config e2e.apps>\`, \`- 페이지: <the page it looks at>\`, \`- 경로: <the menus that reach it, as A > B > C>\`, \`- 할 일:\` (the steps, each on its own indented \`1.\` line under it), \`- 기대:\` (what must show, each part on its own indented \`- \` line under it) and \`- 저장: 없음\` or \`- 저장: 있음\`, and optionally \`- 데이터 조건:\` (what the data of 할 일 must be for the check to show its 기대, each condition on its own indented \`- \` line under it), \`- 참고: <why this data, what the screen does not show>\`, \`- 시간: <minutes, 1 to 60>\`, \`- 계정: <the account to log in as>\`, \`- 파일: <file>[, <file>...]\` (the design or handoff files the screen runs on) and \`- 증거: <kind> — <what to record>\` lines, the kind one of ${EVIDENCE_KINDS.join(", ")}. With no screen to check, the section holds only the line \`없음\`.`
+  const form = `Each check is \`### <name>\` (lowercase letters, digits and single hyphens, at most 40 characters) with one line each of \`- 제목: <what it looks at, in a few words>\`, \`- 앱: <an app of config e2e.apps>\`, \`- 페이지: <the page it looks at>\`, \`- 경로: <the menus that reach it, as A > B > C>\`, \`- 할 일:\` (the steps, each on its own indented \`1.\` line under it), \`- 기대:\` (what must show, each part on its own indented \`- \` line under it) and \`- 저장: 없음\` or \`- 저장: 있음\`, and optionally \`- 데이터 조건:\` (what the data of 할 일 must be for the check to show its 기대, each condition on its own indented \`- \` line under it), \`- 참고: <why this data, what the screen does not show>\`, \`- 시간: <minutes, 1 to 60>\`, \`- 계정: <the account to log in as>\`, \`- 파일: <file>[, <file>...]\` (the design or handoff files the screen runs on) and \`- 증거: <kind> — <what to record>\` lines, the kind one of ${EVIDENCE_KINDS.join(", ")}. With no screen to check, the section holds only the line \`없음\`.`
   if (items.length === 0) return none ? { checks: [] } : { reason: `\`## e2e 확인\` has no \`### <name>\` check and no line \`없음\`. ${form}` }
   const bad = items.filter(i => !checkName(i.name)).map(i => `\`### ${i.name}\``)
   if (bad.length > 0) return { reason: `these check names are not a slug: ${bad.join(", ")}. ${form}` }
@@ -170,10 +167,8 @@ export function parseChecks(text: string): { checks: Check[] } | { reason: strin
     // a value on its line, or the items under an empty `- 할 일:`,
     // `- 기대:` or `- 데이터 조건:`, one per line.
     const one = (key: string) => (fields[key]?.length !== 1 ? undefined : fields[key]![0] !== "" ? fields[key]![0] : lists[key]?.length ? lists[key]!.join("\n") : undefined)
-    const missing = ["제목", "구분", "앱", "페이지", "경로", "할 일", "기대", "저장"].filter(k => one(k) === undefined)
+    const missing = ["제목", "앱", "페이지", "경로", "할 일", "기대", "저장"].filter(k => one(k) === undefined)
     if (missing.length > 0) wrong.push(`${name} needs exactly one non-empty line of ${missing.map(k => `\`- ${k}:\``).join(", ")}`)
-    const kind = one("구분")
-    if (kind !== undefined && kind !== "변경" && kind !== "대조") wrong.push(`${name} says \`- 구분: ${kind}\`, not 변경 or 대조`)
     const data = one("데이터 조건")
     if (fields["데이터 조건"] !== undefined && data === undefined) wrong.push(`${name} needs at most one \`- 데이터 조건:\` line, with its conditions`)
     const reference = one("참고")
@@ -190,7 +185,7 @@ export function parseChecks(text: string): { checks: Check[] } | { reason: strin
     const evidence = fields["증거"]?.map(evidenceOf)
     for (const [i, e] of (evidence ?? []).entries()) if (e === undefined) wrong.push(`${name} has \`- 증거: ${fields["증거"]![i]}\`, not \`<kind> — <what>\` with a kind of ${EVIDENCE_KINDS.join(", ")}`)
     const named = evidence?.filter((e): e is Evidence => e !== undefined)
-    checks.push({ name, title: one("제목") ?? "", kind: kind === "대조" ? "대조" : "변경", app: one("앱") ?? "", page: one("페이지") ?? "", route: one("경로") ?? "", todo: one("할 일") ?? "", expect: one("기대") ?? "", ...(data !== undefined ? { data } : {}), ...(reference !== undefined ? { reference } : {}), saves: saves === "있음",...(minutes !== undefined ? { minutes } : {}), ...(account !== undefined ? { account } : {}), ...(files !== undefined ? { files } : {}), ...(named?.length ? { evidence: named } : {}) })
+    checks.push({ name, title: one("제목") ?? "", app: one("앱") ?? "", page: one("페이지") ?? "", route: one("경로") ?? "", todo: one("할 일") ?? "", expect: one("기대") ?? "", ...(data !== undefined ? { data } : {}), ...(reference !== undefined ? { reference } : {}), saves: saves === "있음",...(minutes !== undefined ? { minutes } : {}), ...(account !== undefined ? { account } : {}), ...(files !== undefined ? { files } : {}), ...(named?.length ? { evidence: named } : {}) })
   }
   if (wrong.length > 0) return { reason: `in \`## e2e 확인\`: ${wrong.join("; ")}. ${form}` }
   return { checks }

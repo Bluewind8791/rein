@@ -61,8 +61,8 @@ describe("agent/plan.md's checks and cover (D168)", () => {
   test("parseChecks reads the checks, 없음, and names what is wrong", () => {
     expect(parseChecks(CHECK_SECTION)).toEqual({
       checks: [
-        { name: "detail", title: "t", kind: "변경", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "/member/detail에서 본다", expect: "우수회원", saves: false },
-        { name: "stop-member", title: "t", kind: "변경", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "회원을 정지했다 되돌린다", expect: "일반, 우수회원", saves: true, minutes: 40 },
+        { name: "detail", title: "t", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "/member/detail에서 본다", expect: "우수회원", saves: false },
+        { name: "stop-member", title: "t", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "회원을 정지했다 되돌린다", expect: "일반, 우수회원", saves: true, minutes: 40 },
       ],
     })
     expect(parseChecks("## e2e 확인\n\n없음\n")).toEqual({ checks: [] })
@@ -78,17 +78,18 @@ describe("agent/plan.md's checks and cover (D168)", () => {
 
   test("a check may name the account it logs in as, on one non-empty line", () => {
     const one = "## e2e 확인\n\n### a\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: x\n- 기대: y\n- 저장: 없음\n"
-    expect(parseChecks(`${one}- 계정: tester2\n`)).toEqual({ checks: [{ name: "a", title: "t", kind: "변경", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "x", expect: "y", saves: false, account: "tester2" }] })
+    expect(parseChecks(`${one}- 계정: tester2\n`)).toEqual({ checks: [{ name: "a", title: "t", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "x", expect: "y", saves: false, account: "tester2" }] })
     const reason = (text: string) => (parseChecks(text) as { reason?: string }).reason ?? ""
     expect(reason(`${one}- 계정: tester2\n- 계정: tester3\n`)).toContain("a needs at most one non-empty `- 계정:` line")
     expect(reason(`${one}- 계정:\n`)).toContain("a needs at most one non-empty `- 계정:` line")
   })
 
-  test("a check gives its steps and expectation as indented items, its kind as 변경 or 대조, and why its data was chosen", () => {
+  test("a check gives its steps and expectation as indented items and why its data was chosen; a 구분 line of a plan from before is ignored", () => {
     const listed = "## e2e 확인\n\n### a\n- 제목: 정상 회원\n- 구분: 대조\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원상세\n- 할 일:\n  1. /member를 연다\n  2. 회원 - 정상을 본다\n- 기대:\n  - 일반\n  - 앱: 그대로\n- 참고: 정상 회원은 1001\n- 저장: 없음\n"
-    expect(parseChecks(listed)).toEqual({ checks: [{ name: "a", title: "정상 회원", kind: "대조", app: "admin", page: "회원상세", route: "회원 > 회원상세", todo: "/member를 연다\n회원 - 정상을 본다", expect: "일반\n앱: 그대로", reference: "정상 회원은 1001", saves: false }] })
+    expect(parseChecks(listed)).toEqual({ checks: [{ name: "a", title: "정상 회원", app: "admin", page: "회원상세", route: "회원 > 회원상세", todo: "/member를 연다\n회원 - 정상을 본다", expect: "일반\n앱: 그대로", reference: "정상 회원은 1001", saves: false }] })
     const reason = (text: string) => (parseChecks(text) as { reason?: string }).reason ?? ""
-    expect(reason(listed.replace("- 구분: 대조", "- 구분: 비교"))).toContain("a says `- 구분: 비교`, not 변경 or 대조")
+    expect(parseChecks(listed.replace("- 구분: 대조", "- 구분: 비교"))).toEqual(parseChecks(listed))
+    expect(parseChecks(listed.replace("- 구분: 대조\n", ""))).toEqual(parseChecks(listed))
     expect(reason(listed.replace("  1. /member를 연다\n  2. 회원 - 정상을 본다\n", ""))).toContain("a needs exactly one non-empty line of `- 할 일:`")
     expect(reason(listed.replace("- 제목: 정상 회원\n", ""))).toContain("a needs exactly one non-empty line of `- 제목:`")
     expect(reason(listed.replace("- 참고: 정상 회원은 1001", "- 참고:"))).toContain("a needs at most one non-empty `- 참고:` line")
@@ -96,7 +97,7 @@ describe("agent/plan.md's checks and cover (D168)", () => {
 
   test("a check may name the files its screen runs on, on one line or more", () => {
     const one = "## e2e 확인\n\n### a\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: x\n- 기대: y\n- 저장: 없음\n"
-    expect(parseChecks(`${one}- 파일: \`src/login.ts\`, src/view.ts\n- 파일: fix.sql\n`)).toEqual({ checks: [{ name: "a", title: "t", kind: "변경", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "x", expect: "y", saves: false, files: ["src/login.ts", "src/view.ts", "fix.sql"] }] })
+    expect(parseChecks(`${one}- 파일: \`src/login.ts\`, src/view.ts\n- 파일: fix.sql\n`)).toEqual({ checks: [{ name: "a", title: "t", app: "admin", page: "회원상세", route: "회원 > 회원관리 > 회원상세", todo: "x", expect: "y", saves: false, files: ["src/login.ts", "src/view.ts", "fix.sql"] }] })
     expect((parseChecks(`${one}- 파일: src/login.ts,\n`) as { reason?: string }).reason).toContain("a has an empty file on a `- 파일:` line")
   })
 
@@ -424,8 +425,8 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
 
   test("with checks, passing work qa stops in qa-integration: the hook writes the checklist by page and runs nothing", async ($, on) => {
     const files = filesWith({ ...E2E, apps: { ...APPS, admin: { ...APPS.admin, note: "로그인 뒤 환영 안내는 [건너뛰기]" } } })
-    const detail = { ...CHECKS[0]!, title: "휴면 회원의 회원유형", kind: "변경" as const, todo: "/member/detail를 연다\n회원 테스트회원A를 검색해 회원유형을 본다", expect: "우수회원만 체크\n네 라디오가 모두 비활성", reference: "테스트회원A는 휴면 회원" }
-    world(on, files, undefined, { ...RUN, checks: [detail, { ...detail, name: "detail-control", title: "정상 회원의 회원유형", kind: "대조" as const, account: "tester2" }, CHECKS[1]] }, host())
+    const detail = { ...CHECKS[0]!, title: "휴면 회원의 회원유형", todo: "/member/detail를 연다\n회원 테스트회원A를 검색해 회원유형을 본다", expect: "우수회원만 체크\n네 라디오가 모두 비활성", reference: "테스트회원A는 휴면 회원" }
+    world(on, files, undefined, { ...RUN, checks: [detail, { ...detail, name: "detail-control", title: "정상 회원의 회원유형", account: "tester2" }, CHECKS[1]] }, host())
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain(`the hook wrote the integration test checklist ${LIST}, and nothing ran. Tell the user, then stop.`)
     expect(files[LIST]).toBe(
@@ -435,10 +436,10 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
         "- 브라우저 에이전트에 맡기려면: `/rein:e2e` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다\n" +
         "- 문제가 있으면: 메인 세션에 말하세요. build로 되돌릴 수 있습니다\n\n" +
         "## 회원상세\n\n- 접근: 회원 > 회원관리 > 회원상세\n- 앱: admin (http://localhost:8090)\n- 주의: 로그인 뒤 환영 안내는 [건너뛰기]\n\n" +
-        "- **휴면 회원의 회원유형** — 변경 확인 · `detail`\n  - 계정: 따로 없음 — admin 앱의 login 설정대로\n" +
+        "- **휴면 회원의 회원유형** · `detail`\n  - 계정: 따로 없음 — admin 앱의 login 설정대로\n" +
         "  - 할 일:\n    1. /member/detail를 연다\n    2. 회원 테스트회원A를 검색해 회원유형을 본다\n" +
         "  - 기대:\n    - [ ] 우수회원만 체크\n    - [ ] 네 라디오가 모두 비활성\n  - 참고: 테스트회원A는 휴면 회원\n\n" +
-        "- **정상 회원의 회원유형** — 대조군 (바뀌면 안 됨) · `detail-control`\n  - 계정: tester2\n" +
+        "- **정상 회원의 회원유형** · `detail-control`\n  - 계정: tester2\n" +
         "  - 할 일:\n    1. /member/detail를 연다\n    2. 회원 테스트회원A를 검색해 회원유형을 본다\n" +
         "  - 기대:\n    - [ ] 우수회원만 체크\n    - [ ] 네 라디오가 모두 비활성\n  - 참고: 테스트회원A는 휴면 회원\n\n" +
         "## (페이지 기록 없음)\n\n- 접근: (기록 없음)\n- 앱: mobile (http://localhost:3000)\n- 계정: 따로 없음 — mobile 앱의 login 설정대로\n\n" +
@@ -446,12 +447,12 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     )
     expect(files[LIST]).not.toContain("test-pass")
     expect(tick(files[LIST]!, "detail-control", "ego 통과")).toContain(
-      "- **정상 회원의 회원유형** — 대조군 (바뀌면 안 됨) · `detail-control` (ego 통과)\n  - 계정: tester2\n" +
+      "- **정상 회원의 회원유형** · `detail-control` (ego 통과)\n  - 계정: tester2\n" +
         "  - 할 일:\n    1. /member/detail를 연다\n    2. 회원 테스트회원A를 검색해 회원유형을 본다\n" +
         "  - 기대:\n    - [x] 우수회원만 체크\n    - [x] 네 라디오가 모두 비활성\n  - 참고: 테스트회원A는 휴면 회원\n\n" +
         "## (페이지 기록 없음)",
     )
-    expect(tick(files[LIST]!, "detail-control", "ego 통과")).toContain("- **휴면 회원의 회원유형** — 변경 확인 · `detail`\n")
+    expect(tick(files[LIST]!, "detail-control", "ego 통과")).toContain("- **휴면 회원의 회원유형** · `detail`\n")
     expect(tick(files[LIST]!, "detail-control", "ego 통과")).toContain("    - [ ] 우수회원만 체크\n")
     const ticked = tick(files[LIST]!, "detail-control", "ego 통과")
     expect(tick(ticked, "detail-control", "ego 통과")).toBe(ticked)
@@ -553,7 +554,7 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
   })
 
   test("a check the hook ticked, or with a box still empty, is not the user's", () => {
-    const text = "- **a** — 변경 확인 · `a`\n  - 기대:\n    - [x] y\n    - [ ] z\n\n- **b** — 대조군 (바뀌면 안 됨) · `b` (사용자가 기존 동작으로 판단)\n  - 기대:\n    - [x] y\n\n- **c**\n  - 기대:\n    - [x] y\n"
+    const text = "- **a** · `a`\n  - 기대:\n    - [x] y\n    - [ ] z\n\n- **b** · `b` (사용자가 기존 동작으로 판단)\n  - 기대:\n    - [x] y\n\n- **c**\n  - 기대:\n    - [x] y\n"
     expect(["a", "b", "c", "d"].map(name => handChecked(text, name))).toEqual([false, false, true, false])
   })
 
@@ -567,9 +568,9 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     expect(carriedTick({ ...aside, carried: true, cleared: true })).toBe("[이전 통과 유지 — 코드가 바뀌었지만 영향 없다고 판정 (agent/impact.md)](agent/e2e.md#b)")
     expect(carriedTick({ name: "b", minutes: 5, spent: 0, verdict: "통과", checked: true, carried: true })).toBe("이전 통과 유지 — 파일 변경 없음")
     expect(carriedTick({ ...ego, evidence: undefined, carried: true })).toBe("이전 통과 유지 — 파일 변경 없음")
-    const text = "- **a** — 변경 확인 · `a`\n  - 기대:\n    - [ ] y\n    - [ ] z\n\n- **b**\n  - 기대:\n    - [ ] y\n"
+    const text = "- **a** · `a`\n  - 기대:\n    - [ ] y\n    - [ ] z\n\n- **b**\n  - 기대:\n    - [ ] y\n"
     const ticked = tick(tick(text, "a", egoTick({ ...ego, name: "a", evidence: "agent/evidence/a/1" })), "b", egoTick({ ...ego, name: "b", evidence: "agent/evidence/b/1" }))
-    expect(ticked).toBe("- **a** — 변경 확인 · `a` ([ego 통과](agent/evidence/a/1/judge.md))\n  - 기대:\n    - [x] y\n    - [x] z\n\n- **b** ([ego 통과](agent/evidence/b/1/judge.md))\n  - 기대:\n    - [x] y\n")
+    expect(ticked).toBe("- **a** · `a` ([ego 통과](agent/evidence/a/1/judge.md))\n  - 기대:\n    - [x] y\n    - [x] z\n\n- **b** ([ego 통과](agent/evidence/b/1/judge.md))\n  - 기대:\n    - [x] y\n")
     expect(["a", "b"].map(name => [handChecked(ticked, name), allChecked(ticked, name)])).toEqual([[false, true], [false, true]])
     expect(tick(ticked, "a", "ego 통과")).toBe(ticked)
     // the person unchecks a box the hook checked: the check runs again.
