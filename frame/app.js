@@ -2718,7 +2718,11 @@ const RQ_IMAGE = /^request-\d+\.[a-z]+$/
 const RQ_LINE = /^!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)$/
 const rqKey = (p, id) => `${p}/${id}`
 const rqUrl = (r, name) => `/reqfiles/${[r.project, r.id, name].map(enc).join("/")}`
-const rqFig = (r, name) => `<figure contenteditable="false" data-name="${esc(name)}"><img src="${esc(rqUrl(r, name))}" alt="" draggable="false"><figcaption>${esc(name)}</figcaption><button type="button" class="x" data-qrmfig aria-label="이미지 빼기">×</button></figure>`
+// a name is given to another image when a save numbers them again or an upload
+// takes the name of one a save removed, and the page shows an image it loaded
+// before under the same URL whatever no-store says: each figure gets its own URL
+let rqFigN = 0
+const rqFig = (r, name) => `<figure contenteditable="false" data-name="${esc(name)}"><img src="${esc(`${rqUrl(r, name)}?v=${++rqFigN}`)}" alt="" draggable="false"><figcaption>${esc(name)}</figcaption><button type="button" class="x" data-qrmfig aria-label="이미지 빼기">×</button></figure>`
 
 // the body as the editor shows it: a line per row, an image where its reference stands
 function bodyHtml(r, body) {
