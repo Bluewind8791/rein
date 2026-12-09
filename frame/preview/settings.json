@@ -1,0 +1,27 @@
+{
+  "hub": { "v": 1, "server": "http://hub.example.test:7380", "reachable": true, "checkedAt": "2026-11-26T14:58:00+09:00", "lastOkAt": "2026-11-26T14:58:00+09:00", "error": null, "unsent": 0, "unsentRuns": 0, "sending": false, "lost": [], "collisions": [], "conflicts": [], "canStart": true, "hubRoot": "D:\\rein-hub" },
+  "settings": {
+    "catalog": {
+      "at": "2026-11-26T14:30:00+09:00",
+      "updated": 2,
+      "conflicts": [{ "tree": "shop/knowledge/member", "path": "shop/knowledge/member/signup.md", "copy": ".hub/conflict/shop/knowledge/member/signup.md" }],
+      "pathsChanged": [{ "path": "shop/rules/order-admin/list-page.md", "local": "paths:\n  - src/admin/order/**", "hub": "paths:\n  - admin/order/**" }],
+      "projects": [{ "project": "shop", "domains": [
+        { "domain": "member", "rules": 4, "knowledge": 3, "conflicts": 1, "pathsChanged": 0 },
+        { "domain": "order-admin", "rules": 6, "knowledge": 12, "conflicts": 0, "pathsChanged": 1 }
+      ] }],
+      "shared": ["code-comments.md", "commit-message.md", "test-naming.md"],
+      "checkouts": []
+    },
+    "repos": [
+      { "path": "D:/work/shop-admin", "name": "shop-admin", "projects": ["shop"], "problem": null, "config": {
+        "qa": ["npm run typecheck", "npm test"], "precheck": ["npm run typecheck"], "setup": ["npm ci"],
+        "e2e": { "apps": [
+          { "name": "admin", "url": "http://localhost:5173", "android": null, "login": true, "profile": "Tester1" },
+          { "name": "mobile", "url": "http://localhost:3000", "android": null, "login": true, "profile": null }
+        ], "production": ["shop.example.com", "*.shop.example.com"], "backends": ["localhost:8080"], "timeout": null } } },
+      { "path": "D:/work/shop-api", "name": "shop-api", "projects": ["shop"], "problem": null, "config": { "qa": ["./gradlew test"], "precheck": [], "setup": [], "e2e": null } },
+      { "path": "D:/work/billing-api", "name": "billing-api", "projects": ["shop"], "problem": "missing", "config": null }
+    ]
+  }
+}

@@ -341,7 +341,7 @@ describe("hub (D219-D222)", () => {
     const refused = { reachable: true, lastOkAt: "2026-11-18T08:00:00.000Z", error: "the hub answered 405 for proj/a: method not allowed", unsent: 4 }
     Object.assign(files, statusFile(refused))
     const s = (await $.tool.call(STATUS)) as { result: string }
-    expect(s.result).toContain(`Hub ${SERVER}: reached 2026-11-18T08:00:00.000Z, 올리지 못함 4건 (the hub answered 405 for proj/a: method not allowed); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the hub PC's frame page restarts it. Tell the user.`)
+    expect(s.result).toContain(`Hub ${SERVER}: reached 2026-11-18T08:00:00.000Z, 올리지 못함 4건 (the hub answered 405 for proj/a: method not allowed); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the 설정 page of the hub PC's frame restarts it. Tell the user.`)
     // while a file is being sent the error is an earlier one's
     Object.assign(files, statusFile({ ...refused, sending: "proj/a/1-spec.md" }))
     const busy = (await $.tool.call(STATUS)) as { result: string }

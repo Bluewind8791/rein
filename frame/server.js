@@ -23,6 +23,7 @@ const { spawn } = require("child_process")
 const { makeView, send, json, readJson } = require("./view.js")
 const { serverOf, hubRootOf } = require("./sync.js")
 const { makeUploader } = require("./uploader.js")
+const { catalogOf, reposOf } = require("./settings.js")
 
 const ROOT = path.resolve(process.env.REIN_HOME || path.join(os.homedir(), ".rein"))
 // how two servers tell they serve the same root (Windows paths ignore case)
@@ -47,17 +48,21 @@ const VERSION = (readJson(path.join(__dirname, "..", ".claude-plugin", "plugin.j
 let uploader = null
 
 // the runs, the page and the checklist writes; the run list carries the
-// uploader's status as hub, with canStart on the PC that runs the hub. A run
+// uploader's status as hub, with canStart and the hub's folder on the PC that
+// runs the hub. A run
 // the page moved or deleted is moved or deleted on the hub too.
 const view = makeView({
   root: ROOT,
-  extra: () => ({ hub: uploader ? { ...uploader.status(), canStart: hubRootOf(ROOT) !== null } : null }),
+  extra: () => {
+    const hubRoot = hubRootOf(ROOT)
+    return { hub: uploader ? { ...uploader.status(), canStart: hubRoot !== null, hubRoot } : null }
+  },
   onRun: op => uploader && uploader.follow(op),
 })
 
 // the hub on this PC, when sync.json names its folder (hubRoot): looked at
 // every HUB_CHECK_MS and started again when its process is gone, or at once
-// from the page's button
+// from the 설정 page's button
 const HUB_CHECK_MS = 60 * 1000
 
 const portOf = server => {
@@ -83,7 +88,7 @@ async function startHub() {
   return true
 }
 
-// the page's restart button: stop the hub this PC runs and start it again
+// the 설정 page's restart button: stop the hub this PC runs and start it again
 // from this copy, so a hub started before an update runs the code it has
 // now. The pid comes from the hub's hub.json, and only while something
 // listens at the address the hub wrote beside it there; false when no hub
@@ -135,6 +140,8 @@ function handler(port) {
       }
       if (req.method === "POST" && p === "/api/hub/start") return json(res, 200, { ok: true, started: await startHub() })
       if (req.method === "POST" && p === "/api/hub/restart") return json(res, 200, { ok: true, restarted: await restartHub() })
+      // the 설정 page's 도메인 카탈로그 and 프로젝트 검증 명령
+      if (req.method === "GET" && p === "/api/settings") return json(res, 200, { catalog: catalogOf(ROOT), repos: reposOf(ROOT) })
       if (req.method === "POST" && p === "/api/quit") {
         res.on("finish", quit)
         return json(res, 200, { ok: true })

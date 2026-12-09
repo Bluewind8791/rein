@@ -279,10 +279,6 @@ a.hubst[href]:hover { text-decoration: underline; }
 .hubst.off { color: var(--work); }
 .hubst.off::before { background: var(--work); }
 .hubst .wd { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); flex: none; }
-/* on the PC that runs the hub, while it is not reached: start it */
-.hubgo { flex: none; padding: 1px 8px; border: 1px solid var(--work); border-radius: 4px; color: var(--work); }
-.hubgo[hidden] { display: none; }
-.hubgo:disabled { opacity: .6; cursor: default; }
 
 /* left: the explorer, a status card over the stage tree */
 .body { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; }
@@ -717,6 +713,102 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .doc.ckdoc { max-width: 1080px; }
 .xh .rlx.fold { margin: 0 0 0 auto; }
 .pane > .doc { padding-top: 22px; }
+
+/* the 설정 page, in place of the explorer and editor: its parts listed left,
+   the part picked on the right (허브 서버, 도메인 카탈로그, 프로젝트 검증 명령) */
+.settings[hidden] { display: none; }
+.settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 0; background: var(--paper2); }
+.setnav { border-right: 1px solid var(--line); background: var(--paper); overflow-y: auto; padding: 20px 10px; display: flex; flex-direction: column; gap: 2px; }
+.setnav .sh { font-size: 12px; font-weight: 600; color: var(--mute); padding: 0 8px 8px; }
+.setnav a { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 12.5px; color: var(--ink2); }
+.setnav a:hover { background: var(--hover); text-decoration: none; }
+.setnav a.on { background: var(--nowbg); color: var(--now-ink); }
+.setnav .d { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+.setnav .d.done { background: var(--done); } .setnav .d.work { background: var(--work); } .setnav .d.now { background: var(--now); }
+.setnav .sbad { margin-left: auto; padding: 0 6px; border-radius: 7px; background: var(--badbg); color: var(--bad-ink); font: 600 10.5px/16px var(--mono); }
+.setnav .n { margin-left: auto; font: 11.5px var(--mono); color: var(--mute); }
+.setmain { min-height: 0; overflow-y: auto; padding: 26px 36px 36px; display: flex; flex-direction: column; gap: 14px; }
+.setmain > * { max-width: 900px; flex: none; }
+.setmain code { font: 12px var(--mono); }
+.setmain h1 { margin: 0; font-size: 22px; font-weight: 700; }
+.setmain h2 { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
+.setmain h2 .mono { font-size: 12.5px; font-weight: 400; color: var(--mute); }
+.shd { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.shd > div { flex: 1 1 320px; min-width: 0; }
+.shd p { margin: 2px 0 0; color: var(--ink2); }
+.smeta { font-size: 12.5px; color: var(--ink2); }
+.snone, .snote { margin: 0; color: var(--ink2); font-size: 12.5px; }
+.snote { margin-top: -8px; }
+.se2e .snote { margin: 0; }
+/* the hub: its state over four figures, then what is wrong, then what the button does */
+.sethub { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.shead { display: flex; align-items: center; gap: 18px; padding: 22px 24px; border-bottom: 1px solid var(--line); }
+.sethub.done .shead { background: var(--donebg); border-color: var(--doneln); }
+.sethub.work .shead { background: var(--workbg); border-color: var(--workln); }
+.sethub.now .shead { background: var(--nowbg); border-color: var(--nowln); }
+.sethub.none .shead { border-bottom: 0; }
+.sic { width: 44px; height: 44px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+.sic .d { width: 14px; height: 14px; border-radius: 50%; background: var(--dim); }
+.sethub.done .sic .d { background: var(--done); } .sethub.work .sic .d { background: var(--work); } .sethub.now .sic .d { background: var(--now); }
+.sti { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sti b { font-size: 18px; }
+.sethub.done .sti b { color: var(--done-ink); } .sethub.work .sti b { color: var(--work-ink); } .sethub.now .sti b { color: var(--now-ink); }
+.sti .mono { font-size: 12.5px; overflow-wrap: anywhere; }
+.sti > span:not(.mono) { color: var(--ink2); }
+.setbtn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: 1px solid var(--line3); border-radius: 6px; background: var(--card); color: var(--ink); white-space: nowrap; }
+.setbtn:hover { background: var(--hover); }
+.setbtn.warn { border-color: var(--work); color: var(--work-ink); }
+.setbtn:disabled { opacity: .6; cursor: default; }
+.setbtn svg { width: 14px; height: 14px; }
+.stiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stile { padding: 16px 24px; display: flex; flex-direction: column; min-width: 0; }
+.stile + .stile { border-left: 1px solid var(--line2); }
+.stile > span { color: var(--mute); font-size: 12px; }
+.stile b { font-size: 16px; font-weight: 500; }
+.stile small { font-size: 11.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.swarn { margin: 0; padding: 10px 24px 10px 40px; border-top: 1px solid var(--line2); color: var(--bad-ink); font-size: 12.5px; }
+.sfoot { margin: 0; padding: 12px 24px; border-top: 1px solid var(--line2); color: var(--ink2); font-size: 12.5px; }
+/* the catalog's conflicts and a repository without a usable config */
+.sbox { border-radius: 10px; padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.sbox.bad { background: var(--badbg); border: 1px solid var(--bad); }
+.sbox b { font-size: 13px; color: var(--bad-ink); }
+.ssub { color: var(--ink2); }
+.spill { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+.spill.done { background: var(--donebg); color: var(--done-ink); } .spill.work { background: var(--workbg); color: var(--work-ink); } .spill.bad { background: var(--badbg); color: var(--bad-ink); }
+.stbl { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 12.5px; }
+.stbl th, .stbl td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line2); vertical-align: top; overflow-wrap: anywhere; }
+.stbl thead th { font-size: 12px; font-weight: 600; color: var(--mute); background: var(--paper2); }
+.stbl tbody th { font-weight: 500; }
+.stbl tbody tr:last-child th, .stbl tbody tr:last-child td { border-bottom: 0; }
+.stbl pre { margin: 0; font: 12px var(--mono); white-space: pre-wrap; }
+.schips, .shosts { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
+.schips .mono { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-size: 12.5px; }
+.shosts { font-size: 12.5px; }
+.shosts > span:first-child { color: var(--mute); width: 64px; }
+.shosts .mono { padding: 1px 8px; border-radius: 6px; font-size: 12px; background: var(--hover); }
+.shosts .mono.bad { background: var(--badbg); color: var(--bad-ink); }
+.srepo { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.srepo.work { background: var(--workbg); border-color: var(--workln); }
+.srepo.gone { background: var(--paper2); }
+.srepo > p { margin: 0; font-size: 12.5px; color: var(--ink2); }
+.srhead { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.srhead h2 { margin: 0; }
+.srhead .mono { font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }
+.srhead .sproj { margin-left: auto; font-size: 12px; color: var(--mute); }
+.srows { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px 16px; }
+.slbl { color: var(--mute); font-size: 12px; padding-top: 4px; }
+.scmds { display: flex; flex-direction: column; gap: 4px; }
+.scmds code { padding: 6px 10px; background: var(--paper2); border: 1px solid var(--line2); border-radius: 6px; overflow-wrap: anywhere; }
+.se2e { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (max-width: 760px) {
+  .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .setnav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 10px; }
+  .setnav .sh { width: 100%; padding-bottom: 4px; }
+  .setmain { padding: 18px 16px 32px; }
+  .shead { flex-wrap: wrap; }
+  .stiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srows { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 
 /* the 워크플로우 안내 page (guide.js), in place of the explorer and editor: the stage map and a card
    per stage, or one stage's steps with the one picked explained on the right */

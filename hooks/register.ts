@@ -1070,7 +1070,7 @@ async function hubLines($: EngineInterface): Promise<string> {
   const head = st.reachable === false
     ? `Hub ${hub.server}: 서버에 닿지 않음, 미전송 ${unsent}건 (last reached ${st.lastOkAt ?? "never"}${st.error ? `; ${clip(st.error)}` : ""})`
     : refused
-      ? `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, 올리지 못함 ${unsent}건 (${clip(st.error!)}); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the hub PC's frame page restarts it. Tell the user.`
+      ? `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, 올리지 못함 ${unsent}건 (${clip(st.error!)}); they are tried again at the next comparison. A hub started before a plugin update may refuse what this one sends: 「허브 재시작」 on the 설정 page of the hub PC's frame restarts it. Tell the user.`
       : `Hub ${hub.server}: reached ${st.lastOkAt ?? st.checkedAt ?? st.at}, ${unsent > 0 ? `${unsent} files still to send` : "nothing unsent"}`
   const project = await projectName($)
   const lines = [

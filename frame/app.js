@@ -30,6 +30,10 @@ const RUNS_HASH = "~runs"
 const REQ_HASH = "~requests"
 // the location hash of the 워크플로우 안내 page, followed by /<stage> of the stage shown
 const GUIDE_HASH = "~guide"
+// the location hash of the 설정 page, followed by /<part> of the part shown
+const SET_HASH = "~settings"
+// the 설정 page's parts, as its left list has them
+const SET_PARTS = [["hub", "허브 서버"], ["catalog", "도메인 카탈로그"], ["config", "프로젝트 검증 명령"]]
 // cards a group of the all-runs page shows before 더 보기
 const LIST_MAX = 6
 
@@ -90,6 +94,7 @@ const stgOpen = new Map()
 // ---------- location hash: #<project>/<slug>/<artifact>[/md][&r=<artifact on the right>] ----------
 // the all-runs page: #~runs (RUNS_HASH); the new-request page: #~requests[/<project>/<id>] (REQ_HASH);
 // the 워크플로우 안내 page: #~guide[/<stage>] (GUIDE_HASH)
+// the 설정 page: #~settings/<part> (SET_HASH)
 
 function readHash() {
   const de = (s) => {
@@ -104,6 +109,10 @@ function readHash() {
   if (main === GUIDE_HASH || main.startsWith(GUIDE_HASH + "/")) {
     const gs = de(main.split("/")[1] || "")
     return { project: null, slug: null, key: null, view: null, side: null, list: false, guide: true, gs: Guide.has(gs) ? gs : null }
+  }
+  if (main === SET_HASH || main.startsWith(SET_HASH + "/")) {
+    const part = de(main.split("/")[1] || "")
+    return { project: null, slug: null, key: null, view: null, side: null, list: false, settings: true, part: SET_PARTS.some(([k]) => k === part) ? part : "hub" }
   }
   const p = main.split("/").map(de)
   return { project: p[0] || null, slug: p[1] || null, key: p[2] || null, view: p[3] === "md" || p[3] === "html" ? p[3] : null, side: r ? de(r) || null : null, list: false }
@@ -121,6 +130,11 @@ function writeHash() {
   }
   if (sel.guide) {
     const h = "#" + GUIDE_HASH + (sel.gs ? "/" + sel.gs : "")
+    if (location.hash !== h) history.replaceState(null, "", h)
+    return
+  }
+  if (sel.settings) {
+    const h = "#" + SET_HASH + "/" + sel.part
     if (location.hash !== h) history.replaceState(null, "", h)
     return
   }
@@ -280,7 +294,7 @@ function closeRtab(id) {
   const r = runById().get(id)
   if (r && r.state === "active") rtabs.shut[id] = r.status
   saveRtabs()
-  const shown = sel.reqs ? REQ_HASH : sel.list || sel.guide ? null : `${sel.project}/${sel.slug}`
+  const shown = sel.reqs ? REQ_HASH : sel.list || sel.guide || sel.settings ? null : `${sel.project}/${sel.slug}`
   if (id !== shown) return renderTop(findRun(sel.project, sel.slug))
   // the 새 요청 tab gives way to the run it was opened from, when that still has a tab
   if (id === REQ_HASH && lastRun && rtabs.open.includes(`${lastRun.project}/${lastRun.slug}`)) {
@@ -345,24 +359,27 @@ const fileUrl = (run, name) => `/files/${[run.project, run.state, run.slug, ...n
 const fileAct = (name) => (!ro && OPENABLE.has(extOf(name)) ? ["data-open", "열기"] : ["download", "내려받기"])
 
 function render() {
-  // the hub's page writes nothing, so it has no requests
-  if (ro && sel.reqs) sel = { project: null, slug: null, key: null, view: null, side: null, list: false }
+  // the hub's page writes nothing, so it has no requests, and no settings:
+  // they are of the PC whose page it is
+  if (ro && (sel.reqs || sel.settings)) sel = { project: null, slug: null, key: null, view: null, side: null, list: false }
   const list = !!sel.list
   const reqs = !!sel.reqs
   const guide = !!sel.guide
+  const settings = !!sel.settings
   if (onReqs && !reqs) leaveRequest()
   onReqs = reqs
-  document.querySelector(".body").hidden = list || reqs || guide
+  document.querySelector(".body").hidden = list || reqs || guide || settings
   $("runs").hidden = !list
   $("reqs").hidden = !reqs
   $("guide").hidden = !guide
+  $("settings").hidden = !settings
   syncRtabs()
-  const run = list || reqs || guide ? null : resolve()
+  const run = list || reqs || guide || settings ? null : resolve()
   if (run) openRtab(runId(run))
   if (reqs && allRequests().length) openRtab(REQ_HASH)
   const active = activeRuns()
   fav = active.some((r) => r.status === "halt") ? "halt" : active.some((r) => r.status === "ask") ? "idle" : active.length ? "walk" : "done"
-  document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : guide ? "워크플로우 안내 · Rein" : "Rein"
+  document.title = run ? `${run.slug} · Rein` : list ? "작업 기록 · Rein" : reqs ? "새 요청 · Rein" : guide ? "워크플로우 안내 · Rein" : settings ? "설정 · Rein" : "Rein"
   renderTop(run)
   renderHub()
   renderStatus(run)
@@ -378,6 +395,12 @@ function render() {
   }
   if (guide) {
     Guide.render($("guide"), sel.gs)
+    writeHash()
+    return tick()
+  }
+  if (settings) {
+    renderSettings()
+    if (Date.now() - setAt > SET_MS) loadSettings()
     writeHash()
     return tick()
   }
@@ -415,23 +438,28 @@ const ICON = {
   req: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>`,
   flow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 5h7a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h7"/></svg>`,
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
+  gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>`,
 }
 
 // the run tabs, with the 새 요청 page's tab among them, and the icon rail:
-// run | 새 요청 (not on the hub's page) | 작업 기록, 워크플로우 안내 and the theme at its foot
+// run | 새 요청 (not on the hub's page) | 작업 기록, 워크플로우 안내, the theme and
+// 설정 (not on the hub's page) at its foot
 let rtabOn = null // "<project>/<slug>" (or REQ_HASH) of the tab last shown as on
 function renderTop(run) {
   document.querySelector(".brand").textContent = ro ? "HUB" : "REIN"
   const list = !!sel.list
   const reqs = !!sel.reqs
   const guide = !!sel.guide
+  const settings = !!sel.settings
   const nreq = allRequests().length
   const btn = (attr, on, label, icon, count) => `<button type="button" ${attr} class="${on ? "on" : ""}" title="${label}" aria-label="${label}">${icon}${count ? `<span class="n">${count}</span>` : ""}</button>`
-  setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs && !guide, "run", ICON.run, 0) +
+  setHTML($("arail"), btn(`data-mode="run"`, !list && !reqs && !guide && !settings, "run", ICON.run, 0) +
     (ro ? "" : btn(`data-reqs`, reqs, `새 요청 ${nreq}`, ICON.req, nreq)) +
     btn(`data-allruns`, list, `작업 기록 ${allRuns().length}`, ICON.all, allRuns().length) +
     btn(`data-guide`, guide, "워크플로우 안내", ICON.flow, 0) +
-    `<button type="button" class="theme" id="theme"></button>`)
+    `<button type="button" class="theme" id="theme"></button>` +
+    (ro ? "" : btn(`data-settings`, settings, "설정", ICON.gear, 0)))
   const m = runById()
   setHTML($("tabs"), rtabs.open.map((id) => {
     if (id === REQ_HASH) {
@@ -482,6 +510,7 @@ function renderStatus(run) {
   } else if (sel.list) parts.push(`<span>작업 기록 ${allRuns().length}</span>`)
   else if (sel.reqs) parts.push(`<span>새 요청 ${allRequests().length}</span>`)
   else if (sel.guide) parts.push(`<span>워크플로우 안내${sel.gs ? ` · ${sel.gs}` : ""}</span>`)
+  else if (sel.settings) parts.push(`<span>설정 · ${SET_PARTS.find(([k]) => k === sel.part)[1]}</span>`)
   parts.push(`<span>진행 중 run ${activeRuns().length}</span>`)
   setHTML($("sinfo"), parts.join(""))
 }
@@ -510,31 +539,7 @@ function renderHub() {
   b.classList.toggle("off", off || refused)
   if (hub.reachable) b.href = hub.server
   else b.removeAttribute("href")
-  const go = $("hubgo")
-  go.hidden = !(hub.canStart && (off || hub.reachable))
-  go.disabled = Date.now() < hubStarting
-  go.textContent = off ? (go.disabled ? "허브 서버 켜는 중…" : "허브 서버 켜기") : go.disabled ? "허브 재시작 중…" : "허브 재시작"
 }
-
-// until when the start button waits for the hub it started (ms)
-let hubStarting = 0
-
-// the hub PC's button: the frame server starts the hub, or stops it and
-// starts it again while it runs, and the badge turns when the uploader
-// reaches it
-$("hubgo").addEventListener("click", async () => {
-  const restart = hub && hub.reachable !== false
-  hubStarting = Date.now() + 15000
-  renderHub()
-  setTimeout(renderHub, 15000)
-  try {
-    const res = await fetch(restart ? "/api/hub/restart" : "/api/hub/start", { method: "POST" })
-    if (!res.ok) throw new Error(String(res.status))
-  } catch {
-    hubStarting = 0
-    renderHub()
-  }
-})
 
 // the all-runs page (작업 기록): a card per run, grouped by state, saying what
 // each run was for; with more than one project (and on the hub) each card
@@ -2668,18 +2673,24 @@ function tick() {
 $("arail").addEventListener("click", (e) => {
   if (e.target.closest("[data-allruns]")) {
     if (sel.list) return
-    if (!sel.reqs && !sel.guide) lastRun = { ...sel }
+    if (!sel.reqs && !sel.guide && !sel.settings) lastRun = { ...sel }
     sel = { project: null, slug: null, key: null, view: null, side: null, list: true }
     return render()
   }
   if (e.target.closest("[data-reqs]")) return showReqs()
   if (e.target.closest("[data-guide]")) {
     if (sel.guide && !sel.gs) return
-    if (!sel.list && !sel.reqs && !sel.guide) lastRun = { ...sel }
+    if (!sel.list && !sel.reqs && !sel.guide && !sel.settings) lastRun = { ...sel }
     sel = { project: null, slug: null, key: null, view: null, side: null, list: false, guide: true, gs: null }
     return render()
   }
-  if (!e.target.closest("[data-mode]") || !(sel.list || sel.reqs || sel.guide)) return
+  if (e.target.closest("[data-settings]")) {
+    if (sel.settings) return
+    if (!sel.list && !sel.reqs && !sel.guide) lastRun = { ...sel }
+    sel = { project: null, slug: null, key: null, view: null, side: null, list: false, settings: true, part: "hub" }
+    return render()
+  }
+  if (!e.target.closest("[data-mode]") || !(sel.list || sel.reqs || sel.guide || sel.settings)) return
   // the run left for the all-runs page, unless its tab was closed since
   const back = lastRun && rtabs.open.includes(`${lastRun.project}/${lastRun.slug}`)
   sel = back ? { ...lastRun, list: false } : { project: null, slug: null, key: null, view: null, side: null, list: false }
@@ -2689,7 +2700,7 @@ $("arail").addEventListener("click", (e) => {
 // the 새 요청 page, from its icon or its tab
 function showReqs() {
   if (sel.reqs) return
-  if (!sel.list && !sel.guide) lastRun = { ...sel }
+  if (!sel.list && !sel.guide && !sel.settings) lastRun = { ...sel }
   sel = { project: null, slug: null, key: null, view: null, side: null, list: false, reqs: true, rp: null, rid: null }
   render()
 }
@@ -2697,6 +2708,171 @@ function showReqs() {
 // the 워크플로우 안내 page (guide.js): its stage links change the hash; the mode and the step picked render here
 $("guide").addEventListener("click", (e) => {
   if (Guide.click(e, $("guide"))) render()
+})
+
+// ---------- the 설정 page ----------
+// This PC's settings, in place of the explorer and editor: the hub server
+// (from the run list's hub, with its start and restart button on the hub
+// PC), the domain catalog and each repository's verify commands (both from
+// /api/settings, settings.js). All read only but the button: /rein:setup
+// changes them.
+
+let setInfo = null // /api/settings: { catalog, repos }
+let setAt = 0 // when it was last asked for
+let setLoading = false
+// it is asked for again when the page is drawn after a change, at most this often
+const SET_MS = 2000
+
+async function loadSettings() {
+  if (setLoading) return
+  setLoading = true
+  setAt = Date.now()
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store" })
+    if (res.ok) setInfo = await res.json()
+  } catch {}
+  setLoading = false
+  if (sel.settings) renderSettings()
+}
+
+// until when the button waits for the hub it started or restarted (ms), and which
+let hubStarting = 0
+let hubRestarting = false
+
+// the hub as the 설정 page names it: [tone, title]
+function hubState() {
+  if (Date.now() < hubStarting) return ["now", hubRestarting ? "허브 재시작 중…" : "허브 서버 켜는 중…"]
+  if (hub.reachable === false) return ["work", "서버에 닿지 않음"]
+  // reached, but the hub refused what waits
+  if (hub.unsent > 0 && hub.error && !hub.sending) return ["work", `올리지 못함 ${hub.unsent}건`]
+  if (hub.reachable) return ["done", "서버에 연결됨"]
+  return ["none", "서버 확인 중"]
+}
+
+function setHub() {
+  if (!hub) {
+    return `<section class="sethub none"><div class="shead"><span class="sic"><span class="d"></span></span><div class="sti"><b>허브 서버를 정하지 않았습니다</b>` +
+      `<span>다른 PC와 run·카탈로그를 주고받으려면 <code>/rein:setup</code>에서 허브 서버 주소를 정합니다.</span></div></div></section>`
+  }
+  const [tone, title] = hubState()
+  const off = hub.reachable === false
+  const waiting = Date.now() < hubStarting
+  // the hub PC's button: shown as the status bar's was, once the uploader knows whether it reaches the hub
+  const go = hub.canStart && (off || hub.reachable) ? `<button type="button" class="setbtn${off ? " warn" : ""}" data-hubgo${waiting ? " disabled" : ""}>${ICON.restart}${off ? (waiting ? "허브 서버 켜는 중…" : "허브 서버 켜기") : waiting ? "허브 재시작 중…" : "허브 재시작"}</button>` : ""
+  const addr = hub.reachable ? `<a class="mono" href="${esc(hub.server)}" target="_blank" rel="noopener">${esc(hub.server)}</a>` : `<span class="mono">${esc(hub.server)}</span>`
+  const warns = [
+    ...hub.lost.map((l) => `다른 PC가 가져간 run: ${l.project}/${l.runId} (${l.pc})`),
+    ...hub.collisions.map((c) => `이름이 겹친 run: ${c.project}/${c.runId} (${c.pc}의 다른 run)`),
+    ...hub.conflicts.map((c) => `충돌: ${c.kind} ${c.path || `${c.project}/${c.runId}`}`),
+  ]
+  const tile = (label, value, sub) => `<div class="stile"><span>${label}</span><b>${value}</b>${sub ? `<small class="mono">${sub}</small>` : ""}</div>`
+  const tiles = tile("마지막 연결", hub.lastOkAt ? `<span class="mono">${fmtDate(hub.lastOkAt)}</span>` : "없음") +
+    tile("미전송 파일", `<span class="mono">${hub.unsent}건</span>`, hub.unsent > 0 ? `run ${hub.unsentRuns}개` : "") +
+    tile("충돌 · 겹친 run", `<span class="mono">${warns.length}건</span>`) +
+    tile("이 PC", hub.canStart ? "허브 PC" : "허브 PC 아님", hub.hubRoot ? `허브 폴더 ${esc(hub.hubRoot)}` : "")
+  const issues = warns.length || hub.error
+    ? `<ul class="swarn">${hub.error ? `<li>오류: ${esc(hub.error)}</li>` : ""}${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
+    : ""
+  const foot = !hub.canStart
+    ? "허브를 켜거나 재시작하는 일은 허브 PC의 프레임 설정에서 합니다."
+    : off
+      ? "허브 서버 켜기는 이 PC에서 허브를 띄웁니다. 닿으면 미전송 파일이 올라갑니다."
+      : "허브 재시작은 허브를 껐다가 지금 플러그인의 코드로 다시 켭니다. 플러그인을 업데이트한 뒤 「올리지 못함」이 나오면 누릅니다. 그동안 다른 PC는 잠시 서버에 닿지 않습니다."
+  return `<section class="sethub ${tone}"><div class="shead"><span class="sic"><span class="d"></span></span><div class="sti"><b>${esc(title)}</b>${addr}</div>${go}</div>` +
+    `<div class="stiles">${tiles}</div>${issues}<p class="sfoot">${foot}</p></section>`
+}
+
+const setPill = (tone, text) => `<span class="spill ${tone}">${esc(text)}</span>`
+
+function setCatalog() {
+  const c = setInfo.catalog
+  const at = c.at ? `허브와 맞춰 본 때 <span class="mono">${fmtDate(c.at)}</span> · 받은 파일 ${c.updated}` : "허브와 아직 맞춰 보지 않았습니다"
+  const out = [`<div class="shd"><div><h1>도메인 카탈로그</h1><p>허브 서버의 룰·지식 가운데 이 PC가 받은 것입니다. 받거나 빼는 일은 <code>/rein:setup</code>에서 합니다.</p></div><span class="smeta">${at}</span></div>`]
+  if (c.conflicts.length) {
+    out.push(`<section class="sbox bad"><b>충돌 ${c.conflicts.length}건: 이 PC와 허브가 같은 파일을 따로 고쳤습니다</b>` +
+      c.conflicts.map((x) => `<div class="mono">${esc(x.path || x.tree)}</div>${x.copy ? `<div class="ssub">허브 사본: <span class="mono">${esc(x.copy)}</span></div>` : `<div class="ssub">허브에서는 지워졌습니다</div>`}`).join("") +
+      `<div class="ssub">풀 때까지 이 파일은 허브와 맞춰지지 않습니다. <code>/rein:setup</code>에서 어느 쪽을 남길지 고릅니다.</div></section>`)
+  }
+  out.push(`<h2>프로젝트별 도메인</h2>`)
+  const rows = c.projects.flatMap((p) => p.domains.map((d) => {
+    const st = d.conflicts ? setPill("bad", `충돌 ${d.conflicts}`) : d.pathsChanged ? setPill("work", `paths 다름 ${d.pathsChanged}`) : c.at ? setPill("done", "맞음") : "—"
+    return `<tr><th scope="row" class="mono">${esc(p.project)}</th><td class="mono">${esc(d.domain)}</td><td class="mono">${d.rules}</td><td class="mono">${d.knowledge}</td><td>${st}</td></tr>`
+  }))
+  out.push(rows.length
+    ? `<table class="stbl"><thead><tr><th scope="col" style="width: 22%">프로젝트</th><th scope="col" style="width: 26%">도메인</th><th scope="col" style="width: 12%">룰</th><th scope="col" style="width: 12%">지식</th><th scope="col" style="width: 28%">허브와</th></tr></thead><tbody>${rows.join("")}</tbody></table>`
+    : `<p class="snone">받은 도메인이 없습니다. <code>/rein:setup</code>에서 고릅니다.</p>`)
+  if (c.pathsChanged.length) {
+    out.push(`<h2>paths가 허브와 다른 룰</h2><p class="snote">룰 본문은 허브 것을 받고 <code>paths:</code>는 이 PC 것을 남겼습니다. 저장소 구조가 달라서라면 그대로 두면 됩니다.</p>` +
+      `<table class="stbl"><thead><tr><th scope="col" style="width: 40%">룰</th><th scope="col" style="width: 30%">이 PC</th><th scope="col" style="width: 30%">허브</th></tr></thead><tbody>` +
+      c.pathsChanged.map((x) => `<tr><th scope="row" class="mono">${esc(x.path)}</th><td><pre>${esc(x.local || "없음")}</pre></td><td><pre>${esc(x.hub || "없음")}</pre></td></tr>`).join("") + `</tbody></table>`)
+  }
+  const chips = (names) => `<div class="schips">${names.map((n) => `<span class="mono">${esc(n)}</span>`).join("")}</div>`
+  out.push(`<h2>공용 룰 <span class="mono">${c.shared.length}</span></h2>` + (c.shared.length ? chips(c.shared) : `<p class="snone">없음</p>`))
+  if (c.checkouts.length) out.push(`<h2>받아 둔 도메인 사본 <span class="mono">${c.checkouts.length}</span></h2>` + chips(c.checkouts))
+  return out.join("")
+}
+
+const PROBLEM = {
+  missing: "<code>.rein/config.json</code>이 없어 run이 이 저장소에 워크트리를 만들 수 없습니다. 저장소에서 <code>/rein:setup</code>으로 만듭니다.",
+  invalid: "<code>.rein/config.json</code>을 JSON으로 읽을 수 없습니다. 저장소에서 <code>/rein:setup</code>으로 고칩니다.",
+  gone: "저장소 폴더가 없습니다. 옮겼거나 지운 저장소입니다.",
+}
+
+function setRepo(r) {
+  const head = `<div class="srhead"><h2>${esc(r.name)}</h2><span class="mono">${esc(r.path)}</span><span class="sproj">${r.projects.map(esc).join(", ")}</span></div>`
+  if (r.problem) return `<section class="srepo ${r.problem === "gone" ? "gone" : "work"}">${head}<p>${PROBLEM[r.problem]}</p></section>`
+  const c = r.config
+  const cmds = (list) => `<div class="scmds">${list.map((x) => `<code>${esc(x)}</code>`).join("")}</div>`
+  const row = (label, body) => `<span class="slbl">${label}</span>${body}`
+  const rows = [row("qa", c.qa.length ? cmds(c.qa) : `<span class="snone">없음</span>`)]
+  if (c.precheck.length) rows.push(row("precheck", cmds(c.precheck)))
+  if (c.e2e) {
+    const e = c.e2e
+    const apps = e.apps.map((a) => `<tr><th scope="row" class="mono">${esc(a.name)}</th><td class="mono">${a.android ? `Android · ${esc(a.android.avd || "?")} · ${esc(a.android.package || "?")}` : esc(a.url || "—")}</td><td>${a.login ? "있음" : "없음"}</td><td class="mono">${esc(a.profile || "—")}</td></tr>`).join("")
+    const hosts = (label, list, tone) => `<div class="shosts"><span>${label}</span>${list.length ? list.map((h) => `<span class="mono ${tone}">${esc(h)}</span>`).join("") : `<span class="snone">없음</span>`}</div>`
+    rows.push(row("e2e", `<div class="se2e"><table class="stbl"><thead><tr><th scope="col" style="width: 20%">앱</th><th scope="col" style="width: 46%">주소</th><th scope="col" style="width: 14%">로그인</th><th scope="col" style="width: 20%">프로필</th></tr></thead><tbody>${apps}</tbody></table>` +
+      hosts("운영 호스트", e.production, "bad") + hosts("백엔드", e.backends, "") + `<div class="snote">check 하나 최대 ${e.timeout || 30}분</div></div>`))
+  } else rows.push(row("e2e", `<span class="snone">없음. e2e로 돌릴 앱을 정하지 않았습니다.</span>`))
+  if (c.setup.length) rows.push(row("워크트리 준비", cmds(c.setup)))
+  return `<section class="srepo">${head}<div class="srows">${rows.join("")}</div></section>`
+}
+
+function setConfig() {
+  const head = `<div class="shd"><div><h1>프로젝트 검증 명령</h1><p>run이 작업한 저장소마다 <code>.rein/config.json</code>의 내용입니다. 고치는 일은 그 저장소에서 <code>/rein:setup</code>으로 합니다. 로그인 문장은 보이지 않습니다.</p></div></div>`
+  if (!setInfo.repos.length) return head + `<p class="snone">run이 작업한 저장소가 아직 없습니다.</p>`
+  return head + setInfo.repos.map(setRepo).join("")
+}
+
+function renderSettings() {
+  const part = sel.part
+  const tail = {
+    hub: hub ? `<span class="d ${hubState()[0]}"></span>` : "",
+    catalog: setInfo && setInfo.catalog.conflicts.length ? `<span class="sbad">충돌 ${setInfo.catalog.conflicts.length}</span>` : "",
+    config: setInfo ? `<span class="n">${setInfo.repos.length}</span>` : "",
+  }
+  const nav = SET_PARTS.map(([k, name]) => `<a href="#${SET_HASH}/${k}" class="${k === part ? "on" : ""}">${name}${tail[k]}</a>`).join("")
+  const body = part === "hub"
+    ? `<div class="shd"><div><h1>허브 서버</h1><p>다른 PC와 run·카탈로그를 주고받는 서버입니다. 주소는 <code>/rein:setup</code>에서 정합니다.</p></div></div>${setHub()}`
+    : !setInfo ? `<p class="snone">불러오는 중…</p>` : part === "catalog" ? setCatalog() : setConfig()
+  setHTML($("settings"), `<nav class="setnav" aria-label="설정 목차"><div class="sh">설정</div>${nav}</nav><div class="setmain">${body}</div>`)
+}
+
+// the hub PC's button: the frame server starts the hub, or stops it and
+// starts it again while it runs, and the page turns when the uploader
+// reaches it
+$("settings").addEventListener("click", async (e) => {
+  if (!e.target.closest("[data-hubgo]") || Date.now() < hubStarting) return
+  hubRestarting = !!hub && hub.reachable !== false
+  hubStarting = Date.now() + 15000
+  render()
+  setTimeout(render, 15000)
+  try {
+    const res = await fetch(hubRestarting ? "/api/hub/restart" : "/api/hub/start", { method: "POST" })
+    if (!res.ok) throw new Error(String(res.status))
+  } catch {
+    hubStarting = 0
+    render()
+  }
 })
 
 // ---------- the new-request page ----------

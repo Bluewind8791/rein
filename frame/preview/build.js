@@ -35,7 +35,10 @@ for (const p of snap.projects) {
     for (const f of r.files) f.mtime = t
   }
 }
-fs.writeFileSync(path.join(out, "data", "runs.json"), JSON.stringify({ now: NOW, ...snap }))
+// the 설정 page's hub, catalog and repositories, made up in settings.json
+const made = JSON.parse(fs.readFileSync(path.join(__dirname, "settings.json"), "utf8"))
+fs.writeFileSync(path.join(out, "data", "runs.json"), JSON.stringify({ now: NOW, ...snap, hub: made.hub }))
+fs.writeFileSync(path.join(out, "data", "settings.json"), JSON.stringify(made.settings))
 
 // the files the page may open: each run's root, brief/ and handoff/ files
 for (const p of snap.projects) {
