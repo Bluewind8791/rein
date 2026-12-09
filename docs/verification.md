@@ -60,6 +60,7 @@ node eval/run.ts                                   # case 전부, 각 3회
 node eval/run.ts order-total --runs 1 --parallel 1 # case 하나, 한 번
 node eval/retro.ts                                 # 회고 eval
 node eval/knowledge.ts                             # 지식 eval
+node eval/android.ts                               # Android e2e eval (에뮬레이터 필요)
 ```
 
 인증은 `claude setup-token`으로 만든 토큰을 `CLAUDE_CODE_OAUTH_TOKEN`이나 `~/.rein-eval-token`에 둡니다.
@@ -67,5 +68,6 @@ node eval/knowledge.ts                             # 지식 eval
 - **run eval**(`run.ts`) — `eval/fixture/` 앱을 임시 폴더에 복사해 `eval/cases/<이름>/request.md`로 `/rein:autopilot`을 돌립니다. spec 질문에는 사용자 시뮬레이터가 `intent.md`만 근거로 답합니다. 사람만 하는 화면 배치 확인은 러너가 대신 체크합니다. run이 끝까지 닫히고, 그 밖의 `halt`와 `error`가 없고, 커밋이 있고, 남긴 코드가 숨긴 인수 테스트(`accept.test.js`)를 통과하면 통과입니다. 세션의 홈을 임시 폴더로 두어 실제 `~/.rein`·허브에 닿지 않고, 모델이 인수 테스트를 보지 못하게 `eval/`을 뺀 플러그인 사본을 씁니다. 인수 테스트는 HTTP 응답만 봅니다 — 모델이 새로 만들 함수 이름에 기대면 맞게 고친 run도 실패합니다.
 - **회고 eval**(`retro.ts`) — eval run은 작아서 회고가 긴 run의 중간을 놓치는지(이슈 #8) 볼 수 없습니다. 원인과 남기면 안 되는 말을 심은 긴 run을 지어내 회고만 돌리고, 심은 원인을 모두 잡고 남기면 안 되는 말은 거르는지 봅니다.
 - **지식 eval**(`knowledge.ts`) — 도메인 지식이 실제 세션에서 읽히는지, 지식과 코드가 다를 때 회고가 고치기 후보로 남기는지 봅니다.
+- **Android e2e eval**(`android.ts`) — 통합 qa에서 `/rein:e2e`를 기다리는 run을 지어내, Android 앱 확인 항목을 에뮬레이터에서 실제로 돌립니다. 훅이 에뮬레이터를 준비하고, `rein:adb-driver`가 하네스로 조작하고, `rein:ego-judge`가 증거로 판정합니다. 앱은 에뮬레이터에 처음부터 있는 설정 앱이라 빌드가 없습니다. 항목마다 받아야 할 판정(통과할 수 없는 항목은 실패)이 나오고, 한글 입력이 화면 트리에 보이면 통과입니다. 에뮬레이터를 같이 쓰므로 한 번에 하나씩 돕니다.
 
 결과는 `eval/results/` 아래 실행마다의 폴더(`summary.md`와 run마다의 기록)이고, 커밋하지 않습니다. 세부 판정 조건은 각 스크립트에 있습니다.

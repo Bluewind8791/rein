@@ -9,8 +9,9 @@ import { doneFile, fileUrl, handoffFile, HARNESS_FILE, lostFile } from "./egoHar
 // screenshots, logcat for the app's log. Text goes through ADBKeyBoard when
 // it is the input method (ADB_INPUT_B64, so Korean too), else through
 // `input text`, which takes ASCII only. The first round of an attempt
-// force-stops the app and starts it again, so each check starts from the
-// app's start; its data stays, so a login does. Every action goes to
+// force-stops the app and starts it again in a cleared task, so each check
+// starts from the app's start, not from a screen of another package an
+// earlier check left in the app's task; its data stays, so a login does. Every action goes to
 // round-NN.log, each evidence file is named after the round, and the round's
 // end leaves the same handoff, done and lost files as an ego round: lost
 // when the emulator does not answer.
@@ -76,7 +77,7 @@ if (!files.some(f => /^round-\d+\.log$/.test(f))) {
     await log({ action: "launch", target: CFG.package, result: "no launcher activity" })
     throw new Error("[rein] " + CFG.package + " has no launcher activity on the emulator: the app is not installed. Stop and report it.")
   }
-  sh("am", "start", "-W", "-n", found)
+  sh("am", "start", "-W", "--activity-clear-task", "-n", found)
   await log({ action: "launch", target: found, result: "ok" })
 }
 
