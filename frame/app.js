@@ -57,7 +57,7 @@ let doc = null // { src, run } of the markdown on screen
 let drawn = null // { run, a, src, plan } of the spec, land or retro view on screen
 let ui = {} // what the person picked in the drawn view: tab, page, row, filter, why
 const folded = { active: false, complete: false, defer: true, drop: true }
-// 1-mockup.html is shown with the planning documents on its left. The
+// 1-mockup.html is shown with the planning documents on its right. The
 // explorer stays open until the person folds it into a rail.
 // mockShow: the part of each screen shown.
 let railFold = false
@@ -1549,7 +1549,7 @@ function drawSpec(pane, d, keep) {
 }
 
 // the side tab's width: dragged by the bar beside it, kept in this browser
-// for the next page; the right tab and the planning documents left of
+// for the next page; the right tab and the planning documents right of
 // 1-mockup.html each keep their own.
 const BRIEF_W = "rein.sideWidth"
 const BRIEF_LW = "rein.leftWidth"
@@ -1569,7 +1569,7 @@ function dragWidth(grip) {
     split.classList.add("drag")
     const left = split.classList.contains("left")
     const w0 = split.querySelector(".sbrief").offsetWidth
-    const move = (ev) => set(left ? w0 + ev.clientX - e.clientX : w0 + e.clientX - ev.clientX, left)
+    const move = (ev) => set(w0 + e.clientX - ev.clientX, left)
     const up = () => {
       grip.removeEventListener("pointermove", move)
       split.classList.remove("drag")

@@ -413,11 +413,9 @@ blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--li
 .split.drag iframe { pointer-events: none; }
 .split.one { grid-template-columns: minmax(0, 1fr); }
 .split > .sdoc { overflow: auto; min-height: 0; }
-/* 1-mockup.html: its planning documents on the left ("Rein Frame 목업 코멘트", option 1c) */
-.split.left { grid-template-columns: var(--bwl, 360px) 6px minmax(0, 1fr) 300px; }
+/* 1-mockup.html: its planning documents on the right, as the right tab elsewhere, then the comment panel */
+.split.left { grid-template-columns: minmax(0, 1fr) 6px var(--bwl, 360px) 300px; }
 .split.left.one { grid-template-columns: minmax(0, 1fr) 300px; }
-.split.left > .sbrief { order: -2; border-left: 0; border-right: 1px solid var(--line); }
-.split.left > .sgrip { order: -1; }
 .body.railed { grid-template-columns: 52px minmax(0, 1fr); }
 .body.railed .tl { padding: 12px 0; align-items: center; cursor: pointer; }
 .body.railed .tl:hover { background: var(--hover); }
@@ -674,7 +672,7 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .evdoc .doc { max-width: none; }
 
 /* the comment panel closed from the tab bar */
-.split.left.nocp { grid-template-columns: var(--bwl, 360px) 6px minmax(0, 1fr); }
+.split.left.nocp { grid-template-columns: minmax(0, 1fr) 6px var(--bwl, 360px); }
 .split.left.one.nocp { grid-template-columns: minmax(0, 1fr); }
 
 /* 5-checklist.md drawn as cards: progress, the how-to box, one card per page with a row per check */
