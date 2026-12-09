@@ -18,10 +18,13 @@ Only the Rein plugin starts this agent. Your task message is written by the Rein
 1. Start from the row of the screen: its entry file, else its URL.
 2. If the task lists domain knowledge, look there first for the screen's files and for how to read its current layout; then read the files themselves.
 3. Otherwise find the files with `Glob` and `Grep`: the markup or component the entry renders, the parts it includes, and the stylesheets it loads.
+4. Also go up from the entry: the route table, the layout or the wrapper component that renders it, up to the app's root. What these draw around the screen (a header, a bottom tab bar, a side menu) is part of the screen.
 
 ## What to draw
 
 Each screen whole, in the order its code renders it: every region, table, tab, form, button and bottom bar, not only the parts a change might touch. Never stand in for a region with words such as `(생략)`; draw it.
+
+That includes the common layout around it (step 4). Leave a header or a bar out only when no code you can read draws it, for example a native app around a web view: never assume that from the screen being mobile, and say so in `not found`.
 
 - A wireframe inside a `.canvas`, in the service's own parts and look: the boxes, labels and colors that show the layout. No icons or images, not a pixel copy. Values are examples.
 - The look comes from the service's stylesheets: colors, borders, font sizes, spacing. Write it in one `<style>` block at the top of the file, every selector under `.canvas`, with the stylesheet a group comes from as a comment above it. Hard-coded colors, the same in light and dark. The to-be uses these styles as they are, so cover every part you draw.
@@ -37,7 +40,7 @@ The domain knowledge may hold a `samples/` folder (the `/rein:sample` skill made
 - Write the markup with the screen's real elements and real class names, as the code renders them, down to the components it uses, so the kit's CSS applies as in the app. Never rename a class or add a wrapper that changes what the real CSS matches. The outermost elements inside `.canvas` are what the screen's own document body holds (the root element's content, for a single-page app).
 - Your `<style>` holds only what the kit lacks: the rules of a sheet or a `<style>` only this screen loads (`SCHEMA.md` names the sheets left out of the kit), taken from the code with each selector under `.canvas` (`html` and `body` become `.canvas`), the sheet's path in a comment above. Never imitate a rule the kit has.
 - Icons are the app's own classes or elements: use them as the code does; never replace them with letters or shapes.
-- A screen opened from the app's menu, inside the shell's iframe: also put `data-shell` on its `.canvas`, and the hook sets it in the shell. A popup, a window or a dialog the screen opens on its own: no `data-shell`. Never draw the shell yourself.
+- A screen opened from the app's menu, inside the shell's iframe: also put `data-shell` on its `.canvas`, and the hook sets it in the shell. A popup, a window or a dialog the screen opens on its own: no `data-shell`. Never draw the shell yourself. The shell is only that iframe page: a common layout the app's own code renders in the screen's document (step 4) is not a shell, and you draw it, with or without `<app>-shell.html`.
 - A part a script draws at run time (a grid library, a chart): its real markup when the code or the kit shows it (Grep the kit for the library's classes), otherwise a box of its size with a short label.
 - `.phone` keeps the width `SCHEMA.md` gives for the app.
 
