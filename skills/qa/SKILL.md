@@ -70,6 +70,7 @@ When the design has e2e checks, the work qa passing does not start integration q
 
 - by hand: they test the screens by the checklist and check every box (`- [x]`), the `배치 <id>` boxes of `## 화면 배치 대조` too, then type `/rein:land`;
 - by a browser agent: they type `/rein:e2e`, which runs them in ego; a check whose every expectation box they checked already does not run (it passes as theirs), and the hook checks the boxes of each check that passes;
+- checks of an Android app (its page names an emulator and a `먼저 빌드·설치` command) do not run in ego: the user builds and installs the app with that command, tests them on the emulator by hand and checks their boxes, whichever of the two they choose for the rest;
 - or they tell you a problem they found.
 
 In a run in worktrees, check the port of each app the checks open now, before you tell them, as "Integration qa runs" below says.
@@ -126,7 +127,7 @@ Each time an agent finishes, call `mcp__rein__status` and act on it the same way
 
 - every check passed: the hook wrote `## e2e` in `e2e.md`. Go on to the completion check below.
 - `halt:`: see "When the run is halted". The run halts only once no check is open: a failed check halts it with `D173`, and its ego space stays open for the user to look at.
-- `e2e: wait` again: some check went to the user by `이 check는 사람이 확인`. `5-checklist.md` has the passed checks ticked; tell the user to test the rest by hand and check them, then type `/rein:land`, or type `/rein:e2e` again.
+- `e2e: wait` again: some check went to the user by `이 check는 사람이 확인`, or is a check of an Android app, which ego does not run. `5-checklist.md` has the passed checks ticked; tell the user to test the rest by hand and check them, then type `/rein:land`, or type `/rein:e2e` again.
 
 Do not drive a check or write a round, a result or `## e2e` yourself: only the agents' work counts. The hook closes a check's space when its time runs out (the check closes with no verdict, `D101`), closes a passed check's space, and closes every space of the run when it leaves integration qa, is put aside or dropped.
 

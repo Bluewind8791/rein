@@ -183,7 +183,8 @@ export type E2eState = {
 // as 실패, for the person to prepare data).
 export type CheckRun = { name: string; minutes: number; spent: number; exec?: string; todo?: string; expect?: string; account?: string; app?: string; saves?: true; runner?: string; running?: true; session?: string; observed?: string; verdict?: "통과" | "실패"; over?: true; person?: true; evidence?: string; shots?: string[]; varied?: true; carried?: true; cleared?: true; checked?: true; cited?: string[]; used?: string; noData?: true; ego?: EgoCheck }
 
-// one check on the ego path. profile, the ego profile id it runs in;
+// one check on the ego path. profile, the ego profile id it runs in ("" for
+// an Android app's check, which ego does not run: human from the start);
 // space, its TaskSpace's name for this attempt; spentMs, the time it used
 // before since, which is when its clock last started (absent while it is
 // handed off or waits); round, its last round started (running while it
@@ -335,7 +336,7 @@ function egoLine(k: CheckRun): string {
   const ego = k.ego!
   const minutes = `${Math.floor(ego.spentMs / 60_000)}+ of ${k.minutes} minutes used${ego.since !== undefined ? ", its clock running" : ""}`
   const space = `space ${ego.space}`
-  if (ego.human) return `the user tests it by hand (its space was handed off), ${space}`
+  if (ego.human) return ego.profile === "" ? "the user tests it by hand on the emulator (an Android app's check; ego does not run it)" : `the user tests it by hand (its space was handed off), ${space}`
   if (k.over) return (ego.lost ?? 0) >= 2 ? `its ego space was lost twice; closed with no verdict` : `ran past its ${k.minutes} minutes; the hook closed its space`
   const judge = k.name.startsWith("배치-") ? "rein:layout-verifier" : "rein:ego-judge"
   if (ego.judge) return `${judge} ${ego.judge} judging it, ${space}`

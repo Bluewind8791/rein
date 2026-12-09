@@ -3,7 +3,7 @@ import { readOnly } from "../lib/bash.ts"
 import { importsHarness, roundCommand } from "../lib/ego.ts"
 import { importLine } from "../lib/egoHarness.ts"
 import { isLayoutCheck, LAYOUT_PREFIX } from "../lib/layout.ts"
-import type { App } from "../lib/config.ts"
+import { isAndroid, type App } from "../lib/config.ts"
 import { itemsOf, listed, type Check, type Layout } from "../lib/parse.ts"
 import { same } from "../lib/paths.ts"
 import type { CheckRun, Ctx, Passed, Run, Seal, StageSpec } from "../lib/state.ts"
@@ -166,7 +166,8 @@ function tidy(text: string): string {
 }
 
 // 5-checklist.md from the design's checks, every box empty: one section
-// per page (with the menus that reach it, the app and its note), in the
+// per page (with the menus that reach it, the app and its note, and an
+// Android app's emulator and the command that builds and installs it), in the
 // order the pages first appear, each check under its page in the design's order:
 // its title and kind, its steps numbered, its data conditions, a box per
 // part of its expectation, and why its data was chosen. The account is the check's
@@ -189,7 +190,8 @@ export function checklist(title: string, checks: Check[], apps: Record<string, A
       page: first.page || "(페이지 기록 없음)",
       route: first.route || "(기록 없음)",
       app: first.app,
-      url: apps[first.app]?.url ?? "",
+      url: isAndroid(apps[first.app]) ? `Android 에뮬레이터 ${apps[first.app]!.avd}` : apps[first.app]?.url ?? "",
+      build: isAndroid(apps[first.app]) ? `- 먼저 빌드·설치: \`${apps[first.app]!.build}\`` : "",
       pageAccount: shared ? `- 계정: ${account(first)}` : "",
       note: apps[first.app]?.note ? `- 주의: ${apps[first.app]!.note}` : "",
     })
@@ -206,7 +208,8 @@ export function checklist(title: string, checks: Check[], apps: Record<string, A
   }
   const text = CHECKLIST_TEMPLATE.replace(blockOf("page"), (_, body: string) => [...pages.values()].map(group => page(body, group)).join("\n"))
     .replace(blockOf("layouts"), (_, body: string) => (layouts.length === 0 ? "" : body.replace(blockOf("layout"), (__, item: string) => layouts.map(l => fill(item, { anchor: l.anchor, page: l.page, route: l.route, look: l.look })).join("\n"))))
-  const e2e = checks.length > 0 ? "- 브라우저 에이전트에 맡기려면: `/rein:e2e` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다" : ""
+  const android = checks.some(k => isAndroid(apps[k.app]))
+  const e2e = checks.length > 0 ? `- 브라우저 에이전트에 맡기려면: \`/rein:e2e\` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다${android ? ". Android 앱 항목은 에이전트가 돌리지 않으니 에뮬레이터에서 직접 확인하세요" : ""}` : ""
   return tidy(fill(text, { title, e2e }))
 }
 

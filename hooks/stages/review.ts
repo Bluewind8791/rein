@@ -1,4 +1,5 @@
 import { readOnly } from "../lib/bash.ts"
+import { isAndroid } from "../lib/config.ts"
 import { itemPath, parseReview } from "../lib/parse.ts"
 import { resolve, same } from "../lib/paths.ts"
 import { applicableRules, ruleFile, ruleLines } from "../lib/rules.ts"
@@ -199,13 +200,21 @@ export function groupTask(run: Run, root: string, dir: string, n: number, design
   })
 }
 
+// the Android apps of the configs build last read, by name.
+const androidApps = (run: Run) => [...new Set(Object.values(run.configSeen ?? {}).flatMap(v => Object.entries(v.e2e?.apps ?? {}).filter(([, app]) => isAndroid(app)).map(([name]) => name)))]
+
 // the spec check, once per review: the whole change against 1-spec.md, as
-// the design review before build used to judge the design.
-const specCheck = (dir: string, design: string, split: boolean) => [
+// the design review before build used to judge the design. android, the
+// Android apps of the run's configs, whose native code is checked on the
+// emulator, not only by tests.
+const specCheck = (dir: string, design: string, split: boolean, android: string[]) => [
   `${split ? "You are group 1, so you also judge the whole change, every group's files, against the spec, under `## spec 대조`" : "Then judge the change against the spec, under `## spec 대조`"}; read ${dir}/1-spec.md, and the design's \`## 결정 사항\`, \`## 영향 범위\` and \`## 완료 판정 덮기\` in ${design}:`,
   "1. Every item of 1-spec.md's `## 영향 범위` has its answer in the design's `## 영향 범위`, and the change bears it out: `변경` for a path the change changes, `테스트: <test file>` with a test the change has, `유지: <reason>` with the code that shows the reason as path:line, or `넘김: <file>`; an item that is no file (a DB sequence, another system) may be answered in words. A missing answer, or one the change does not bear out, is 실패.",
   "2. Every requirement of 1-spec.md is carried out by the change, for every target it names it for (a screen, a platform, a kind of account). A target left out or narrowed without the user's words in `## 결정 사항` is 실패. Every line under 1-spec.md's `## 미해결 질문`, and every `[?]` left in another of its sections, has a row of `## 결정 사항` whose 근거 starts with `가정:`, and the change follows it; one without is 실패. `## 결정 트리` of 1-spec.md is the record of the spec's questions, not requirements: judge the decisions where the other sections state them.",
   "3. Hold each line of `## 완료 판정 덮기` against what it names: the `기대` of each e2e check, the assertions of each test. A part of the completion line is covered only when they assert every clause of it, on every screen the part names, and a clause that says a value goes in or changes is asserted by that value. A part no line covers, or not covered so, is 실패: name the part and the clause. Whether the line comes true is qa's to show.",
+  ...(android.length > 0
+    ? [`4. The config names Android apps, checked on the emulator: ${android.join(", ")}. When the change touches such an app's native code (Kotlin or Java, AndroidManifest.xml, resources, the bridge between the native code and a WebView), what that code does on the device must be shown by an e2e check of that app, not only by a test. A part of the completion line about it covered by a test with \`화면 불가\` or by \`확인 불가\`, or such a change with no check of that app at all, is 실패: name the native file and what no check shows.`]
+    : []),
 ].join("\n")
 
 function scopedTask(run: Run, dir: string, design: string, s: Scope): string {
@@ -225,7 +234,7 @@ function scopedTask(run: Run, dir: string, design: string, s: Scope): string {
     "When a listed rule asks for shared code over new code, collect what the change newly defines: a JS function, a private or static Java helper, a CSS class, an SQL insert, update or sequence select written as a string, a plain Exception thrown, JSON.stringify or Gson on rows. For each, look for shared code that does the same: in the domain knowledge (its index of shared code and the places it says to look, when status lists any) and with Grep in the repositories. When one exists, that rule is 실패 under `## 룰 체크`, with the new code and the shared code, each as path:line, unless the design's `## 결정 사항` records that the user chose new code. Under the rule's line, say where you looked, so that none found differs from not looked for.",
     "",
     "Then look for bugs and security holes in what the change added or changed: an empty input, null, a boundary or off-by-one, a swallowed error, concurrent access, a repeat that is not idempotent, a guard or retry that hides a broken invariant; user input reaching SQL, a shell or HTML unescaped, a missing authentication or authorization check. Flag one only when you can show it happens: trace from a caller as path:line to the input that reaches the code and what goes wrong there. Leave out what could go wrong only if some caller passed a value none passes, a nit, and what you would just write differently; they are not 실패. A problem in code the change does not touch is not this run's. A flagged problem makes `## 정확성` 실패; when the design itself asks for the faulty code, say so on its line.",
-    ...(s.spec ? ["", specCheck(dir, design, s.out !== "agent/review.md")] : []),
+    ...(s.spec ? ["", specCheck(dir, design, s.out !== "agent/review.md", androidApps(run))] : []),
     "",
     `Write ${dir}/${s.out}, whole, once, with Write, in exactly this form:`,
     "",

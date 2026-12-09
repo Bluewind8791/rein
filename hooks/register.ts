@@ -1,6 +1,6 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, PromptOrigin, Register, ToolCallResult } from "claude-code"
 import { AT_ONCE, checkMinutes, isOpen, productionTargets } from "./lib/e2e.ts"
-import { readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
+import { isAndroid, readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
 import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "./lib/egoHarness.ts"
 import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
 import { checkChain, commitMessage, GIT_HARDEN, gitCommits, gitRewrite, inFolder, quietTool, readOnly, runnerTool, unharden } from "./lib/bash.ts"
@@ -3496,6 +3496,8 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
   const file = `${c.dir}/agent/e2e.md`
   const ready = (r: Run | undefined): r is Run => r?.stage === from && (from === "qa" || r.halt !== undefined || r.e2e?.path === "wait")
   const open = checks.filter(k => kept(k) === undefined)
+  // an Android app's checks do not run in ego: the user tests them by hand.
+  const byEgo = open.filter(k => !isAndroid(e2e.apps[k.app]))
   // a halt here waits in qa-integration, whose gate (egoGate) asks the
   // user, even when the entry came straight from qa.
   const halted = async (halt: NonNullable<Run["halt"]>): Promise<string> => {
@@ -3505,10 +3507,10 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
     return `${halt.rule}: ${lead}, but ${halt.reason}. Nothing ran; the run is halted in qa-integration. Tell the user, then call mcp__rein__advance: it says what to ask them.`
   }
   let ids: Record<string, string> = {}
-  if (open.length > 0) {
+  if (byEgo.length > 0) {
     const listed = await egoProfiles($)
     if (!listed) return halted({ rule: "ego-unavailable", reason: "`ego-browser nodejs` did not answer: ego lite is not running, or ego-browser was not on the PATH when Claude Code started" })
-    const resolved = resolveProfiles(e2e, open, listed)
+    const resolved = resolveProfiles(e2e, byEgo, listed)
     if ("missing" in resolved) return halted({ rule: "ego-profile-missing", reason: `the ego profiles are not set up: ${resolved.missing.map(m => (m.includes("e2e.apps.") ? `${m} of ${e2eRepo}/.rein/config.json` : m)).join("; ")}` })
     ids = resolved.ids
     const shot = marked((await egoRun($, SHOT_PROBE_SCRIPT, 60_000)) ?? "") as { ok?: boolean; error?: string } | undefined
@@ -3518,33 +3520,37 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
     const held = kept(k)
     if (held) return held
     const evidence = await shotFolder($, c.dir, k.name)
+    const human = isAndroid(e2e.apps[k.app])
     return {
       name: k.name, minutes: checkMinutes(e2e, k), spent: 0, todo: k.todo, expect: k.expect, ...(k.account ? { account: k.account } : {}), app: k.app, ...(k.saves ? { saves: true as const } : {}), evidence,
-      ego: { profile: ids[k.name]!, space: spaceName(run.runId, k.name, evidence), spentMs: 0 },
+      ego: { profile: human ? "" : ids[k.name]!, space: spaceName(run.runId, k.name, evidence), spentMs: 0, ...(human ? { human: true as const } : {}) },
     }
   }))
   let halt: Run["halt"]
   const production = productionTargets(e2e, [...new Set(checks.map(k => k.app))])
   if (production.length > 0) halt = { rule: "D100", reason: `${production.join(", ")}: a production host or one the hook cannot read; ego does not run there` }
   else {
-    const urls = [...new Set(open.map(k => e2e.apps[k.app]!.url))]
+    const urls = [...new Set(byEgo.map(k => e2e.apps[k.app]!.url!))]
     const answered = await Promise.all(urls.map(u => reachable($, u)))
     const down = urls.filter((_, i) => !answered[i])
     if (down.length > 0) halt = { rule: "D101", reason: `${down.join(", ")} did not answer; start the app, then run the stage again` }
   }
-  if (!halt && open.length > 0) {
+  if (!halt && byEgo.length > 0) {
     await egoRun($, closeScript(runSpaces(run.runId, checks.map(k => k.name))))
     await egoGuide($, c.dir)
   }
   const written = !halt && open.length === 0 ? egoSection(runs) : undefined
-  const state: E2eState = { path: "ego", checks: runs, ...(written ? { written } : {}) }
+  // only Android checks left: nothing runs, the run waits for the user again.
+  const handOnly = !halt && open.length > 0 && byEgo.length === 0
+  const state: E2eState = handOnly ? { path: "wait", checks: runs } : { path: "ego", checks: runs, ...(written ? { written } : {}) }
   const moved = await mutate($, r => (ready(r) ? { ...r, stage: "qa-integration", halt, busy: undefined, verifier: undefined, qaVisit: undefined, e2e: state } : undefined))
   if (!moved) return `The run left ${from} before the e2e entry.`
   await writeE2e($, file, written ?? "", true)
   await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "ego", checks: runs.map(k => k.name), kept: runs.filter(k => k.verdict).map(k => k.name), halt })
   if (halt) return `${halt.rule}: the run is in the qa-integration stage but halted: ${halt.reason}. Tell the user; once they have fixed it, call mcp__rein__advance to run the entry again.`
+  if (handOnly) return `${lead}, but the checks left are all of an Android app, which ego does not run, so nothing ran. The run waits for the user again (e2e: wait). Tell the user: they build and install the app on the emulator as ${c.dir}/5-checklist.md says, test those checks by hand and check them, then run /rein:land; or tell you a problem.`
   if (written) return `D173: ${lead}; every check already passed, in this visit or in an earlier one with none of its files changed since, and the hook wrote ## e2e in ${file}. The run is in the qa-integration stage. Spawn rein:reviewer for the completion check (the rein:qa skill says how).`
-  return `D56: ${lead}. The run is now in the qa-integration stage, ego path, with ${open.length} check${open.length === 1 ? "" : "s"} to run: a rein:ego-driver drives each in ego (up to ${AT_ONCE} at once), then a rein:ego-judge judges it from its evidence. Invoke the rein:qa skill; mcp__rein__status says which agents to spawn now.`
+  return `D56: ${lead}. The run is now in the qa-integration stage, ego path, with ${byEgo.length} check${byEgo.length === 1 ? "" : "s"} to run${byEgo.length < open.length ? ` (the ${open.length - byEgo.length} of an Android app are left for the user to test by hand)` : ""}: a rein:ego-driver drives each in ego (up to ${AT_ONCE} at once), then a rein:ego-judge judges it from its evidence. Invoke the rein:qa skill; mcp__rein__status says which agents to spawn now.`
 }
 
 // the app a layout check opens its screen in: that of a check of the design

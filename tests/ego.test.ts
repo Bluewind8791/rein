@@ -4,6 +4,7 @@ import { closeScript, driverTask, egoStartable, judgeTask, MARK, parseJudge, PRO
 import { harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "../hooks/lib/egoHarness.ts"
 import { checkConfig, parseChecks, type Check } from "../hooks/lib/parse.ts"
 import { checklist } from "../hooks/stages/qaIntegration.ts"
+import { reviewTask } from "../hooks/stages/review.ts"
 import type { CheckRun } from "../hooks/lib/state.ts"
 import { clock, DIR, gitSub, ran, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
@@ -599,6 +600,55 @@ describe("running checks in ego", () => {
 const DATA = "미출고 주문이 2건 이상\n회원 목록 조회에 보임"
 const DATA_RUN = { ...RUN, checks: [{ ...CHECKS[0]!, data: DATA }, CHECKS[1]!] }
 const dataJudge = (conditions: string[], used: string, lines: string[], verdict: string) => `## 데이터\n\n${conditions.join("\n")}${conditions.length > 0 ? "\n\n" : ""}데이터: ${used}\n\n${judgeMd(lines, verdict)}`
+
+// An Android app (platform "android") is tested on an emulator: it has no
+// url but the command that builds and installs it and the emulator. Ego
+// does not run its checks: the user tests them by hand by 5-checklist.md.
+const ANDROID = { platform: "android", build: "./gradlew installDebug", avd: "Pixel_8_API_35" }
+const ANDROID_E2E = { ...E2E, apps: { ...APPS, shell: ANDROID } }
+const SHELL: Check = { name: "deep-link", app: "shell", page: "주문상세", route: "앱 시작 > 주문 > 주문상세", todo: "알림의 주문 링크를 누른다", expect: "주문상세가 열림", saves: false }
+
+describe("Android apps", () => {
+  test("config reads an Android app with its build and emulator, no url; one without them is refused", () => {
+    expect(readConfig(JSON.stringify({ qa: ["t"], e2e: ANDROID_E2E })).e2e?.apps.shell).toEqual(ANDROID)
+    const app = (shell: object) => checkConfig(JSON.stringify({ qa: ["t"], e2e: { apps: { shell }, production: [], backends: [] } }))
+    expect(app(ANDROID)).toBeUndefined()
+    expect(app({ ...ANDROID, build: "" })).toContain("`e2e.apps.shell.build` must be the command that builds the Android app")
+    expect(app({ platform: "android", build: "x" })).toContain("`e2e.apps.shell.avd` must be the name of the emulator")
+    expect(app({ ...ANDROID, platform: "ios" })).toContain("`e2e.apps.shell.platform` must be \"android\"")
+    expect(app({ build: "x", avd: "y" })).toContain("`e2e.apps.shell.url` must be an http or https url")
+  })
+
+  test("the checklist names the emulator and the build command on the app's page, and says ego leaves its checks to the person", () => {
+    const list = checklist("t", [CHECKS[0]!, SHELL], { ...APPS, shell: ANDROID } as never)
+    expect(list).toContain("- 앱: shell (Android 에뮬레이터 Pixel_8_API_35)\n- 먼저 빌드·설치: `./gradlew installDebug`")
+    expect(list).toContain("Android 앱 항목은 에이전트가 돌리지 않으니 에뮬레이터에서 직접 확인하세요")
+    expect(list).toContain("- 앱: admin (http://localhost:8090)\n")
+    expect(checklist("t", CHECKS, APPS)).not.toContain("Android")
+  })
+
+  test("/rein:e2e runs the web checks in ego and leaves the Android one to the user, with no profile", async ($, on) => {
+    const files = filesWith(ANDROID_E2E)
+    world(on, files, () => undefined, { ...RUN, checks: [...CHECKS, SHELL] }, host(files, []))
+    expect(context(await toEgo($))).toContain("with 2 checks to run (the 1 of an Android app are left for the user to test by hand)")
+    const text = await status($)
+    expect(text).toContain("e2e check deep-link: the user tests it by hand on the emulator")
+    expect(text).toContain("e2e drivers to spawn now: 2 rein:ego-driver")
+  })
+
+  test("with only Android checks, nothing runs in ego and the run waits for the user again", async ($, on) => {
+    const files = filesWith(ANDROID_E2E)
+    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, host(files, [], { up: false }))
+    expect(context(await toEgo($))).toContain("the checks left are all of an Android app, which ego does not run, so nothing ran. The run waits for the user again (e2e: wait)")
+    expect(await status($)).toContain("e2e: wait")
+  })
+
+  test("review asks for an emulator check of native code when the config has an Android app", () => {
+    const run = (apps: object) => ({ ...RUN, stage: "review", configSeen: { "E:/proj": { qa: ["t"], e2e: { apps, production: [], backends: [] } } } }) as never
+    expect(reviewTask(run({ ...APPS, shell: ANDROID }), "E:/proj", DIR, `${DIR}/agent/plan.md`)).toContain("4. The config names Android apps, checked on the emulator: shell.")
+    expect(reviewTask(run(APPS), "E:/proj", DIR, `${DIR}/agent/plan.md`)).not.toContain("Android")
+  })
+})
 
 describe("data conditions", () => {
   test("a check may say what its data must be, one condition a line; the checklist shows them above its expectation", () => {

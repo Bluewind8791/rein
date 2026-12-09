@@ -10,8 +10,13 @@ import { checkConfig } from "./parse.ts"
 // profile the app's checks run in, and profiles, the profile of each
 // account a check's `- 계정:` names, both by profile name. viewport, the
 // screen size the ego checks set on every page of a desktop app, so its
-// screenshots come out at that size.
-export type App = { url: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
+// screenshots come out at that size. An Android app (platform "android")
+// has no url: build, the command that builds the app and installs it on
+// the emulator, and avd, the emulator (Android Virtual Device) it runs in.
+export type App = { url?: string; platform?: "android"; build?: string; avd?: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
+
+// whether an app is an Android app, tested on an emulator, not in a browser.
+export const isAndroid = (app: App | undefined) => app?.platform === "android"
 
 export type E2e = {
   apps: Record<string, App>
@@ -41,9 +46,11 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
         ? Object.fromEntries(Object.entries(app.profiles as Record<string, unknown>).flatMap(([account, p]) => (text(p) ? [[account, text(p)!]] : [])))
         : undefined
       const vp = app.viewport as Record<string, unknown> | undefined
-      if (url) {
+      const android = app.platform === "android" && text(app.build) && text(app.avd)
+      if (url || android) {
         out[name] = {
-          url,
+          ...(url ? { url } : {}),
+          ...(android ? { platform: "android" as const, build: text(app.build), avd: text(app.avd) } : {}),
           ...(text(app.login) ? { login: text(app.login) } : {}),
           ...(text(app.note) ? { note: text(app.note) } : {}),
           ...(text(app.profile) ? { profile: text(app.profile) } : {}),

@@ -10,6 +10,8 @@
 // `<!-- /layout -->` once per screen. On a page whose checks all log in as
 // one account, the account is the page's `{{pageAccount}}` line; otherwise
 // each check's `{{account}}` line. `{{note}}` is the app's note from config.
+// For an Android app, `{{url}}` names its emulator and `{{build}}` is the
+// command that builds and installs it, to run before its checks.
 //
 // The hook reads the file back, so keep these as they are: each check
 // starts its line as `- {{head}}` with no box (its title, its kind and its
@@ -31,6 +33,7 @@ export const CHECKLIST_TEMPLATE = `# 통합 테스트 체크리스트 — {{titl
 
 - 접근: {{route}}
 - 앱: {{app}} ({{url}})
+{{build}}
 {{pageAccount}}
 {{note}}
 
