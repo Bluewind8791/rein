@@ -733,9 +733,9 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .setmain h1 { margin: 0; font-size: 22px; font-weight: 700; }
 .setmain h2 { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
 .setmain h2 .mono { font-size: 12.5px; font-weight: 400; color: var(--mute); }
-.shd { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.shd > div { flex: 1 1 320px; min-width: 0; }
-.shd p { margin: 2px 0 0; color: var(--ink2); }
+.sethd { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.sethd > div { flex: 1 1 320px; min-width: 0; }
+.sethd p { margin: 2px 0 0; color: var(--ink2); }
 .smeta { font-size: 12.5px; color: var(--ink2); }
 .snone, .snote { margin: 0; color: var(--ink2); font-size: 12.5px; }
 .snote { margin-top: -8px; }

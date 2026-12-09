@@ -2787,7 +2787,7 @@ const setPill = (tone, text) => `<span class="spill ${tone}">${esc(text)}</span>
 function setCatalog() {
   const c = setInfo.catalog
   const at = c.at ? `허브와 맞춰 본 때 <span class="mono">${fmtDate(c.at)}</span> · 받은 파일 ${c.updated}` : "허브와 아직 맞춰 보지 않았습니다"
-  const out = [`<div class="shd"><div><h1>도메인 카탈로그</h1><p>허브 서버의 룰·지식 가운데 이 PC가 받은 것입니다. 받거나 빼는 일은 <code>/rein:setup</code>에서 합니다.</p></div><span class="smeta">${at}</span></div>`]
+  const out = [`<div class="sethd"><div><h1>도메인 카탈로그</h1><p>허브 서버의 룰·지식 가운데 이 PC가 받은 것입니다. 받거나 빼는 일은 <code>/rein:setup</code>에서 합니다.</p></div><span class="smeta">${at}</span></div>`]
   if (c.conflicts.length) {
     out.push(`<section class="sbox bad"><b>충돌 ${c.conflicts.length}건: 이 PC와 허브가 같은 파일을 따로 고쳤습니다</b>` +
       c.conflicts.map((x) => `<div class="mono">${esc(x.path || x.tree)}</div>${x.copy ? `<div class="ssub">허브 사본: <span class="mono">${esc(x.copy)}</span></div>` : `<div class="ssub">허브에서는 지워졌습니다</div>`}`).join("") +
@@ -2838,7 +2838,7 @@ function setRepo(r) {
 }
 
 function setConfig() {
-  const head = `<div class="shd"><div><h1>프로젝트 검증 명령</h1><p>run이 작업한 저장소마다 <code>.rein/config.json</code>의 내용입니다. 고치는 일은 그 저장소에서 <code>/rein:setup</code>으로 합니다. 로그인 문장은 보이지 않습니다.</p></div></div>`
+  const head = `<div class="sethd"><div><h1>프로젝트 검증 명령</h1><p>run이 작업한 저장소마다 <code>.rein/config.json</code>의 내용입니다. 고치는 일은 그 저장소에서 <code>/rein:setup</code>으로 합니다. 로그인 문장은 보이지 않습니다.</p></div></div>`
   if (!setInfo.repos.length) return head + `<p class="snone">run이 작업한 저장소가 아직 없습니다.</p>`
   return head + setInfo.repos.map(setRepo).join("")
 }
@@ -2852,7 +2852,7 @@ function renderSettings() {
   }
   const nav = SET_PARTS.map(([k, name]) => `<a href="#${SET_HASH}/${k}" class="${k === part ? "on" : ""}">${name}${tail[k]}</a>`).join("")
   const body = part === "hub"
-    ? `<div class="shd"><div><h1>허브 서버</h1><p>다른 PC와 run·카탈로그를 주고받는 서버입니다. 주소는 <code>/rein:setup</code>에서 정합니다.</p></div></div>${setHub()}`
+    ? `<div class="sethd"><div><h1>허브 서버</h1><p>다른 PC와 run·카탈로그를 주고받는 서버입니다. 주소는 <code>/rein:setup</code>에서 정합니다.</p></div></div>${setHub()}`
     : !setInfo ? `<p class="snone">불러오는 중…</p>` : part === "catalog" ? setCatalog() : setConfig()
   setHTML($("settings"), `<nav class="setnav" aria-label="설정 목차"><div class="sh">설정</div>${nav}</nav><div class="setmain">${body}</div>`)
 }
