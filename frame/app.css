@@ -38,7 +38,7 @@ a:hover { text-decoration: underline; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .mono { font-family: var(--mono); }
 
-.frame { height: 100vh; display: grid; grid-template-rows: 40px minmax(0, 1fr) 26px; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.frame { height: 100vh; display: grid; grid-template-rows: 46px minmax(0, 1fr) 26px; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .cv { display: block; image-rendering: pixelated; flex: none; }
 .c24 { width: 24px; height: 24px; }
 /* the status card's crab (crab.js): each group loops its --a to --b */
@@ -49,22 +49,25 @@ svg.crab { display: block; flex: none; }
 @keyframes ck-x { from { transform: translateX(var(--a)); } to { transform: translateX(var(--b)); } }
 @keyframes ck-o { from { opacity: var(--a); } to { opacity: var(--b); } }
 
-/* top bar: the brand over the icon rail, the open runs as tabs */
-.rtabs { display: flex; align-items: stretch; background: var(--chrome); border-bottom: 1px solid var(--line); min-width: 0; }
+/* top bar: the brand over the icon rail, the open runs as tabs. A run tab is
+   a rounded tab and the one shown joins the page under it, so it reads apart
+   from the underlined file tabs a level below (.etab, .bhd). The bar's bottom
+   line is a shadow the shown tab paints over. */
+.rtabs { display: flex; align-items: stretch; background: var(--chrome); box-shadow: inset 0 -1px 0 var(--line); min-width: 0; }
 .brandbox { width: 52px; flex: none; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); }
 .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.tabs { display: flex; align-items: stretch; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
-.rtab { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 16px; border-right: 1px solid var(--line); font: 12.5px var(--mono); color: var(--mute); max-width: 300px; min-width: 150px; cursor: pointer; }
+.tabs { display: flex; align-items: flex-end; gap: 4px; padding-left: 6px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.rtab { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 4px; padding: 0 4px 0 14px; border-radius: 8px; background: var(--chrome2); font: 600 13px var(--sans); color: var(--ink2); max-width: 300px; min-width: 150px; cursor: pointer; }
 .rtab svg { flex: none; width: 14px; height: 14px; }
 .rtab[data-rq] { min-width: 0; }
 .rtab .x { flex: none; width: 22px; align-self: stretch; color: var(--dim); font-size: 14px; }
 .rtab .x:hover { color: var(--ink); }
-.rtab:hover { background: var(--chrome2); color: var(--ink); }
+.rtab:hover { color: var(--ink); background: var(--line2); }
 .rtab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rtab.on { background: var(--paper); color: var(--ink); box-shadow: inset 0 2px 0 var(--now); }
-.rtab .d { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.rtab.on { height: 38px; margin-bottom: 0; border: 1px solid var(--line3); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--paper); color: var(--ink); font-weight: 700; }
+.rtab .d { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .d.run { background: var(--now); } .d.halt { background: var(--bad); } .d.ask { background: var(--work); }
-.rtab .st { font-size: 11.5px; flex: none; color: var(--now); }
+.rtab .st { font-size: 11.5px; font-weight: 500; flex: none; color: var(--now); }
 .rtab .st.ask { color: var(--work); } .rtab .st.halt { color: var(--bad); } .rtab .st.done { color: var(--done); }
 .rtab .st.defer, .rtab .st.drop { color: var(--mute); } .rtab .d.defer, .rtab .d.drop { background: var(--dim); }
 
@@ -336,17 +339,16 @@ a.hubst[href]:hover { text-decoration: underline; }
 .node.bad { background: var(--bad); border-color: var(--bad); box-shadow: 0 0 0 4px var(--badbg); }
 .node.held { background: var(--mute); border-color: var(--mute); }
 
-/* right: the artifact, under the editor tabs */
+/* right: the artifact, under the editor tabs: plain names, the one shown underlined */
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--paper); }
-.mhd { flex: none; display: flex; align-items: stretch; height: 36px; background: var(--paper2); border-bottom: 1px solid var(--line); min-width: 0; }
-.etabs { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.etab { flex: none; display: flex; align-items: center; border-right: 1px solid var(--line); color: var(--mute); max-width: 240px; }
+.mhd { flex: none; display: flex; align-items: stretch; height: 34px; background: var(--paper); border-bottom: 1px solid var(--line2); min-width: 0; }
+.etabs { display: flex; align-items: stretch; gap: 16px; padding-left: 14px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.etab { flex: none; box-sizing: border-box; display: flex; align-items: center; border-bottom: 2px solid transparent; color: var(--mute); max-width: 240px; }
 .etab:hover { color: var(--ink); }
-.etab.on { background: var(--paper); color: var(--ink); }
-.etab .nm { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 4px 0 14px; font: 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.etab .nm:only-child { padding-right: 14px; }
+.etab.on { border-bottom-color: var(--now); color: var(--ink); }
+.etab .nm { display: flex; align-items: center; gap: 6px; height: 100%; padding: 2px 0 0; font: 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .etab .nm .ext { font-size: 10.5px; color: var(--dim); }
-.etab .ex { width: 22px; height: 100%; color: var(--dim); font-size: 14px; }
+.etab .ex { width: 18px; height: 100%; margin-left: 2px; color: var(--dim); font-size: 14px; }
 .etab .ex:hover { color: var(--ink); }
 .mhd .sp { flex: 1; }
 .macts { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 12px; color: var(--ink2); white-space: nowrap; }
@@ -460,17 +462,20 @@ button.brow:hover { background: var(--hover-now); }
 .sb.hold { background: var(--paper2); color: var(--ink2); border: 1px dashed var(--line); }
 .brow .el { font: 11px var(--mono); color: var(--mute); margin-left: 6px; }
 .sbrief { border-left: 1px solid var(--line); background: var(--paper2); display: flex; flex-direction: column; min-height: 0; }
-.bhd { display: flex; align-items: baseline; gap: 10px; padding: 14px 14px 8px; font: 12px var(--mono); color: var(--ink2); }
+/* the right column's head: its file, or each planning document, as the same
+   underlined tabs as the editor's */
+.bhd { flex: none; display: flex; align-items: stretch; gap: 12px; height: 34px; box-sizing: border-box; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line2); font: 12.5px var(--mono); color: var(--ink2); }
+.bhd > .pg, .bhd > a, .bhd > .bx { align-self: center; }
 .bhd .bx { flex: none; font-size: 15px; line-height: 1; color: var(--mute); padding: 0 2px; }
 .bhd .bx:hover { color: var(--ink); }
-.bhd .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bhd .fn { display: flex; align-items: center; min-width: 0; padding-top: 2px; border-bottom: 2px solid var(--now); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bhd .pg { flex: none; color: var(--mute); }
-.bchips { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; align-self: center; }
-.bchip { min-width: 24px; height: 24px; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--sans); color: var(--mute); }
-.bchip:hover { background: var(--hover); color: var(--ink2); }
-.bchip.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.bchips { display: flex; gap: 14px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.bchip { flex: none; display: flex; align-items: center; gap: 5px; padding-top: 2px; border-bottom: 2px solid transparent; white-space: nowrap; color: var(--mute); }
+.bchip:hover { color: var(--ink); }
+.bchip.on { border-bottom-color: var(--now); color: var(--ink); }
 .bhd a { margin-left: auto; flex: none; }
-.bview { flex: 1; min-height: 0; margin: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: auto; }
+.bview { flex: 1; min-height: 0; margin: 12px 14px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: auto; }
 .bview iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .bview .dl { margin: 14px; }
 .bview > .doc { padding: 16px 18px 32px; }
@@ -518,7 +523,7 @@ button.brow:hover { background: var(--hover-now); }
   border-radius: 50% 50% 50% 2px; font: 700 10px var(--mono); color: var(--onacc); background: var(--now); box-shadow: 0 0 0 2px var(--card), 0 2px 5px rgba(0,0,0,.25); cursor: pointer; }
 .bpin.done { background: var(--done); }
 .bpin.declined { background: var(--mute); }
-.bpick { margin: 0 14px 8px; padding: 6px 10px; border-radius: 6px; background: var(--workbg); border: 1px solid var(--workln); font-size: 12px; color: var(--ink); }
+.bpick { margin: 8px 14px 0; padding: 6px 10px; border-radius: 6px; background: var(--workbg); border: 1px solid var(--workln); font-size: 12px; color: var(--ink); }
 .zhint { margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: var(--workbg); color: var(--ink); font-size: 12.5px; }
 /* the comment panel right of the mockup */
 .cpanel { order: 1; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--paper2); }

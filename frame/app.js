@@ -1884,6 +1884,13 @@ function renderCol(run, a, d, docs, aside) {
   paintBoxes(run)
 }
 
+// a planning document's tab: its name without the extension, to fit the column
+function chipName(name) {
+  const b = baseOf(name)
+  const x = extOf(b)
+  return esc(x ? b.slice(0, -x.length - 1) : b)
+}
+
 function colHead(aside) {
   const col = aside._col
   const run = findRun(sel.project, sel.slug)
@@ -1892,11 +1899,14 @@ function colHead(aside) {
   const f = x ? x.file : col.file
   const pdf = col.pdfs[col.cur]
   const name = col.drawn.length > 1
-    ? `<span class="bchips">${col.drawn.map((y, k) => `<button type="button" class="bchip${k === col.cur ? " on" : ""}" data-bchip="${k}" title="${esc(y.file.name)}">${k + 1}</button>`).join("")}</span>`
+    ? `<span class="bchips">${col.drawn.map((y, k) => `<button type="button" class="bchip${k === col.cur ? " on" : ""}" data-bchip="${k}" title="${esc(y.file.name)}">${chipName(y.file.name)}</button>`).join("")}</span>`
     : `<span class="fn" title="${esc(f.name)}">${esc(f.name)}</span>`
   const head = `<div class="bhd">${name}` + (pdf && pdf.total ? `<span class="pg">p.${col.page || 1} / ${pdf.total}</span>` : "") +
     `<a href="${fileUrl(run, f.name)}" target="_blank" rel="noopener">새 탭 ↗</a>${sideX()}</div>`
   setHTML(aside.querySelector(".bhead"), head + basisHint(run, col.drawn.length > 0))
+  // the tab of the file at the top stays in sight when the strip is narrower than its tabs
+  const on = aside.querySelector(".bchip.on")
+  if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" })
 }
 
 // aside._col: { drawn, cur, page, pdfs, go(k, page), big(), close() }; cur is
