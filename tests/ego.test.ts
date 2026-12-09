@@ -1,6 +1,7 @@
 import { describe, expect } from "claude-code/testing"
 import { readConfig } from "../hooks/lib/config.ts"
 import { closeScript, driverTask, egoStartable, judgeTask, MARK, parseJudge, PROBE_SCRIPT, resolveProfiles, roundCommand, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
+import { adbHarnessSource, adbImportLine } from "../hooks/lib/adbHarness.ts"
 import { harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "../hooks/lib/egoHarness.ts"
 import { checkConfig, parseChecks, type Check } from "../hooks/lib/parse.ts"
 import { checklist } from "../hooks/stages/qaIntegration.ts"
@@ -604,7 +605,7 @@ const dataJudge = (conditions: string[], used: string, lines: string[], verdict:
 // An Android app (platform "android") is tested on an emulator: it has no
 // url but the command that builds and installs it and the emulator. Ego
 // does not run its checks: the user tests them by hand by 5-checklist.md.
-const ANDROID = { platform: "android", build: "./gradlew installDebug", avd: "Pixel_8_API_35" }
+const ANDROID = { platform: "android", build: "./gradlew installDebug", avd: "Pixel_8_API_35", package: "com.example.shop.debug" }
 const ANDROID_E2E = { ...E2E, apps: { ...APPS, shell: ANDROID } }
 const SHELL: Check = { name: "deep-link", app: "shell", page: "주문상세", route: "앱 시작 > 주문 > 주문상세", todo: "알림의 주문 링크를 누른다", expect: "주문상세가 열림", saves: false }
 
@@ -615,6 +616,7 @@ describe("Android apps", () => {
     expect(app(ANDROID)).toBeUndefined()
     expect(app({ ...ANDROID, build: "" })).toContain("`e2e.apps.shell.build` must be the command that builds the Android app")
     expect(app({ platform: "android", build: "x" })).toContain("`e2e.apps.shell.avd` must be the name of the emulator")
+    expect(app({ ...ANDROID, package: "shop" })).toContain("`e2e.apps.shell.package` must be the package name the build installs")
     expect(app({ ...ANDROID, platform: "ios" })).toContain("`e2e.apps.shell.platform` must be \"android\"")
     expect(app({ build: "x", avd: "y" })).toContain("`e2e.apps.shell.url` must be an http or https url")
   })
@@ -641,6 +643,17 @@ describe("Android apps", () => {
     world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, host(files, [], { up: false }))
     expect(context(await toEgo($))).toContain("the checks left are all of an Android app, which ego does not run, so nothing ran. The run waits for the user again (e2e: wait)")
     expect(await status($)).toContain("e2e: wait")
+  })
+
+  test("the adb harness exports every name its import line takes, its settings baked in", () => {
+    const folder = "E:/run/agent/evidence/deep-link/1"
+    const line = adbImportLine(folder)
+    expect(line).toEndWith(`from "file:///E:/run/agent/evidence/deep-link/1/harness.mjs"`)
+    const source = adbHarnessSource({ folder, adb: "adb", serial: "emulator-5554", package: "com.example.shop.debug" })
+    expect(source).toStartWith('const CFG = {"folder":"E:/run/agent/evidence/deep-link/1","adb":"adb","serial":"emulator-5554","package":"com.example.shop.debug"}')
+    const names = /\{ (.+) \}/.exec(line)![1]!.split(", ")
+    expect(names).toEqual(["screen", "find", "tap", "type", "clear", "key", "swipe", "wait", "shot", "logcat", "handOff", "done"])
+    for (const name of names) expect(source).toContain(`export async function ${name}(`)
   })
 
   test("review asks for an emulator check of native code when the config has an Android app", () => {

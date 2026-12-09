@@ -12,8 +12,9 @@ import { checkConfig } from "./parse.ts"
 // screen size the ego checks set on every page of a desktop app, so its
 // screenshots come out at that size. An Android app (platform "android")
 // has no url: build, the command that builds the app and installs it on
-// the emulator, and avd, the emulator (Android Virtual Device) it runs in.
-export type App = { url?: string; platform?: "android"; build?: string; avd?: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
+// the emulator, avd, the emulator (Android Virtual Device) it runs in, and
+// package, the installed app's package name (its applicationId).
+export type App = { url?: string; platform?: "android"; build?: string; avd?: string; package?: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
 
 // whether an app is an Android app, tested on an emulator, not in a browser.
 export const isAndroid = (app: App | undefined) => app?.platform === "android"
@@ -46,11 +47,11 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
         ? Object.fromEntries(Object.entries(app.profiles as Record<string, unknown>).flatMap(([account, p]) => (text(p) ? [[account, text(p)!]] : [])))
         : undefined
       const vp = app.viewport as Record<string, unknown> | undefined
-      const android = app.platform === "android" && text(app.build) && text(app.avd)
+      const android = app.platform === "android" && text(app.build) && text(app.avd) && text(app.package)
       if (url || android) {
         out[name] = {
           ...(url ? { url } : {}),
-          ...(android ? { platform: "android" as const, build: text(app.build), avd: text(app.avd) } : {}),
+          ...(android ? { platform: "android" as const, build: text(app.build), avd: text(app.avd), package: text(app.package) } : {}),
           ...(text(app.login) ? { login: text(app.login) } : {}),
           ...(text(app.note) ? { note: text(app.note) } : {}),
           ...(text(app.profile) ? { profile: text(app.profile) } : {}),

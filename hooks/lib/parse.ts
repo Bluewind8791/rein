@@ -367,7 +367,7 @@ export function checkConfig(text: string): string | undefined {
     return "`worktree` must be an object whose `setup` is an array of command strings"
   }
   // `e2e`, when there, has apps (each an http(s) url, or an Android app's
-  // build command and emulator, and, optionally, a login sentence, a note, the ego profiles and a screen size; the form before it, one `url` and an
+  // build command, emulator and package name, and, optionally, a login sentence, a note, the ego profiles and a screen size; the form before it, one `url` and an
   // `account`, still reads), a production list (required, may be empty), a
   // backends list and a timeout of at most 60 whole minutes.
   const e2e = cfg.e2e as Record<string, unknown> | undefined
@@ -393,6 +393,7 @@ export function checkConfig(text: string): string | undefined {
           if (app.platform !== "android") return `\`e2e.apps.${name}.platform\` must be "android", or left out for a web app`
           if (typeof app.build !== "string" || app.build.trim() === "") return `\`e2e.apps.${name}.build\` must be the command that builds the Android app and installs it on the emulator`
           if (typeof app.avd !== "string" || app.avd.trim() === "") return `\`e2e.apps.${name}.avd\` must be the name of the emulator (Android Virtual Device) the app runs in`
+          if (typeof app.package !== "string" || !/^[A-Za-z][\w]*(\.[A-Za-z][\w]*)+$/.test(app.package)) return `\`e2e.apps.${name}.package\` must be the package name the build installs (its applicationId, with any suffix of the build variant), \`com.example.app.debug\``
         } else if (!http(app.url)) return `\`e2e.apps.${name}.url\` must be an http or https url`
         if (app.login !== undefined && typeof app.login !== "string") return `\`e2e.apps.${name}.login\` must be a string`
         if (app.note !== undefined && typeof app.note !== "string") return `\`e2e.apps.${name}.note\` must be a string`
