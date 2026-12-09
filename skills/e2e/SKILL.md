@@ -23,7 +23,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
 
 When a check's `참고` in `5-checklist.md` starts with `선행:`, first ask the user with `AskUserQuestion` whether it is done, showing what it waits for (`준비됨, 실행` / `나중에`). On `나중에`, stop: the run still waits for `/rein:e2e`. In an autopilot run, ask no one.
 
-The checks run in the ego browser: a `rein:ego-driver` drives each check and records evidence beyond screenshots (measurements, the app's state, server responses, network, console, downloads), and a `rein:ego-judge` decides each check from that evidence alone. Each check runs in the ego profile of its account (`e2e.apps.<app>.profile` and `profiles`, set by `/rein:setup`).
+The checks run in the ego browser, and the checks of an Android app on its emulator (the hook starts it with its window when it is not running, and builds and installs the app with the config's `build`; a `rein:adb-driver` drives them, one at a time): a `rein:ego-driver` drives each browser check and records evidence beyond screenshots (measurements, the app's state, server responses, network, console, downloads), and a `rein:ego-judge` decides each check from that evidence alone. Each check runs in the ego profile of its account (`e2e.apps.<app>.profile` and `profiles`, set by `/rein:setup`).
 
 Call `mcp__rein__advance` with `answer` set to `e2e 실행 (Ego)`, and the user's words in `said`. The hook runs the integration qa entry in ego.
 

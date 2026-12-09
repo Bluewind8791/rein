@@ -59,7 +59,7 @@ export type Run = {
   e2e?: E2eState // decided by the hook on entering qa-integration
   passed?: Passed[] // checks that passed, kept past a move back to build or review, and past a build pass for a check it gives as it was
   impact?: Impact // rein:impact's judgment of the passes whose files changed since, for the seal it was asked under
-  halt?: { rule: "D100" | "D101" | "D120" | "D141" | "D173" | "D174" | "completion-failed" | "ego-unavailable" | "ego-profile-missing" | "layout-unchecked" | "failure-route"; reason: string; file?: string } // G11, an environment problem; the run stays (D141: e2e configured and Aside unavailable, only a run halted by a version that ran e2e in Aside; D120: a config changed during integration qa; D173: a check failed; D174: the handoff files may not be applied yet, only a run halted by an older version; completion-failed: the completion check failed, and the main session decides where the run goes; ego-unavailable: the user chose Ego and ego-browser did not answer; ego-profile-missing: the user chose Ego and a check has no ego profile; layout-unchecked: integration qa passed, and a layout box of 5-checklist.md is still empty; failure-route: in review, qa or qa-integration, a failure at the hidden cap, and the main session sends the run to build, which reads file)
+  halt?: { rule: "D100" | "D101" | "D120" | "D141" | "D173" | "D174" | "completion-failed" | "ego-unavailable" | "ego-profile-missing" | "emulator-unavailable" | "android-build-failed" | "layout-unchecked" | "failure-route"; reason: string; file?: string } // G11, an environment problem; the run stays (D141: e2e configured and Aside unavailable, only a run halted by a version that ran e2e in Aside; D120: a config changed during integration qa; D173: a check failed; D174: the handoff files may not be applied yet, only a run halted by an older version; completion-failed: the completion check failed, and the main session decides where the run goes; ego-unavailable: the user chose Ego and ego-browser did not answer; ego-profile-missing: the user chose Ego and a check has no ego profile; emulator-unavailable: an Android app's checks are to run and its emulator could not be readied; android-build-failed: its build command, which builds and installs the app on the emulator, failed; layout-unchecked: integration qa passed, and a layout box of 5-checklist.md is still empty; failure-route: in review, qa or qa-integration, a failure at the hidden cap, and the main session sends the run to build, which reads file)
   configSeen?: Record<string, ConfigView> // each config as build last read it; review's precheck commands come from it
   landRepos?: string[] // G10, repositories with a planned file changed, fixed on entering land
   busy?: { what: string; at: number } // one judgment that runs commands at a time
@@ -160,6 +160,7 @@ export type E2eState = {
   path: "aside" | "ego" | "none" | "wait" | "manual"
   checks?: CheckRun[]
   written?: string
+  devices?: Record<string, { serial: string; adb: string }> // each Android app's emulator, readied at the entry, by app name
 }
 
 // one check as it runs: its limit and the minutes spent;
@@ -184,7 +185,8 @@ export type E2eState = {
 export type CheckRun = { name: string; minutes: number; spent: number; exec?: string; todo?: string; expect?: string; account?: string; app?: string; saves?: true; runner?: string; running?: true; session?: string; observed?: string; verdict?: "통과" | "실패"; over?: true; person?: true; evidence?: string; shots?: string[]; varied?: true; carried?: true; cleared?: true; checked?: true; cited?: string[]; used?: string; noData?: true; ego?: EgoCheck }
 
 // one check on the ego path. profile, the ego profile id it runs in ("" for
-// an Android app's check, which ego does not run: human from the start);
+// an Android app's check); android, a check of an Android app, driven by a
+// rein:adb-driver on the emulator, not in ego: space names no ego space then;
 // space, its TaskSpace's name for this attempt; spentMs, the time it used
 // before since, which is when its clock last started (absent while it is
 // handed off or waits); round, its last round started (running while it
@@ -210,6 +212,7 @@ export type EgoCheck = {
   cdp?: number // the round whose last run ego did not answer (CDP timeout)
   human?: true
   parts?: string[]
+  android?: true
 }
 
 // a check that passed, with the seal's value as it passed of
@@ -291,13 +294,16 @@ export function renderRun(run: Run): string {
     if (e2e.path === "aside" && !run.halt && (e2e.checks ?? []).some(isOpen)) lines.push("e2e in Aside: Rein no longer runs Aside, so these checks wait for nothing; call mcp__rein__goto with qa-integration, and the run waits for the user's integration test again (/rein:e2e runs it in ego)")
     if (e2e.path === "ego" && !run.halt && e2e.written === undefined) {
       const checks = e2e.checks ?? []
-      const drivers = egoStartable(checks).length
+      const startable = egoStartable(checks)
+      const drivers = startable.filter(k => !k.ego?.android).length
+      const adbDrivers = startable.length - drivers
       const judges = judgeable(checks).filter(k => !k.name.startsWith("배치-")).length
       const layouts = judgeable(checks).length - judges
       if (drivers > 0) lines.push(`e2e drivers to spawn now: ${drivers} rein:ego-driver, in the background, in one message`)
+      if (adbDrivers > 0) lines.push(`e2e emulator drivers to spawn now: ${adbDrivers} rein:adb-driver, in the background, in one message`)
       if (judges > 0) lines.push(`e2e judges to spawn now: ${judges} rein:ego-judge, in the background, in one message`)
       if (layouts > 0) lines.push(`e2e layout judges to spawn now: ${layouts} rein:layout-verifier, in the background, in one message`)
-      for (const k of checks.filter(x => isOpen(x) && x.ego?.handoff !== undefined && !x.ego.resumed)) lines.push(`e2e hand-off: check ${k.name}'s space ${k.ego!.space} waits for the user: ${k.ego!.handoff}. Tell the user now and call mcp__rein__advance: it asks them.`)
+      for (const k of checks.filter(x => isOpen(x) && x.ego?.handoff !== undefined && !x.ego.resumed)) lines.push(`e2e hand-off: check ${k.name}'s ${k.ego!.android ? "emulator" : `space ${k.ego!.space}`} waits for the user: ${k.ego!.handoff}. Tell the user now and call mcp__rein__advance: it asks them.`)
       for (const k of checks.filter(x => isOpen(x) && x.ego?.resumed)) lines.push(`e2e resume: the user finished check ${k.name}'s hand-off; resume its rein:ego-driver ${k.runner} with SendMessage, if you have not.`)
       for (const k of checks.filter(x => isOpen(x) && x.ego?.returned !== undefined)) lines.push(`e2e missing evidence: send rein:ego-driver ${k.runner} of check ${k.name} with SendMessage what its judge found missing: ${k.ego!.returned}`)
     }
@@ -335,16 +341,17 @@ export type StageSpec = {
 function egoLine(k: CheckRun): string {
   const ego = k.ego!
   const minutes = `${Math.floor(ego.spentMs / 60_000)}+ of ${k.minutes} minutes used${ego.since !== undefined ? ", its clock running" : ""}`
-  const space = `space ${ego.space}`
-  if (ego.human) return ego.profile === "" ? "the user tests it by hand on the emulator (an Android app's check; ego does not run it)" : `the user tests it by hand (its space was handed off), ${space}`
+  const space = ego.android ? "on the emulator" : `space ${ego.space}`
+  const driver = ego.android ? "rein:adb-driver" : "rein:ego-driver"
+  if (ego.human) return `the user tests it by hand (its ${ego.android ? "emulator" : "space"} was handed off), ${space}`
   if (k.over) return (ego.lost ?? 0) >= 2 ? `its ego space was lost twice; closed with no verdict` : `ran past its ${k.minutes} minutes; the hook closed its space`
   const judge = k.name.startsWith("배치-") ? "rein:layout-verifier" : "rein:ego-judge"
   if (ego.judge) return `${judge} ${ego.judge} judging it, ${space}`
   if (ego.driven !== undefined) return `driven (done: ${ego.driven}); waiting for a ${judge}, ${space}`
   if (ego.handoff !== undefined) return `${ego.resumed ? "the user finished the hand-off; its driver resumes" : `handed to the user: ${ego.handoff}`}, ${space}, driver ${k.runner}`
   if (ego.returned !== undefined) return `the judge found evidence missing; its driver ${k.runner} collects it once resumed, ${space}`
-  if (k.runner) return `rein:ego-driver ${k.runner} on it${ego.round ? `, round ${ego.round}${k.running ? " running" : ""}` : ""}, ${space}, ${minutes}`
-  return `waiting for a rein:ego-driver, ${space}, ${minutes}`
+  if (k.runner) return `${driver} ${k.runner} on it${ego.round ? `, round ${ego.round}${k.running ? " running" : ""}` : ""}, ${space}, ${minutes}`
+  return `waiting for a ${driver}, ${space}, ${minutes}`
 }
 
 // A v0.0.3 run has only stage and runId: no frozen rules, nothing written.

@@ -602,6 +602,29 @@ const DATA = "미출고 주문이 2건 이상\n회원 목록 조회에 보임"
 const DATA_RUN = { ...RUN, checks: [{ ...CHECKS[0]!, data: DATA }, CHECKS[1]!] }
 const dataJudge = (conditions: string[], used: string, lines: string[], verdict: string) => `## 데이터\n\n${conditions.join("\n")}${conditions.length > 0 ? "\n\n" : ""}데이터: ${used}\n\n${judgeMd(lines, verdict)}`
 
+const ADB = "rein:adb-driver"
+const saved = () => store.get("runs:proj/login-fix") as { halt?: { rule: string } }
+
+// host, with the emulator readied by emulator.js (or its error) and the
+// build passing or failing.
+function droid(files: Record<string, string>, effects: Effect[], opts: { error?: string; build?: number } = {}): Host {
+  const base = host(files, effects)
+  return {
+    ...base,
+    run: (argv, cwd, stdin) => {
+      if (argv[0] === "node" && String(argv[1]).endsWith("/hooks/emulator.js")) return opts.error ? { exitCode: 2, stdout: JSON.stringify({ error: opts.error }) + "\n" } : { exitCode: 0, stdout: JSON.stringify({ serial: "emulator-5554", adb: "D:/sdk/adb.exe", keyboard: true }) + "\n" }
+      if (argv[1] === "-c" && String(argv[2]).includes("gradlew")) return opts.build ? { exitCode: opts.build, stdout: "BUILD FAILED\n" } : { exitCode: 0, stdout: "BUILD SUCCESSFUL\n" }
+      return base.run!(argv, cwd, stdin)
+    },
+    bash: c => {
+      const m = /^node (.+)\/round-(\d{2})\.mjs$/.exec(c)
+      if (!m) return base.bash!(c)
+      effects.shift()?.(m[1]!, m[2]!)
+      return { result: { stdout: "[rein] ok\n", stderr: "" }, text: "[rein] ok" }
+    },
+  }
+}
+
 // An Android app (platform "android") is tested on an emulator: it has no
 // url but the command that builds and installs it and the emulator. Ego
 // does not run its checks: the user tests them by hand by 5-checklist.md.
@@ -621,28 +644,85 @@ describe("Android apps", () => {
     expect(app({ build: "x", avd: "y" })).toContain("`e2e.apps.shell.url` must be an http or https url")
   })
 
-  test("the checklist names the emulator and the build command on the app's page, and says ego leaves its checks to the person", () => {
+  test("the checklist names the emulator and the build command on the app's page", () => {
     const list = checklist("t", [CHECKS[0]!, SHELL], { ...APPS, shell: ANDROID } as never)
     expect(list).toContain("- 앱: shell (Android 에뮬레이터 Pixel_8_API_35)\n- 먼저 빌드·설치: `./gradlew installDebug`")
-    expect(list).toContain("Android 앱 항목은 에이전트가 돌리지 않으니 에뮬레이터에서 직접 확인하세요")
+    expect(list).toContain("- 브라우저·에뮬레이터 에이전트에 맡기려면: `/rein:e2e`")
     expect(list).toContain("- 앱: admin (http://localhost:8090)\n")
     expect(checklist("t", CHECKS, APPS)).not.toContain("Android")
   })
 
-  test("/rein:e2e runs the web checks in ego and leaves the Android one to the user, with no profile", async ($, on) => {
+  test("/rein:e2e readies the emulator, builds and installs the app, then drives the Android check with a rein:adb-driver beside the ego checks", async ($, on) => {
     const files = filesWith(ANDROID_E2E)
-    world(on, files, () => undefined, { ...RUN, checks: [...CHECKS, SHELL] }, host(files, []))
-    expect(context(await toEgo($))).toContain("with 2 checks to run (the 1 of an Android app are left for the user to test by hand)")
+    world(on, files, () => undefined, { ...RUN, checks: [...CHECKS, SHELL] }, droid(files, [doneRound(files)]))
+    expect(context(await toEgo($))).toContain("with 3 checks to run: a rein:ego-driver drives each in ego (up to 5 at once), and a rein:adb-driver drives each of the Android app on its emulator, one at a time (the hook built and installed the app)")
+    expect(ran).toContainEqual(expect.objectContaining({ argv: [expect.any(String), "-c", "ANDROID_SERIAL=emulator-5554 ./gradlew installDebug"], cwd: "E:/proj" }))
+    expect(files[`${DIR}/agent/evidence/android-build-shell.log`]).toContain("BUILD SUCCESSFUL")
     const text = await status($)
-    expect(text).toContain("e2e check deep-link: the user tests it by hand on the emulator")
+    expect(text).toContain("e2e check deep-link: waiting for a rein:adb-driver, on the emulator")
     expect(text).toContain("e2e drivers to spawn now: 2 rein:ego-driver")
+    expect(text).toContain("e2e emulator drivers to spawn now: 1 rein:adb-driver")
+
+    const { agentId } = await spawn($, ADB)
+    const folder = folderOf("deep-link")
+    expect(files[`${folder}/harness.mjs`]).toContain('"adb":"D:/sdk/adb.exe","serial":"emulator-5554","package":"com.example.shop.debug"')
+    const task = spawned.find(s => s.type === ADB)!
+    expect(task.prompt).toContain(`   node ${folder}/round-NN.mjs`)
+    expect(task.prompt).toContain(adbImportLine(folder))
+    expect(await spawn($, ADB)).toEqual(refused("every open ego check already has its driver"))
+    // an ego round's import or command is refused; the adb ones run
+    expect(await $.tool.call(round(agentId!, folder, "01"))).toEqual(refused(adbImportLine(folder)))
+    const adbRound = { tool: "Write", file_path: `${folder}/round-01.mjs`, content: `${adbImportLine(folder)}\nawait tap({ text: "주문" })\n`, agentId } as never
+    expect(await $.tool.call(adbRound)).not.toHaveProperty("deny")
+    expect(await $.tool.call(runRound(agentId!, folder, "01"))).toEqual(refused(`node ${folder}/round-NN.mjs`))
+    expect(context(await $.tool.call({ tool: "Bash", command: `node ${folder}/round-01.mjs`, timeout: 600_000, agentId } as never))).toContain("The hook recorded done() for check deep-link")
+    expect(await status($)).toContain("e2e judges to spawn now: 1 rein:ego-judge")
+    const judge = await spawn($, JUDGE)
+    expect(spawned.find(s => s.type === JUDGE)!.prompt).toContain("round-NN-screen-K.xml")
+    expect(context(await $.tool.call({ tool: "Write", file_path: `${folder}/judge.md`, content: judgeMd(["- 주문상세가 열림: 통과 — round-01-shot-1.png", "- 레이아웃: 통과 — round-01-shot-1.png"], "통과"), agentId: judge.agentId } as never))).toContain("check deep-link: 판정: 통과. Other ego checks are still open")
   })
 
-  test("with only Android checks, nothing runs in ego and the run waits for the user again", async ($, on) => {
+  test("an Android check hands the emulator to the user, and starts a new attempt when the emulator stops answering", async ($, on) => {
     const files = filesWith(ANDROID_E2E)
-    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, host(files, [], { up: false }))
-    expect(context(await toEgo($))).toContain("the checks left are all of an Android app, which ego does not run, so nothing ran. The run waits for the user again (e2e: wait)")
-    expect(await status($)).toContain("e2e: wait")
+    const handed: Effect = (folder, nn) => { files[`${folder}/round-${nn}-handoff.json`] = JSON.stringify({ what: "2단계 인증 코드를 넣어 주세요" }) }
+    const lost: Effect = (folder, nn) => { files[`${folder}/round-${nn}-lost.json`] = "{}" }
+    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, droid(files, [handed, lost]))
+    await toEgo($)
+    const { agentId } = await spawn($, ADB)
+    const folder = folderOf("deep-link")
+    const write = (f: string, nn: string) => $.tool.call({ tool: "Write", file_path: `${f}/round-${nn}.mjs`, content: `${adbImportLine(f)}\n`, agentId } as never)
+    const run = (f: string, nn: string) => $.tool.call({ tool: "Bash", command: `node ${f}/round-${nn}.mjs`, timeout: 600_000, agentId } as never)
+    await write(folder, "01")
+    expect(context(await run(folder, "01"))).toContain("The hook recorded the hand-off of check deep-link")
+    expect(await status($)).toContain("e2e hand-off: check deep-link's emulator waits for the user: 2단계 인증 코드를 넣어 주세요")
+    expect(JSON.stringify(await $.tool.call(ADVANCE))).toContain("check deep-link의 에뮬레이터를 사용자에게 넘겼습니다. 에뮬레이터 화면에서 이것을 해 주세요")
+    expect(context(await $.tool.call(answer("끝냈음, 이어서")))).toContain(`Resume its rein:adb-driver ${agentId}`)
+    expect(files[`${folder}/takeover`]).toBe("")
+    await write(folder, "02")
+    const fresh = folderOf("deep-link", 2)
+    expect(context(await run(folder, "02"))).toContain(`check deep-link's emulator did not answer (closed?). The hook started attempt 2: write round-01.mjs in ${fresh}, its first line now exactly:\n${adbImportLine(fresh)}`)
+    expect(files[`${fresh}/harness.mjs`]).toContain('"serial":"emulator-5554"')
+  })
+
+  test("an emulator that cannot be readied, or a build that fails, halts the entry with nothing run", async ($, on) => {
+    const files = filesWith(ANDROID_E2E)
+    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, droid(files, [], { error: "the emulator has no AVD named Pixel_8_API_35; it has api-37" }))
+    expect(context(await toEgo($))).toContain("emulator-unavailable: the run is in the qa-integration stage but halted: app shell's emulator Pixel_8_API_35: the emulator has no AVD named Pixel_8_API_35")
+    expect(saved().halt?.rule).toBe("emulator-unavailable")
+  })
+
+  test("a failing build halts with its output kept", async ($, on) => {
+    const files = filesWith(ANDROID_E2E)
+    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, droid(files, [], { build: 1 }))
+    expect(context(await toEgo($))).toContain(`android-build-failed: the run is in the qa-integration stage but halted: app shell's build \`./gradlew installDebug\` exited 1; its output is in ${DIR}/agent/evidence/android-build-shell.log`)
+    expect(files[`${DIR}/agent/evidence/android-build-shell.log`]).toContain("BUILD FAILED")
+  })
+
+  test("an Android app's checks run one at a time, and beside the ego checks", () => {
+    const k = (name: string, android: boolean): CheckRun => ({ name, minutes: 30, spent: 0, ego: { profile: android ? "" : "P1", space: name, spentMs: 0, ...(android ? { android: true as const } : {}) } })
+    expect(egoStartable([k("a1", true), k("a2", true), k("w1", false)]).map(x => x.name)).toEqual(["a1"])
+    expect(egoStartable([k("w1", false), k("a1", true), k("a2", true)]).map(x => x.name)).toEqual(["w1", "a1"])
+    expect(egoStartable([{ ...k("a1", true), runner: "x" }, k("a2", true)]).map(x => x.name)).toEqual([])
   })
 
   test("the adb harness exports every name its import line takes, its settings baked in", () => {

@@ -23,7 +23,7 @@ The run records `autopilot: on` (`mcp__rein__status` shows it). Where a run woul
 Pass the answer only where the hook's result says `autopilot run`. Everywhere else, do what the stage's skill says, the user's questions included:
 
 - The spec's questions, and the reference (`참조:`).
-- What only a person can check in integration qa: a to-be screen of `1-mockup.html` to compare (`layout-unchecked`), an ego check handed to the user (a login, a second factor), a check the user takes by hand, a check of an Android app (ego does not run it), and whether the change is in the app the checks open. Stop there and tell the user what to do.
+- What only a person can check in integration qa: a to-be screen of `1-mockup.html` to compare (`layout-unchecked`), an ego check handed to the user (a login, a second factor), a check the user takes by hand, and whether the change is in the app the checks open. Stop there and tell the user what to do.
 - A halt: you judge it as the stage's skill says, and ask the user when you cannot.
 
 The run never pushes. When it closes, the retrospective runs as usual.

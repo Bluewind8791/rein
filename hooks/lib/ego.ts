@@ -4,6 +4,7 @@ import { listed, type Check } from "./parse.ts"
 import { resolve, same } from "./paths.ts"
 import type { CheckRun } from "./state.ts"
 import { doneFile, handoffFile, importLine, lostFile } from "./egoHarness.ts"
+import { adbImportLine } from "./adbHarness.ts"
 
 // The ego path of integration qa: a rein:ego-driver drives each check in
 // its own TaskSpace through the harness, a rein:ego-judge decides it from the
@@ -122,7 +123,9 @@ export const driving = (k: CheckRun) => isOpen(k) && k.runner !== undefined && !
 // profile's account until it is judged: the judge may send the driver back
 // to the same space, and another account's login there would be what it sees.
 // A check that saves holds the data until it is judged: the judge may send
-// its driver back to save again.
+// its driver back to save again. An Android app's checks share one emulator:
+// one runs at a time, held until it is judged as a profile is; they have no
+// ego profile, so the profile rule does not reach them.
 export function egoStartable(checks: CheckRun[]): CheckRun[] {
   const group = checks.filter(driving)
   const held = checks.filter(k => isOpen(k) && k.runner !== undefined)
@@ -132,7 +135,7 @@ export function egoStartable(checks: CheckRun[]): CheckRun[] {
     const all = [...group, ...out]
     const busy = [...group, ...held.filter(g => g.saves && !driving(g)), ...out]
     const alone = busy.length === 0 || (!k.saves && busy.every(g => !g.saves))
-    const shared = [...held, ...out].every(g => g.ego?.profile !== k.ego?.profile || g.account === k.account)
+    const shared = k.ego?.android ? [...held, ...out].every(g => !g.ego?.android) : [...held, ...out].every(g => g.ego?.android || g.ego?.profile !== k.ego?.profile || g.account === k.account)
     if (all.length >= AT_ONCE || !alone || !shared) break
     out.push(k)
   }
@@ -167,9 +170,22 @@ export function roundCommand(command: string, folder: string, root: string): { f
   return { file, round }
 }
 
+// an Android check's round command: `node <file>`, the file a round-NN.mjs
+// of the check's folder, alone. The round's file, or why it is refused.
+export function adbRoundCommand(command: string, folder: string, root: string): { file: string; round: string } | { deny: string } {
+  const form = `check rounds run only as \`node ${folder}/round-NN.mjs\`, one command alone, with forward slashes`
+  const m = /^\s*node\s+(?:"([^"]+)"|'([^']+)'|([^\s"'`$;&|<>()\\]+))\s*$/.exec(command)
+  const path = m?.[1] ?? m?.[2] ?? m?.[3]
+  if (path === undefined || /[\\`$]/.test(path)) return { deny: `${form}. Bash runs nothing else. To change a round, Write the next round-NN.mjs whole. To look in the evidence folder or other files, use Glob, Grep and Read, or a read-only command (cat, head, tail, grep, sed -n …). A wait goes in the round's code (\`await wait(ms)\`).` }
+  const file = resolve(path, root)
+  const round = /\/round-(\d{2})\.mjs$/.exec(file)?.[1]
+  if (round === undefined || !same(file, `${folder}/round-${round}.mjs`)) return { deny: `${form}; ${path} is not a round file of that folder.` }
+  return { file, round }
+}
+
 // the first line a round file must have: the harness import.
-export function importsHarness(text: string, folder: string): boolean {
-  return (text.replace(/^﻿/, "").split(/\r?\n/)[0] ?? "").trim() === importLine(folder)
+export function importsHarness(text: string, folder: string, android = false): boolean {
+  return (text.replace(/^﻿/, "").split(/\r?\n/)[0] ?? "").trim() === (android ? adbImportLine(folder) : importLine(folder))
 }
 
 // what a round's output says: the user holds the space (ego refused it,
@@ -206,7 +222,7 @@ const VERDICTS = ["통과", "실패", "증거 부족", "데이터 없음"] as co
 
 // the evidence files a line cites: names the harness gives, round-NN-...,
 // and the hook's records of the driver's MCP calls, mcp-NN.json.
-const CITED = /round-\d{2}(?:-[\w.-]+)?\.(?:png|json|txt|log|mjs)|round-\d{2}-download-\d+-[^\s,)`'"]+|mcp-\d{2,}\.json/g
+const CITED = /round-\d{2}(?:-[\w.-]+)?\.(?:png|json|txt|log|mjs|xml)|round-\d{2}-download-\d+-[^\s,)`'"]+|mcp-\d{2,}\.json/g
 
 // the lines of a judge.md section, after its heading up to the next one.
 function sectionOf(lines: string[], heading: RegExp): string[] | undefined {
@@ -354,6 +370,59 @@ export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, 
   ].join("\n")
 }
 
+// the task the hook gives the rein:adb-driver it spawns for check k of an
+// Android app: the check as the design gives it, the app's login and note,
+// the round form the hook accepts (`node <round>`), the adb harness and
+// what each of its functions records.
+export function adbDriverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, limitMs: number, last?: string): string {
+  const app = e2e.apps[check.app]
+  return [
+    `Drive check \`${k.name}\` of a Rein run's integration test on the Android emulator and record the evidence a separate judge decides it by. Do not judge it, and do not fix anything.`,
+    "",
+    "The check:",
+    `- App: the Android app ${check.app} (${app?.package ?? "not in config e2e.apps"}), installed on the emulator with this run's change; its first round starts it anew`,
+    ...(app?.login ? [`- Log in: ${app.login}`] : []),
+    ...(app?.note ? [`- Mind in this app: ${app.note}`] : []),
+    ...accountLine(check),
+    ...(check.page && check.route ? [`- Page: ${check.page}, reached through the app by ${check.route}`] : []),
+    `- Task: ${listed(check.todo, true)}`,
+    `- Expected: ${listed(check.expect, false)}`,
+    ...(check.data ? [`- Data conditions (what the task's data must be for the check to show what is expected): ${listed(check.data, false)}`] : []),
+    ...(check.reference ? [`- Why this data (background, not to check): ${check.reference}`] : []),
+    `- Saving: ${savingRule(check)}`,
+    `- Evidence folder: ${folder}`,
+    `- Time limit: ${k.minutes} minutes in all, counted by the hook; the time the emulator is handed to the user does not count`,
+    ...(last ? ["", `An earlier driver of this check stopped after round-${last}.mjs; its rounds and their logs are in the folder. Start at round-${String(Number(last) + 1).padStart(2, "0")}.mjs.`] : []),
+    ...(k.ego?.returned ? ["", `The judge found evidence missing: ${k.ego.returned}. Collect only that, then call done() again.`] : []),
+    "",
+    "How you work, round by round:",
+    `1. Write each round as a new file ${folder}/round-NN.mjs (01, 02, ...), whole, with Write, and run it with Bash in the foreground, as this one command and nothing more:`,
+    `   node ${folder}/round-NN.mjs`,
+    `   Give the call a Bash timeout of at most the milliseconds the hook last gave (now ${limitMs}). Every round starts a new process: variables do not carry over, the app's screen does.`,
+    "   Besides rounds, Bash runs only a read-only command (cat, head, tail, grep, sed -n …, alone or piped into each other) to look at files; Glob, Grep and Read do the same. One command per call: `;`, `&&`, `for`, `echo`, `cd`, `2>/dev/null`, `{a,b}` and `*` are refused, so read several files in several calls or with Read. Quote a pattern with single quotes.",
+    "2. The first line of every round is exactly:",
+    `   ${adbImportLine(folder)}`,
+    "   The harness drives the emulator through adb and logs every action. Use only what it exports; never run adb or anything else yourself. The first round of the check force-stops the app and starts it again, so the check starts from the app's start; its data stays, so a login may still hold.",
+    "3. What the harness exports:",
+    "   - screen(note): every element on the screen now, from Android's screen tree: { text, id, desc, cls, hint, clickable, enabled, checked, selected, focused, bounds, x, y }, x and y its center. With a note it keeps the tree as evidence (round-NN-screen-K.xml); without one it only reads it. A dump takes about 3 seconds. A WebView's page shows in the tree as its text and links.",
+    "   - find(sel, { timeout, index }): the first element (or the index-th) matching sel, waiting up to timeout ms (10000 by default); undefined when none shows. sel takes text (exact), contains (in its text or desc), id (the resource id, with or without the package), desc (the content description) and cls (the class, `EditText` say).",
+    "   - tap(target, { timeout, settle }): taps an element find gave, or the first matching a sel, at its center, or { x, y }; fails when nothing matches. It waits settle ms (800) after.",
+    "   - type(text): types into the field that has the focus, once one has it (tap the field first). Korean works when ADBKeyBoard is the emulator's input method; without it only ASCII does, and other text fails: hand that step to the user.",
+    "   - clear(): empties the focused field (ADBKeyBoard only). key(name): a key by its name without KEYCODE_ (back, enter, tab, home). swipe(x1, y1, x2, y2, ms): to scroll, drag the other way. wait(ms).",
+    "   - shot(note): a screenshot, for what the screen shows.",
+    "   - logcat(note, { lines }): the app's log lines (2000 by default), for an error or a call the screen does not show.",
+    "   - handOff(what): hands the emulator to the user and ends the round. See step 6.",
+    "   - done(summary): ends your work on the check. See step 7.",
+    ...(check.data ? dataSteps(true) : ["4. Log in as the check says (the account, when one is named), reach the page through the app by the way the check gives and do the task. Open only the screens the task names; when you cannot find a screen or the data by the way it gives, record what you saw and call done() saying so, without searching elsewhere."]),
+    "   Record evidence for every part of what is expected: a shot for what the screen shows, screen(note) for text and states a shot does not make plain (a checked box, a disabled button, text cut off), and logcat for what no screen shows. When the screen disagrees with what is expected, record that state too: the judge decides, not you. After a step that loads data, wait (find with a timeout, or wait) until it shows before you record. On each screen the expectation is about, once the task is done, save a shot of the whole screen: the judge decides its layout from it.",
+    "5. A round whose script fails shows node's error and stack: an error in your script, not the app's failure; read it and write the next round as a new file, round NN+1; never rewrite a round that already ran. The hook's result after each round says what is next.",
+    "6. handOff(what) only for what only a person can do: log in when the login text does not get you in, a second factor, a captcha, a system permission dialog you cannot pass, Korean text without ADBKeyBoard. Never for an app error or a screen that differs from what is expected. Say in what exactly what the user must do on the emulator. Then stop and answer `넘김: <what>`; the main session resumes you once the user is done.",
+    "7. When the evidence for every part is saved, call done(summary) as the last line of your last round, then answer `완료: <summary>` and stop. A judge then reads the evidence. If the main session later sends you what the judge found missing, collect only that, in new rounds, and call done() again.",
+    "",
+    "Write only round files; the harness writes every evidence file. The hook refuses anything else.",
+  ].join("\n")
+}
+
 // the saving rule of a driver's task. A check with data conditions may
 // make the data it needs when none fits, and put it back.
 function savingRule(check: Check): string {
@@ -368,9 +437,9 @@ export const NO_DATA = "데이터 없음:"
 // step 5 of a driver's task for a check with data conditions: check the
 // task's data against them, find other data or make it when they no longer
 // hold, and what it may never change.
-function dataSteps(): string[] {
+function dataSteps(android = false): string[] {
   return [
-    "5. Open the app at the App address above (another port on the same host is another app, even when the data conditions name it), log in as the check says (the account, when one is named) and reach the page by its menus. Before the task, check that the data the task names still meets every data condition: other runs and people test on the same data, so it may have changed since the plan was written.",
+    `5. ${android ? "The harness started the app; log in" : "Open the app at the App address above (another port on the same host is another app, even when the data conditions name it), log in"} as the check says (the account, when one is named) and reach the page by its menus. Before the task, check that the data the task names still meets every data condition: other runs and people test on the same data, so it may have changed since the plan was written.`,
     "   Check it with the MCP tools you have (a database, say) and on the screen. Use MCP tools only to read: never run anything through them that saves, changes or deletes data. The hook records every MCP call you make, with its result, in the evidence folder (mcp-NN.json); the judge reads them. A condition that a step of the task changes (a status a save, cancel or delete changes) can be shown only before that step: record it before you do the step. When a query fails, fix it and run it again before the task; after the step the judge cannot see it, and the check fails.",
     "   When the task's data no longer meets every condition, find other data that does and that the check's account sees on this page, and do the task on it. You may change the data and the steps that reach it (search conditions, the row to click, paging). Never change the page, what is expected, whether the check changes the screen, or the account.",
     "   When no data meets the conditions, make it through the app's own screens; you may open the screen that creates it. Put a mark for this check alone into it (a name or memo field): `E2E` and the current month, day, hour, minute and second, such as `E2E1028143015`. Do the task on it, look only at what carries your mark, and once the evidence is saved put it back through the app (a disuse flag, deleting it). When the app has no way to put it back, leave it, since the test comes first, and say in the done() summary what data you left behind. Rows others add while you work (other runs, people testing) are not yours: look past them.",
@@ -382,8 +451,9 @@ function dataSteps(): string[] {
 // the task of the rein:ego-judge for check k: decide it from the evidence
 // alone, part by part, into judge.md.
 export function judgeTask(check: Check, k: CheckRun, folder: string, file: string, summary: string | undefined, url?: string): string {
+  const android = k.ego?.android === true
   return [
-    `Judge check \`${k.name}\` of a Rein run's integration test from its evidence alone, and write the result. Do not fix anything; you cannot see the browser.`,
+    `Judge check \`${k.name}\` of a Rein run's integration test from its evidence alone, and write the result. Do not fix anything; you cannot see the ${android ? "emulator" : "browser"}.`,
     "",
     "The check:",
     ...(url ? [`- App: ${url}`] : []),
@@ -396,18 +466,20 @@ export function judgeTask(check: Check, k: CheckRun, folder: string, file: strin
     "",
     `The evidence is in ${folder}. Read it with Read:`,
     "- round-NN.mjs: the code the driver ran. Read it to see what each measurement really measures.",
-    "- round-NN.log: every action the driver took, with the page's url after it. An acceptDialog or dismissDialog line carries the dialog's type and text in its `dialog`.",
-    "- round-NN-shot-K.png (screenshots; round-NN-shots.txt says what each is for), round-NN-snapshot-K.txt, round-NN-measure-K.json and round-NN-state-K.json (code and result), round-NN-server-K.json, round-NN-network-K.json, round-NN-console-K.json, round-NN-download-K-<name> files.",
+    ...(android
+      ? ["- round-NN.log: every action the driver took on the emulator (launch, find, tap, type, key, swipe).", "- round-NN-shot-K.png (screenshots; round-NN-shots.txt says what each is for), round-NN-screen-K.xml (Android's screen tree: each element's text, resource-id, content-desc, checked, enabled and bounds), round-NN-logcat-K.txt (the app's log)."]
+      : ["- round-NN.log: every action the driver took, with the page's url after it. An acceptDialog or dismissDialog line carries the dialog's type and text in its `dialog`.", "- round-NN-shot-K.png (screenshots; round-NN-shots.txt says what each is for), round-NN-snapshot-K.txt, round-NN-measure-K.json and round-NN-state-K.json (code and result), round-NN-server-K.json, round-NN-network-K.json, round-NN-console-K.json, round-NN-download-K-<name> files."]),
     ...(check.data ? ["- mcp-NN.json: each MCP call the driver made (a database query, say), its input and result, recorded by the hook."] : []),
     "",
     "Start with the last round's log and its done file: the driver often collects the evidence late, after rounds that failed or were redone. Evidence for a part may be in any round, so decide a part 증거 부족 only after reading every round's log and the files it names.",
     ...(k.ego?.returns === 1 && k.ego.parts ? ["An earlier judge of this check found evidence missing, and the driver collected more in later rounds. Its parts were:", ...k.ego.parts.map(p => `- ${p}`), "Keep each part it found 통과, with its citation, unless the later rounds show otherwise; decide again only the parts it found 증거 부족, reading every round, the earlier ones too."] : []),
-    "Decide a dialog's text from its `dialog` in round-NN.log, not from a console line or a string the driver wrote.",
+    ...(android ? [] : ["Decide a dialog's text from its `dialog` in round-NN.log, not from a console line or a string the driver wrote."]),
     "",
     "1. Split what is expected into its parts: each thing that must hold on its own.",
     "2. For each part, decide from the evidence: 통과 when a file shows it; 실패 when the evidence shows otherwise; 증거 부족 when nothing recorded shows it either way. A measurement counts only when its code measures what the part says: options of a closed select counted from the DOM, not the visible one; every row of a virtualized grid from the app's data, not the rendered rows. A shot shows only what is on it.",
     ...(url ? ["   A part counts only from evidence recorded on this app: the url in round-NN.log after each action starts with the app's address above (scheme, host and port). Evidence from another address is another app's screen, so the part it would show is 증거 부족; say which address the driver used."] : []),
-    ...[`   Add one more part, \`${LAYOUT}\`, decided from the shots and the driver's \`${LAYOUT}\` measure: 실패 when a select or input is wider than its widest content plus 60px, a grid's columns leave empty space in its container or overflow it, or fields that share a row or a column are out of line (their tops or edges differ by more than 3px); name the element and its numbers. 통과 when neither shows such a defect; 증거 부족 when the measure is missing. Judge only what the expected parts say appears or changes on the screen (a new or changed field, button, column, link); an element the task only uses (clicks, fills, uploads into) keeps the size and columns it had before this change, so note its defect in its line without failing it. When the expected parts name nothing on the screen, \`${LAYOUT}\` is 통과. When the expected parts are only about a printed or downloaded file, \`${LAYOUT}\` is 통과 (the screen is not what changed), citing the shot or the measure.`],
+    ...(android ? [`   Add one more part, \`${LAYOUT}\`, decided from the shots and the screen trees: 실패 when an element the expected parts say appears or changes is cut off, overlaps another, runs off the screen, or its text does not fit its box; name the element and the shot. 통과 when neither shows such a defect; 증거 부족 when there is no shot of the screen the expectation is about. An element the task only uses keeps how it looked before this change: note its defect in its line without failing it. When the expected parts name nothing on the screen, \`${LAYOUT}\` is 통과.`] : []),
+    ...(android ? [] : [`   Add one more part, \`${LAYOUT}\`, decided from the shots and the driver's \`${LAYOUT}\` measure: 실패 when a select or input is wider than its widest content plus 60px, a grid's columns leave empty space in its container or overflow it, or fields that share a row or a column are out of line (their tops or edges differ by more than 3px); name the element and its numbers. 통과 when neither shows such a defect; 증거 부족 when the measure is missing. Judge only what the expected parts say appears or changes on the screen (a new or changed field, button, column, link); an element the task only uses (clicks, fills, uploads into) keeps the size and columns it had before this change, so note its defect in its line without failing it. When the expected parts name nothing on the screen, \`${LAYOUT}\` is 통과. When the expected parts are only about a printed or downloaded file, \`${LAYOUT}\` is 통과 (the screen is not what changed), citing the shot or the measure.`]),
     ...(check.data ? dataJudging() : []),
     `3. Write ${file} with Write, in exactly this form:`,
     "",

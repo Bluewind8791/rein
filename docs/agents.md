@@ -30,6 +30,7 @@
 | `rein:triage` | qa | qa 명령 실패가 코드 탓인지 환경 탓인지 |
 | `rein:impact` | qa | 전에 통과한 e2e 항목이 그 뒤의 변경에 영향을 받는지 |
 | `rein:ego-driver` | qa-integration | ego 브라우저로 e2e 항목 하나 실행, 증거 기록 |
+| `rein:adb-driver` | qa-integration | Android 앱의 e2e 항목 하나를 에뮬레이터에서 adb로 실행, 증거 기록 |
 | `rein:ego-judge` | qa-integration | 증거만 보고 e2e 항목 판정 |
 | `rein:retro-reader` | run 종료 후 | run의 큰 기록 한 몫을 끝까지 읽고 메모 |
 | `rein:retro` | run 종료 후 | 메모를 모아 하네스·룰·지식 고치기 후보를 `7-retro.md`에 |

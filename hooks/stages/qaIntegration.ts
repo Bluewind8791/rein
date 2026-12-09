@@ -1,6 +1,7 @@
 import { isOpen } from "../lib/e2e.ts"
 import { readOnly } from "../lib/bash.ts"
-import { importsHarness, roundCommand } from "../lib/ego.ts"
+import { adbRoundCommand, importsHarness, roundCommand } from "../lib/ego.ts"
+import { adbImportLine } from "../lib/adbHarness.ts"
 import { importLine } from "../lib/egoHarness.ts"
 import { isLayoutCheck, LAYOUT_PREFIX } from "../lib/layout.ts"
 import { isAndroid, type App } from "../lib/config.ts"
@@ -54,29 +55,31 @@ export const driverReads = (command: string, c: Ctx) => readOnly(command, c.run.
 // a rein:ego-driver's row while its check is open: it writes only round
 // files of the check's folder, each starting with the harness import, and
 // Bash runs only `ego-browser nodejs < <folder>/round-NN.mjs`, in the
-// foreground, or a read-only command (driverReads). What the round may run
+// foreground, or a read-only command (driverReads). A rein:adb-driver's the
+// same, with the adb harness and `node <folder>/round-NN.mjs`. What the round may run
 // on (its turn, the clock, the round number) the hook checks against the
 // run as the call starts. Other MCP servers' tools stay open, so it can
 // check the data of a check with data conditions (a database, say); the
 // hook records each such call.
 export function driverRow(k: CheckRun): StageSpec {
   const folder = folderOf(k)
+  const android = k.ego?.android === true
   return {
     write(path, c) {
       const round = path === undefined ? undefined : /\/round-\d{2}\.mjs$/.exec(path.replace(/\\/g, "/"))
       if (path !== undefined && round && same(path, `${c.dir}/${folder}/${round[0].slice(1)}`)) return { allow: true }
-      return { deny: `the rein:ego-driver of check ${k.name} writes only round files, ${c.dir}/${folder}/round-NN.mjs; the harness writes the evidence.` }
+      return { deny: `the ${android ? "rein:adb-driver" : "rein:ego-driver"} of check ${k.name} writes only round files, ${c.dir}/${folder}/round-NN.mjs; the harness writes the evidence.` }
     },
     preWrite(tool, input, _path, c) {
       if (tool !== "Write") return `write each round of check ${k.name} whole, with Write, as a new round-NN.mjs.`
-      const first = importLine(`${c.dir}/${folder}`)
-      return importsHarness(String(input.content ?? ""), `${c.dir}/${folder}`) ? undefined : `a round's first line must be the harness import, exactly:\n${first}`
+      const first = android ? adbImportLine(`${c.dir}/${folder}`) : importLine(`${c.dir}/${folder}`)
+      return importsHarness(String(input.content ?? ""), `${c.dir}/${folder}`, android) ? undefined : `a round's first line must be the harness import, exactly:\n${first}`
     },
     bash(command, c, input) {
       const read = readOnly(command, c.run.repos ?? [], c.root)
       if (read === undefined) return undefined
-      const form = roundCommand(command, `${c.dir}/${folder}`, c.root)
-      if ("deny" in form) return /^\s*ego-browser\b/.test(command) ? form.deny : `${read} As a round it is refused too: ${form.deny}`
+      const form = (android ? adbRoundCommand : roundCommand)(command, `${c.dir}/${folder}`, c.root)
+      if ("deny" in form) return (android ? /^\s*node\b/ : /^\s*ego-browser\b/).test(command) ? form.deny : `${read} As a round it is refused too: ${form.deny}`
       if (input.run_in_background === true) return "run the round in the foreground; the hook reads its output."
       return undefined
     },
@@ -209,7 +212,7 @@ export function checklist(title: string, checks: Check[], apps: Record<string, A
   const text = CHECKLIST_TEMPLATE.replace(blockOf("page"), (_, body: string) => [...pages.values()].map(group => page(body, group)).join("\n"))
     .replace(blockOf("layouts"), (_, body: string) => (layouts.length === 0 ? "" : body.replace(blockOf("layout"), (__, item: string) => layouts.map(l => fill(item, { anchor: l.anchor, page: l.page, route: l.route, look: l.look })).join("\n"))))
   const android = checks.some(k => isAndroid(apps[k.app]))
-  const e2e = checks.length > 0 ? `- 브라우저 에이전트에 맡기려면: \`/rein:e2e\` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다${android ? ". Android 앱 항목은 에이전트가 돌리지 않으니 에뮬레이터에서 직접 확인하세요" : ""}` : ""
+  const e2e = checks.length > 0 ? `- ${android ? "브라우저·에뮬레이터" : "브라우저"} 에이전트에 맡기려면: \`/rein:e2e\` — 기대 칸을 모두 체크한 항목은 건너뛰고, 통과한 항목은 훅이 체크합니다` : ""
   return tidy(fill(text, { title, e2e }))
 }
 

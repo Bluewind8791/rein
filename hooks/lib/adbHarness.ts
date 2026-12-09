@@ -1,4 +1,4 @@
-import { doneFile, fileUrl, handoffFile, HARNESS_FILE } from "./egoHarness.ts"
+import { doneFile, fileUrl, handoffFile, HARNESS_FILE, lostFile } from "./egoHarness.ts"
 
 // The module a rein:adb-driver's round imports on its first line, as
 // egoHarness is for an ego driver: the hook writes it into each attempt's
@@ -12,7 +12,8 @@ import { doneFile, fileUrl, handoffFile, HARNESS_FILE } from "./egoHarness.ts"
 // force-stops the app and starts it again, so each check starts from the
 // app's start; its data stays, so a login does. Every action goes to
 // round-NN.log, each evidence file is named after the round, and the round's
-// end leaves the same handoff and done files as an ego round.
+// end leaves the same handoff, done and lost files as an ego round: lost
+// when the emulator does not answer.
 
 export type AdbHarnessConfig = {
   folder: string // the attempt's evidence folder, forward slashes
@@ -26,7 +27,7 @@ export function adbImportLine(folder: string): string {
 }
 
 export function adbHarnessSource(cfg: AdbHarnessConfig): string {
-  return `const CFG = ${JSON.stringify(cfg)}\nconst HANDOFF = ${JSON.stringify(handoffFile("NN"))}\nconst DONE = ${JSON.stringify(doneFile("NN"))}\n${HARNESS}`
+  return `const CFG = ${JSON.stringify(cfg)}\nconst HANDOFF = ${JSON.stringify(handoffFile("NN"))}\nconst DONE = ${JSON.stringify(doneFile("NN"))}\nconst LOST = ${JSON.stringify(lostFile("NN"))}\n${HARNESS}`
 }
 
 const HARNESS = String.raw`const fs = await import("node:fs/promises")
@@ -50,7 +51,9 @@ const sh = (...args) => adb(["shell", ...args]).toString().replace(/\r/g, "")
 try {
   sh("true")
 } catch (e) {
-  console.log("[rein] the emulator " + CFG.serial + " does not answer (closed?). Stop this round and report it; the hook says what follows.")
+  await fs.writeFile(at(LOST.replace("NN", round)), JSON.stringify({ serial: CFG.serial }))
+  await log({ action: "emulator", result: "lost" })
+  console.log("[rein] the emulator " + CFG.serial + " does not answer (closed?). Stop this round; the hook says what follows.")
   process.exit(0)
 }
 

@@ -2,7 +2,8 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, PromptOrigin, 
 import { AT_ONCE, checkMinutes, isOpen, productionTargets } from "./lib/e2e.ts"
 import { isAndroid, readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
 import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "./lib/egoHarness.ts"
-import { attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
+import { adbHarnessSource, adbImportLine } from "./lib/adbHarness.ts"
+import { adbDriverTask, adbRoundCommand, attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
 import { checkChain, commitMessage, GIT_HARDEN, gitCommits, gitRewrite, inFolder, quietTool, readOnly, runnerTool, unharden } from "./lib/bash.ts"
 import { eol, lineDiff } from "./lib/diff.ts"
 import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, phoneWidths, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
@@ -2316,7 +2317,8 @@ async function handoffGate($: EngineInterface, run: Run, k: CheckRun, answer: st
   const labels = [HANDED_DONE, BY_PERSON]
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "handoff", check: k.name, reason: "no answer" })
-    return unanswered("", `check ${k.name}의 ego 스페이스(${k.ego!.space})를 사용자에게 넘겼습니다. ego 화면에서 이것을 해 주세요: ${k.ego!.handoff}\n끝냈나요?\n\n${HANDED_DONE}: driver가 스페이스를 다시 받아 이어 갑니다.\n${BY_PERSON}: 이 check는 사람이 5-checklist.md대로 직접 확인합니다.`, labels)
+    const where = k.ego!.android ? ["에뮬레이터를", "에뮬레이터 화면에서", "driver가 이어 갑니다"] : [`ego 스페이스(${k.ego!.space})를`, "ego 화면에서", "driver가 스페이스를 다시 받아 이어 갑니다"]
+    return unanswered("", `check ${k.name}의 ${where[0]} 사용자에게 넘겼습니다. ${where[1]} 이것을 해 주세요: ${k.ego!.handoff}\n끝냈나요?\n\n${HANDED_DONE}: ${where[2]}.\n${BY_PERSON}: 이 check는 사람이 5-checklist.md대로 직접 확인합니다.`, labels)
   }
   if (!labels.includes(answer)) return offLabel("", answer, labels)
   const c = await ctxOf($, run)
@@ -2333,6 +2335,7 @@ async function handoffGate($: EngineInterface, run: Run, k: CheckRun, answer: st
   await trace($, run, { ev: "handoff", stage: run.stage, check: k.name, answer })
   if (answer === HANDED_DONE) {
     await $.fs.write(`${c.dir}/${checkFolder(k)}/${TAKEOVER_MARK}`, "")
+    if (k.ego!.android) return { result: `The user finished what check ${k.name}'s emulator was handed off for.`, context: [`Resume its rein:adb-driver ${k.runner} with SendMessage (to: ${k.runner}): "The user finished on the emulator. Write your next round; look at the screen first." Its time runs again from that round.`] }
     return { result: `The user finished what check ${k.name}'s space was handed off for.`, context: [`Resume its rein:ego-driver ${k.runner} with SendMessage (to: ${k.runner}): "The user finished in the browser. Write your next round; the harness takes the space back." Its time runs again from that round.`] }
   }
   return { result: `The user takes check ${k.name} to test by hand.`, context: [await egoSettledLine($, moved, settled)] }
@@ -3469,7 +3472,10 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     // each to-be screen whose box is still empty is an ego check of its
     // own, judged by rein:layout-verifier against the to-be.
     const unticked = (run.layouts ?? []).filter(l => ticked === undefined || openLayouts(ticked, [l]).length > 0)
-    const extra = unticked.map(l => layoutCheck(l, appFor(run, l.page, e2e!), (run.layoutFails?.[l.anchor] ?? 0) >= MEASURE_AT - 1))
+    const extra = unticked.map(l => {
+      const app = appFor(run, l.page, e2e!)
+      return layoutCheck(l, app, !isAndroid(e2e!.apps[app]) && (run.layoutFails?.[l.anchor] ?? 0) >= MEASURE_AT - 1)
+    })
     await mutate($, r => (ready(r) ? { ...r, layoutChecks: extra.length > 0 ? extra : undefined } : undefined))
     return egoEntry($, c, run, e2e!, [...checks, ...extra], kept, from, lead, repos.find(r => configs[r]?.e2e !== undefined)!)
   }
@@ -3496,8 +3502,9 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
   const file = `${c.dir}/agent/e2e.md`
   const ready = (r: Run | undefined): r is Run => r?.stage === from && (from === "qa" || r.halt !== undefined || r.e2e?.path === "wait")
   const open = checks.filter(k => kept(k) === undefined)
-  // an Android app's checks do not run in ego: the user tests them by hand.
+  // an Android app's checks run on its emulator, not in ego.
   const byEgo = open.filter(k => !isAndroid(e2e.apps[k.app]))
+  const byAdb = open.filter(k => isAndroid(e2e.apps[k.app]))
   // a halt here waits in qa-integration, whose gate (egoGate) asks the
   // user, even when the entry came straight from qa.
   const halted = async (halt: NonNullable<Run["halt"]>): Promise<string> => {
@@ -3520,10 +3527,10 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
     const held = kept(k)
     if (held) return held
     const evidence = await shotFolder($, c.dir, k.name)
-    const human = isAndroid(e2e.apps[k.app])
+    const android = isAndroid(e2e.apps[k.app])
     return {
       name: k.name, minutes: checkMinutes(e2e, k), spent: 0, todo: k.todo, expect: k.expect, ...(k.account ? { account: k.account } : {}), app: k.app, ...(k.saves ? { saves: true as const } : {}), evidence,
-      ego: { profile: human ? "" : ids[k.name]!, space: spaceName(run.runId, k.name, evidence), spentMs: 0, ...(human ? { human: true as const } : {}) },
+      ego: { profile: android ? "" : ids[k.name]!, space: spaceName(run.runId, k.name, evidence), spentMs: 0, ...(android ? { android: true as const } : {}) },
     }
   }))
   let halt: Run["halt"]
@@ -3535,22 +3542,51 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
     const down = urls.filter((_, i) => !answered[i])
     if (down.length > 0) halt = { rule: "D101", reason: `${down.join(", ")} did not answer; start the app, then run the stage again` }
   }
+  let devices: E2eState["devices"]
+  if (!halt && byAdb.length > 0) {
+    const readied = await readyAndroid($, c.dir, e2e, [...new Set(byAdb.map(k => k.app))], e2eRepo)
+    if ("halt" in readied) halt = readied.halt
+    else devices = readied.devices
+  }
   if (!halt && byEgo.length > 0) {
     await egoRun($, closeScript(runSpaces(run.runId, checks.map(k => k.name))))
     await egoGuide($, c.dir)
   }
   const written = !halt && open.length === 0 ? egoSection(runs) : undefined
-  // only Android checks left: nothing runs, the run waits for the user again.
-  const handOnly = !halt && open.length > 0 && byEgo.length === 0
-  const state: E2eState = handOnly ? { path: "wait", checks: runs } : { path: "ego", checks: runs, ...(written ? { written } : {}) }
+  const state: E2eState = { path: "ego", checks: runs, ...(written ? { written } : {}), ...(devices ? { devices } : {}) }
   const moved = await mutate($, r => (ready(r) ? { ...r, stage: "qa-integration", halt, busy: undefined, verifier: undefined, qaVisit: undefined, e2e: state } : undefined))
   if (!moved) return `The run left ${from} before the e2e entry.`
   await writeE2e($, file, written ?? "", true)
   await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "ego", checks: runs.map(k => k.name), kept: runs.filter(k => k.verdict).map(k => k.name), halt })
   if (halt) return `${halt.rule}: the run is in the qa-integration stage but halted: ${halt.reason}. Tell the user; once they have fixed it, call mcp__rein__advance to run the entry again.`
-  if (handOnly) return `${lead}, but the checks left are all of an Android app, which ego does not run, so nothing ran. The run waits for the user again (e2e: wait). Tell the user: they build and install the app on the emulator as ${c.dir}/5-checklist.md says, test those checks by hand and check them, then run /rein:land; or tell you a problem.`
   if (written) return `D173: ${lead}; every check already passed, in this visit or in an earlier one with none of its files changed since, and the hook wrote ## e2e in ${file}. The run is in the qa-integration stage. Spawn rein:reviewer for the completion check (the rein:qa skill says how).`
-  return `D56: ${lead}. The run is now in the qa-integration stage, ego path, with ${byEgo.length} check${byEgo.length === 1 ? "" : "s"} to run${byEgo.length < open.length ? ` (the ${open.length - byEgo.length} of an Android app are left for the user to test by hand)` : ""}: a rein:ego-driver drives each in ego (up to ${AT_ONCE} at once), then a rein:ego-judge judges it from its evidence. Invoke the rein:qa skill; mcp__rein__status says which agents to spawn now.`
+  return `D56: ${lead}. The run is now in the qa-integration stage, ego path, with ${open.length} check${open.length === 1 ? "" : "s"} to run: ${byEgo.length > 0 ? `a rein:ego-driver drives each in ego (up to ${AT_ONCE} at once)` : ""}${byEgo.length > 0 && byAdb.length > 0 ? ", and " : ""}${byAdb.length > 0 ? "a rein:adb-driver drives each of the Android app on its emulator, one at a time (the hook built and installed the app)" : ""}, then a rein:ego-judge judges it from its evidence. Invoke the rein:qa skill; mcp__rein__status says which agents to spawn now.`
+}
+
+// each Android app's emulator, readied for its checks: started (with its
+// window) unless it runs, booted, and the app built and installed on it by
+// its config's build command, run in the e2e repository with ANDROID_SERIAL
+// naming the emulator; the build's output goes to agent/evidence/. A halt
+// when either fails: emulator-unavailable, android-build-failed.
+async function readyAndroid($: EngineInterface, dir: string, e2e: E2e, apps: string[], root: string): Promise<{ devices: NonNullable<E2eState["devices"]> } | { halt: NonNullable<Run["halt"]> }> {
+  const devices: NonNullable<E2eState["devices"]> = {}
+  for (const name of apps) {
+    const app = e2e.apps[name]!
+    let said: { serial?: string; adb?: string; error?: string }
+    try {
+      const r = await $.process.run(["node", `${slash($.plugin.root)}/hooks/emulator.js`, "ready", app.avd!], { timeoutMs: 360_000 })
+      said = JSON.parse(r.stdout.trim().split(/\r?\n/).pop() || "{}") as typeof said
+    } catch (err) {
+      said = { error: String(err) }
+    }
+    if (!said.serial || !said.adb) return { halt: { rule: "emulator-unavailable", reason: `app ${name}'s emulator ${app.avd}: ${said.error ?? "no answer"}` } }
+    const built = await runShell($, `ANDROID_SERIAL=${said.serial} ${app.build}`, root, 10 * 60_000)
+    const log = `${dir}/agent/evidence/android-build-${name}.log`
+    await $.fs.write(log, `$ ${app.build}\n(ANDROID_SERIAL=${said.serial}, in ${root})\n\n${built.out}`)
+    if (built.exit !== 0) return { halt: { rule: "android-build-failed", reason: `app ${name}'s build \`${app.build}\` exited ${built.exit}; its output is in ${log}` } }
+    devices[name] = { serial: said.serial, adb: said.adb }
+  }
+  return { devices }
 }
 
 // the app a layout check opens its screen in: that of a check of the design
@@ -3608,7 +3644,7 @@ async function egoLeft($: EngineInterface, before: Run | undefined): Promise<voi
   if (before?.stage !== "qa-integration" || before.e2e?.path !== "ego") return
   const now = await getRun($)
   if (now?.runId === before.runId && now.stage === "qa-integration") return
-  const names = (before.e2e.checks ?? []).map(k => k.name)
+  const names = (before.e2e.checks ?? []).filter(k => !k.ego?.android).map(k => k.name)
   if (names.length === 0) return
   const closed = await egoRun($, closeScript(runSpaces(before.runId, names)))
   // a run put aside or closed has moved its folder; its trace goes there no more.
@@ -4337,9 +4373,10 @@ async function intoTrees($: EngineInterface, run: Run, j: OkPlan): Promise<{ j: 
   return { j: moved, trees, made, setup }
 }
 
-// the agent types of the ego path: one drives a check in ego, one judges it
-// from the evidence.
-const DRIVER = "rein:ego-driver"
+// the agent types of the ego path: one drives a check in ego, one an
+// Android app's check on its emulator, one judges either from the evidence.
+const EGO_DRIVER = "rein:ego-driver"
+const ADB_DRIVER = "rein:adb-driver"
 const JUDGE = "rein:ego-judge"
 
 const egoOpen = (run: Run) => run.stage === "qa-integration" && run.e2e?.path === "ego" && run.e2e.written === undefined
@@ -4349,7 +4386,8 @@ const egoOpen = (run: Run) => run.stage === "qa-integration" && run.e2e?.path ==
 // check each. The hook writes
 // the attempt's harness.mjs, its settings baked in, and the driver's task;
 // the check's clock starts.
-async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
+async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>, android = false): Promise<AgentSpawnResult> {
+  const DRIVER = android ? ADB_DRIVER : EGO_DRIVER
   if (!egoOpen(run)) return { deny: `${DRIVER} drives a check only while the ego checks of qa-integration wait for their verdicts; the run is in ${run.stage}${run.e2e ? `, e2e: ${run.e2e.path}` : ""}.` }
   if (run.halt) return { deny: `${run.halt.rule}: the run is halted (${run.halt.reason}). Tell the user; once they have fixed it, call mcp__rein__advance.` }
   // a SendMessage to a driver that stopped (its hand-off is over, its judge
@@ -4358,7 +4396,7 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   // nothing is claimed.
   const resumed = (e as { resume?: { agentId: string } }).resume?.agentId
   if (resumed !== undefined) {
-    if (run.e2e?.checks?.some(k => isOpen(k) && k.runner === resumed)) return next(e)
+    if (run.e2e?.checks?.some(k => isOpen(k) && k.runner === resumed && !!k.ego?.android === android)) return next(e)
     return { deny: `${resumed} drives no open ego check now, so it is not resumed. Spawn a new ${DRIVER} once mcp__rein__status asks for one.` }
   }
   await reapRunners($)
@@ -4370,16 +4408,17 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   let k: CheckRun | undefined
   const claimed = await mutate($, r => {
     if (!r || !egoOpen(r) || !r.e2e?.checks || r.halt) return undefined
-    k = egoStartable(r.e2e.checks)[0]
+    k = egoStartable(r.e2e.checks).filter(x => !!x.ego?.android === android)[0]
     if (!k) return undefined
     return { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.name === k!.name ? { ...x, runner: claim } : x)) } }
   })
   if (!claimed || !k?.ego) {
-    const open = (await getRun($))?.e2e?.checks?.filter(isOpen) ?? []
+    const open = (await getRun($))?.e2e?.checks?.filter(x => isOpen(x) && !!x.ego?.android === android) ?? []
+    if (open.length === 0) return { deny: `no open check is ${android ? "of an Android app" : "an ego check"}, so no ${DRIVER} is needed. Spawn only the agents mcp__rein__status asks for.` }
     const on = open.filter(x => x.runner !== undefined)
     if (open.every(x => x.runner !== undefined)) return { deny: `every open ego check already has its driver (${on.map(x => x.name).join(", ") || "none open"}); no other is needed. Wait for them.` }
     const waits = open.find(x => x.runner === undefined)!
-    return { deny: `check ${waits.name} waits for the drivers on ${on.filter(driving).map(x => x.name).join(", ")}: a check that saves runs alone, checks in one ego profile run together only as one account, at most ${AT_ONCE} at once, in the design's order. Spawn it once mcp__rein__status asks for a driver.` }
+    return { deny: `check ${waits.name} waits for the drivers on ${(await getRun($))?.e2e?.checks?.filter(driving).map(x => x.name).join(", ")}: a check that saves runs alone, checks in one ego profile run together only as one account, an Android app's checks one at a time, at most ${AT_ONCE} at once, in the design's order. Spawn it once mcp__rein__status asks for a driver.` }
   }
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.runner === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.runner === claim ? { ...x, runner: undefined } : x)) } } : undefined))
   const check = k
@@ -4389,10 +4428,12 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   const now = await $.clock.now()
   let prompt: string
   try {
-    const viewport = await viewportOf($, claimed, c.dir, plan.app, e2e)
-    await writeHarness($, folder, check, e2e, plan, viewport)
+    const viewport = android ? undefined : await viewportOf($, claimed, c.dir, plan.app, e2e)
+    await writeHarness($, folder, check, e2e, plan, viewport, claimed)
     const guide = `${c.dir}/agent/evidence/${EGO_GUIDE}`
-    prompt = driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder), viewport)
+    prompt = android
+      ? adbDriverTask(e2e, plan, check, folder, roundLimitMs(check, now), await lastRound($, folder))
+      : driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder), viewport)
   } catch (err) {
     await release()
     throw err
@@ -4507,8 +4548,14 @@ function planCheck(run: Run, k: CheckRun, e2e: E2e | undefined): Check {
   return run.checks?.find(x => x.name === k.name) ?? run.layoutChecks?.find(x => x.name === k.name) ?? { name: k.name, app: k.app ?? Object.keys(e2e?.apps ?? {})[0] ?? "", todo: k.todo ?? "", expect: k.expect ?? "", saves: k.saves === true, ...(k.account ? { account: k.account } : {}) }
 }
 
-// the attempt's harness.mjs, its settings baked in.
-async function writeHarness($: EngineInterface, folder: string, k: CheckRun, e2e: E2e, plan: Check, viewport: Viewport | undefined): Promise<void> {
+// the attempt's harness.mjs, its settings baked in: for an Android app's
+// check the adb harness, on the emulator the entry readied.
+async function writeHarness($: EngineInterface, folder: string, k: CheckRun, e2e: E2e, plan: Check, viewport: Viewport | undefined, run: Run): Promise<void> {
+  const device = run.e2e?.devices?.[plan.app]
+  if (k.ego?.android) {
+    if (!device) throw new Error(`no emulator was readied for app ${plan.app}`)
+    return $.fs.write(`${folder}/${HARNESS_FILE}`, adbHarnessSource({ folder, adb: device.adb, serial: device.serial, package: e2e.apps[plan.app]?.package ?? "" }))
+  }
   await $.fs.write(`${folder}/${HARNESS_FILE}`, harnessSource({ folder, space: k.ego!.space, profile: k.ego!.profile, app: e2e.apps[plan.app]?.url ?? "", production: e2e.production, ...(viewport ? { viewport } : {}) }))
 }
 
@@ -4568,7 +4615,7 @@ async function egoRoundStart($: EngineInterface, run: Run, c: Ctx, agentId: stri
   const now = await $.clock.now()
   if (usedMs(k, now) >= k.minutes * 60_000) return { deny: await egoOver($, run, k.name, agentId, `ran past its ${k.minutes} minutes`) }
   const folder = `${c.dir}/${checkFolder(k)}`
-  const form = roundCommand(command, folder, c.root)
+  const form = (k.ego.android ? adbRoundCommand : roundCommand)(command, folder, c.root)
   if ("deny" in form) return form
   const limit = roundLimitMs(k, now)
   if (typeof input.timeout !== "number" || input.timeout < 1000 || input.timeout > limit) return { deny: `give the round a Bash timeout (the timeout parameter) of at most ${limit} ms: check ${k.name} has that much time left, and one call waits at most 10 minutes.` }
@@ -4618,8 +4665,9 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   const unanswered = !timedOut && !lost && !handoff && !done && roundOutcome(output).kind === "ego"
   const again = unanswered && (k.saves === true || k.ego.cdp === Number(round))
   const gone = lost || again
-  if (timedOut || again) await egoRun($, closeScript(oneSpace(k.ego.space)))
-  if (timedOut) await $.fs.write(`${folder}/${REOPEN_MARK}`, "")
+  const android = k.ego.android === true
+  if (!android && (timedOut || again)) await egoRun($, closeScript(oneSpace(k.ego.space)))
+  if (!android && timedOut) await $.fs.write(`${folder}/${REOPEN_MARK}`, "")
   const now = await $.clock.now()
   const stop = (ego: EgoCheck) => ({ ...ego, spentMs: usedMs({ ...k, ego }, now), since: undefined })
   const next = gone && (k.ego.lost ?? 0) === 0 ? await shotFolder($, c.dir, name) : undefined
@@ -4652,6 +4700,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   const after = moved.e2e?.checks?.find(x => x.name === name)!
   if (outcome === "lost") {
     const settled = await egoSettle($)
+    if (android) return withContext(result, `check ${name}'s emulator did not answer a second time (closed?), so the check is closed with no verdict, as an environment problem. Write nothing. ${await egoSettledLine($, moved, settled)}`)
     return withContext(result, `check ${name}'s ego space was lost a second time (${again ? (k.saves ? "ego did not answer in a check that saves: CDP timeout" : "ego did not answer the same round twice in a row: CDP timeout") : "the ego browser closed?"}), so the check is closed with no verdict, as an environment problem. Write nothing. ${await egoSettledLine($, moved, settled)}`)
   }
   if (outcome === "handoff") return withContext(result, `The hook recorded the hand-off of check ${name}; its time stops. Stop now and answer \`넘김: ${after.ego!.handoff}\`. The main session asks the user and resumes you when they are done.`)
@@ -4661,7 +4710,8 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
     const frozen = await usableConfigs($, moved)
     const e2e = "problem" in frozen ? undefined : (moved.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
     const fresh = `${c.dir}/${checkFolder(after)}`
-    if (e2e) await writeHarness($, fresh, after, e2e, plan, await viewportOf($, moved, c.dir, plan.app, e2e))
+    if (e2e) await writeHarness($, fresh, after, e2e, plan, after.ego?.android ? undefined : await viewportOf($, moved, c.dir, plan.app, e2e), moved)
+    if (android) return withContext(result, `check ${name}'s emulator did not answer (closed?). The hook started attempt ${attemptOf(fresh)}: write round-01.mjs in ${fresh}, its first line now exactly:\n${adbImportLine(fresh)}\nIts first round starts the app anew; the earlier folder's evidence does not count. If the emulator does not answer again, the check closes with no verdict.`)
     const why = !again ? `check ${name}'s ego space is gone (the ego browser was closed?).`
       : k.saves ? `ego did not answer in check ${name}'s round (CDP timeout). The check saves, and the timeout may have come after a save, so the hook closed its space and the check starts over in a new space rather than repeating the round.`
         : `ego did not answer check ${name}'s space twice in a row (CDP timeout), so the hook closed it.`
@@ -4669,7 +4719,12 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   }
   const limit = roundLimitMs(after, now)
   if (usedMs(after, now) >= after.minutes * 60_000) return withContext(result, await egoOver($, moved, name, agentId, `ran past its ${after.minutes} minutes`))
-  const said = timedOut
+  const failed = /^Exit code (\d+)/m.exec(result.text ?? output)?.[1]
+  const said = android
+    ? timedOut ? "The round ran past its Bash timeout and was stopped; what it did on the emulator stays. Look at the screen in the next round before you act."
+      : failed !== undefined ? `The round's script failed (exit code ${failed}): read node's error. Fix it in round-${String(Number(round) + 1).padStart(2, "0")}.mjs; round-${round}.mjs already ran and keeps its log and evidence.`
+        : `The round ran. Write round-${String(Number(round) + 1).padStart(2, "0")}.mjs, or end with done() once every part has its evidence.`
+    : timedOut
     ? "The round ran past its Bash timeout. Its script goes on inside ego otherwise, so the hook closed the check's space; the next round opens it afresh (log in again if needed)."
     : (() => {
         const o = roundOutcome(output)
@@ -4687,7 +4742,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
 // open). What the driver is told.
 async function egoOver($: EngineInterface, run: Run, name: string, agentId: string, why: string): Promise<string> {
   const k = run.e2e?.checks?.find(x => x.name === name)
-  if (k?.ego) await egoRun($, closeScript(oneSpace(k.ego.space)))
+  if (k?.ego && !k.ego.android) await egoRun($, closeScript(oneSpace(k.ego.space)))
   const now = await $.clock.now()
   const moved = await mutate($, r => {
     const at = r?.stage === "qa-integration" ? r.e2e?.checks?.find(x => x.name === name && x.runner === agentId && isOpen(x)) : undefined
@@ -4698,7 +4753,7 @@ async function egoOver($: EngineInterface, run: Run, name: string, agentId: stri
   if (!moved) return `check ${name} is already closed. Write nothing; report to the main session and stop.`
   await trace($, run, { ev: "capture", stage: "qa-integration", check: name, agentId, over: true })
   const settled = await egoSettle($)
-  return `check ${name} ${why} and is closed with no verdict; the hook closed its ego space. Write nothing. ${await egoSettledLine($, (await getRun($)) ?? moved, settled)}`
+  return `check ${name} ${why} and is closed with no verdict${k?.ego?.android ? "" : "; the hook closed its ego space"}. Write nothing. ${await egoSettledLine($, (await getRun($)) ?? moved, settled)}`
 }
 
 // once no ego check is open, settleEgo's outcome goes into the run.
@@ -5825,7 +5880,8 @@ export const register: Register = (on) => {
     // saved to brief/ before it starts.
     if (run?.stage === "spec" && e.subagentType === COLLATOR) await savePastes($, run)
     // each ego check's driver and judge.
-    if (run && e.subagentType === DRIVER) return spawnDriver($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
+    if (run && e.subagentType === EGO_DRIVER) return spawnDriver($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
+    if (run && e.subagentType === ADB_DRIVER) return spawnDriver($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>, true)
     if (run && e.subagentType === JUDGE) return spawnJudge($, run, e as AgentSpawnInput, next as (e: AgentSpawnInput) => Promise<AgentSpawnResult>)
     // the config's precheck commands run before any reviewer judges the code.
     if (run?.stage === "review" && (e.subagentType === SPLITTER || e.subagentType === "rein:reviewer") && precheckPending(run)) return { deny: PRECHECK_FIRST }
