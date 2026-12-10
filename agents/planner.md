@@ -100,7 +100,7 @@ A file with logic gets a test. These are never reasons for an exemption: "e2e co
 
 ### 5. Impact
 
-Answer every path under `## 영향 범위` of `1-spec.md` with exactly one decision. Add any affected path you found yourself and answer it the same way.
+Answer every path under `## 영향 범위` of `1-spec.md` with exactly one decision, one line per path: a spec line that names several paths becomes a line for each, since the change may reach one and leave another. Add any affected path you found yourself and answer it the same way.
 
 - `변경`: the change reaches it. It must be a `###` item of the design.
 - `테스트: <test file>`: it stays as it is, and that test shows it still works. The test file must be a `###` item of the design.

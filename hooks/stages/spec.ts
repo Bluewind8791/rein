@@ -168,7 +168,7 @@ export const DIMENSIONS: Dimension[] = [
   {
     name: "영향 범위", fact: true, asks: "what relies on the code to change, one path per line, or a plain 없음",
     weight: { feature: 0.2, bugfix: 0.1, improvement: 0.2 },
-    anchors: same3(["missing", "module names only, or paths without what relies on them", "one `path — what relies on it` line per dependent, or a plain 없음"]),
+    anchors: same3(["missing", "module names only, or paths without what relies on them", "one `path — what relies on it` line per path (a dependent made of several files gets a line for each), or a plain 없음"]),
   },
 ]
 
