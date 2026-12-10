@@ -27,7 +27,7 @@ import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, s
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
 import { GROUPS_FILE, groupFile, groupItems, groupsCover, groupTask, joinedReview, keptGroups, parseGroups, pendingGroups, PRECHECK_FILE, PRECHECK_FIRST, precheckPending, review, reviewEntry, reviewLists, reviewNext, reviewTask, splits, splitterTask } from "./stages/review.ts"
-import { asIsTask, asIsWanted, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specBranch, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
+import { asIsTask, asIsWanted, closedDecisions, DIMENSIONS, EVERY, gradeLine, graderTask, gradeSummary, openQuestions, passes, scoreGrade, screenRows, sketcherTask, spec, specBranch, specProblem, specType, TYPES, undecided } from "./stages/spec.ts"
 import { unbuilt } from "./stages/unbuilt.ts"
 
 // Kickoff step 5, every stage. The run opens through the open_run tool,
@@ -1743,7 +1743,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     const lead = self ? `autopilot이 ${next.artifact}를 승인하고 ${next.to} 단계로 넘어갑니다.` : `${next.artifact}가 승인을 기다립니다. /rein:${next.to}를 입력하면 승인하고 ${next.to} 단계로 넘어갑니다.`
     const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}${planting}`
     if (self) return selfAnswer("D112", facts, APPROVE)
-    const questions = more ? ` The grade does not pass yet: they may also want more questions (ask the next one as the last grade said, one at a time, and grade again every ${EVERY} questions).` : ""
+    const questions = more ? ` The grade does not pass yet: they may also want more questions (ask the next one as the last grade said, one at a time, and grade again each time the user closed ${EVERY} lines of \`## 결정 트리\`).` : ""
     return waiting("D112", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}`)
   }
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
@@ -5017,7 +5017,7 @@ async function gradeExit($: EngineInterface, c: Ctx, result: ToolCallResult): Pr
   let grades: Run["grades"] = []
   const moved = await mutate($, r => {
     if (r?.stage !== "spec" || r.grader !== c.agentId) return undefined
-    grades = [...(r.grades ?? []), scoreGrade(parsed.dims, text, type, hash, r.asked ?? 0)]
+    grades = [...(r.grades ?? []), { ...scoreGrade(parsed.dims, text, type, hash, r.asked ?? 0), closed: closedDecisions(text) }]
     return { ...r, grader: undefined, grades }
   })
   if (!moved) return withContext(result, "D175: the run left spec, or another grader took over, while this grade was on its way; it was not recorded. Stop.")
@@ -5533,16 +5533,22 @@ async function graderRefusal($: EngineInterface, run: Run): Promise<string | und
   return undefined
 }
 
-// the main session asks the user one question per call, at most EVERY
-// between grades; no cap in all: the user ends the questions by saying it is
-// enough. Counted once it was answered.
+// the main session asks the user one question per call, and grades again
+// once the user closed EVERY lines of `## 결정 트리` since the last grade:
+// follow-ups on one line, and the premise and results questions outside the
+// tree, are not paced. No cap in all: the user ends the questions by saying it
+// is enough. A question is counted once it was answered.
 async function askGate($: EngineInterface, run: Run, input: Record<string, unknown>, go: () => Promise<ToolCallResult>): Promise<ToolCallResult> {
   const questions = Array.isArray(input.questions) ? input.questions : []
-  const asked = run.asked ?? 0
+  const last = run.grades?.at(-1)
+  // a grade from before closed lines were counted gives no base to count from.
+  const base = last ? last.closed : 0
+  const path = `${await folderOf($, "active", run.runId)}/1-spec.md`
+  const closed = base !== undefined && (await $.fs.exists(path)) ? closedDecisions(await $.fs.read(path)) - base : 0
   let deny: string | undefined
   if (questions.length !== 1) deny = `D175: ask the user one question per call; this call has ${questions.length}.`
-  else if (asked - (run.grades?.at(-1)?.asked ?? 0) >= EVERY) {
-    deny = `D175: ${EVERY} questions since the last grade. Write the answers into 1-spec.md and spawn rein:grader before the next question.`
+  else if (closed >= EVERY) {
+    deny = `D175: the user closed ${closed} lines of \`## 결정 트리\` since the last grade. Spawn rein:grader before the next question.`
   }
   if (deny !== undefined) {
     await trace($, run, { ev: "tool", stage: "spec", tool: "AskUserQuestion", decision: "deny", rule: "D175", deny })

@@ -177,7 +177,7 @@ export const DIMENSIONS: Dimension[] = [
 export const SCOPE_ROWS = ["화면·UI", "API·엔드포인트", "데이터 스키마·마이그레이션", "배치·예약 작업", "권한·설정", "내보내기·보고서", "외부 연동"]
 
 export const THRESHOLD = 0.25 // the highest ambiguity that passes
-export const EVERY = 3 // questions between grades
+export const EVERY = 3 // lines of `## 결정 트리` the user closes between grades
 const CITED = 0.4 // the most a dimension scores without a quote found in 1-spec.md
 const STEADY = 0.05 // a grade that moved the ambiguity this much or less made no headway
 
@@ -214,6 +214,14 @@ export function openQuestions(text: string): string[] {
 export function undecided(text: string): string[] {
   const section = sectionText(text, "결정 트리")
   return (section?.split(/\r?\n/) ?? []).filter(l => /^\s*[-*]\s+\S.*—\s*열림\s*$/.test(l)).map(l => l.trim())
+}
+
+// how many lines of `## 결정 트리` the user closed: 결정 or 미룸. A line an
+// answer made unneeded (정리됨) was not asked, and follow-ups on one line
+// close nothing until it is settled; the grade comes every EVERY of these.
+export function closedDecisions(text: string): number {
+  const section = sectionText(text, "결정 트리")
+  return (section?.split(/\r?\n/) ?? []).filter(l => /^\s*[-*]\s+\S.*—\s*(결정\s*:|미룸(\s|\(|$))/.test(l)).length
 }
 
 // what keeps `## 범위` from deciding the scope: no table, a row of
@@ -280,7 +288,7 @@ export function gradeSummary(grades: Grade[], specText: string): string {
     ...(facts.length > 0 ? [`Fill these facts by reading the code, never by asking: ${facts.map(d => `${d.name}: ${d.gap}`).join("; ")}.`] : []),
     ...(weakest ? [`Add the gap of the weakest dimension asked of them to \`## 결정 트리\` with the decisions it rests on, unless a line holds it already, then ask the user one question from the tree's frontier (an 열림 line whose every 선행 is 결정), the weakest dimension first. The gap, ${weakest.name}: ${weakest.gap}`] : []),
     ...(steady(grades) ? ["The last three grades moved the ambiguity by 0.05 or less: the questions are going in circles. Ask from another angle the skill has not used in this run: the opposite (would the answer change if the condition did not hold), the smallest version still worth having, or the core (which one screen, value or record the request is about)."] : []),
-    `At most ${EVERY} questions before the next grade. Write each answer into 1-spec.md before the next question.`,
+    `Grade again once the user closed ${EVERY} lines of \`## 결정 트리\` (결정 or 미룸); follow-ups on one line close nothing until it is settled. Write each answer into 1-spec.md before the next question.`,
   ]
   return `${head} ${steps.join(" ")}`
 }

@@ -17,7 +17,7 @@ const spawn = { tool_use_id: "g", prompt: "the user said a lot", description: "g
 const question = (n = 1) => ({ tool: "AskUserQuestion", questions: Array.from({ length: n }, (_, i) => ({ question: `q${i}?`, header: "h", options: [], multiSelect: false })) }) as never
 const refused = (text: string) => expect.objectContaining({ deny: expect.stringContaining(text) })
 const context = (r: unknown) => (r as { context?: string[] }).context?.join("\n") ?? ""
-const record = () => store.get("runs:proj/login-fix") as { asked?: number; grader?: string; grades?: { ambiguity: number; asked: number }[] }
+const record = () => store.get("runs:proj/login-fix") as { asked?: number; grader?: string; grades?: { ambiguity: number; asked: number; closed?: number }[] }
 
 // grade.md with one score per dimension, in DIMENSIONS order.
 const scored = (scores: number[], quote = "잠긴다") =>
@@ -184,7 +184,7 @@ describe("the grader (D175)", () => {
     expect(said).toContain("Fill these facts by reading the code, never by asking: 현행 동작: 현행 동작의 빈칸.")
     expect(said).toContain("ask the user one question from the tree's frontier")
     expect(said).toContain("The gap, 경계 조건: 경계 조건의 빈칸")
-    expect(said).toContain("At most 3 questions before the next grade.")
+    expect(said).toContain("Grade again once the user closed 3 lines of `## 결정 트리`")
     expect(said).not.toContain("of 12")
     const status = ((await $.tool.call(STATUS)) as { result: string }).result
     expect(status).toContain("grade after 0 questions: ambiguity 0.38")
@@ -194,21 +194,35 @@ describe("the grader (D175)", () => {
 })
 
 describe("the user's questions in spec (D175)", () => {
-  test("one per call, at most three between grades; a dismissed one does not count", async ($, on) => {
-    const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
+  test("one per call; a grade again once the user closed three lines of ## 결정 트리, however many questions that took", async ($, on) => {
+    const line = (n: number, status: string) => `- Q${n} 결정 ${n} — 선행: 없음 — 위치: 요구사항 — ${status}`
+    const tree = (...statuses: string[]) => `${SPEC_TEXT}\n## 결정 트리\n\n${statuses.map((s, i) => line(i + 1, s)).join("\n")}\n`
+    const files: Record<string, string> = { [SPEC]: tree("열림", "열림", "열림", "열림") }
     let dismiss = false
     world(on, files, () => (dismiss ? undefined : "예"))
     expect(await $.tool.call(question(2))).toEqual(refused("D175: ask the user one question per call; this call has 2."))
     dismiss = true
     await $.tool.call(question())
     dismiss = false
-    for (let i = 0; i < 3; i++) expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
-    expect(record().asked).toBe(3)
-    expect(await $.tool.call(question())).toEqual(refused("D175: 3 questions since the last grade."))
-    files[SPEC] = `${SPEC_TEXT}답 셋\n`
-    await grade($)
+    // follow-ups on one line that stays open are not paced.
+    for (let i = 0; i < 5; i++) expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
+    expect(record().asked).toBe(5)
+    // a line made unneeded was not asked: it does not count.
+    files[SPEC] = tree("결정: 가 (사용자, 2026-12-10)", "미룸 (사용자, 2026-12-10)", "정리됨: Q1로 필요 없음", "열림")
     expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
-    expect(record().asked).toBe(4)
+    files[SPEC] = tree("결정: 가 (사용자, 2026-12-10)", "미룸 (사용자, 2026-12-10)", "정리됨: Q1로 필요 없음", "결정: 나 (사용자, 2026-12-10)")
+    expect(await $.tool.call(question())).toEqual(refused("D175: the user closed 3 lines of `## 결정 트리` since the last grade."))
+    await grade($)
+    expect(record().grades?.at(-1)?.closed).toBe(3)
+    expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
+    expect(record().asked).toBe(7)
+  })
+
+  test("a grade from before closed lines were counted does not pace the questions", async ($, on) => {
+    const decided = (n: number) => `- Q${n} 결정 ${n} — 선행: 없음 — 위치: 요구사항 — 결정: 가 (사용자, 2026-12-10)`
+    const files: Record<string, string> = { [SPEC]: `${SPEC_TEXT}\n## 결정 트리\n\n${[1, 2, 3].map(decided).join("\n")}\n` }
+    world(on, files, () => "예", { stage: "spec", runId: "login-fix", asked: 3, grades: [{ hash: "h", asked: 0, ambiguity: 0.4, dims: [] }] })
+    expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
   })
 
   test("no cap in all: past twelve a question is still asked; a subagent's question is not paced", async ($, on) => {

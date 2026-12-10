@@ -88,7 +88,8 @@ export type Run = {
 }
 
 // one grade of 1-spec.md as the hook scored it: the SHA-256 of the text
-// graded, the questions asked by then, the ambiguity and each dimension's
+// graded, the questions asked by then, the lines of `## 결정 트리` closed
+// by then (absent in a grade from before they were counted), the ambiguity and each dimension's
 // score (capped: no quote of it was found in 1-spec.md) and first gap.
 
 // one group of a split review: its title and files as review-groups.md
@@ -124,7 +125,7 @@ export type BreakCheck = {
   why?: string
 }
 
-export type Grade = { hash: string; asked: number; ambiguity: number; dims: { name: string; score: number; capped?: true; gap?: string }[] }
+export type Grade = { hash: string; asked: number; closed?: number; ambiguity: number; dims: { name: string; score: number; capped?: true; gap?: string }[] }
 
 // a run folder is <project>/<state>/<runId>, so the project folder is
 // two above it.
