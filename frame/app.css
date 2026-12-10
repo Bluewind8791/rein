@@ -593,8 +593,7 @@ button.brow:hover { background: var(--hover-now); }
 .lstrip .hash { color: var(--done); }
 .add { color: var(--done); } .del { color: var(--bad); }
 .lstrip .add, .lstrip .del { font-weight: 400; font-size: 12px; }
-.lcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; padding: 18px 28px 48px; align-items: start; }
-.lcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lcards { display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 48px; }
 .lh { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; font-size: 14px; font-weight: 600; }
 .lh .s { font: 400 11px var(--mono); color: var(--mute); }
 .lh button { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--now); }
@@ -629,6 +628,22 @@ button.brow:hover { background: var(--hover-now); }
 .lf .s { color: var(--mute); }
 .lrepo.left { background: var(--workbg); border: 1px dashed var(--workln); }
 .lrepo.left .lrh { background: transparent; }
+/* one card per land repository: its message beside its files */
+.lcard > .lrh { padding: 10px 14px; font-size: 12.5px; }
+.lcard .lsum { margin-left: auto; }
+.lcbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lcmsg, .lcfiles { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lcmsg { padding: 12px 14px; border-right: 1px solid var(--line2); }
+.lcfiles { padding: 12px 0; }
+.lcard .lh { margin: 0; font-size: 12px; }
+.lcfiles .lh { padding: 0 14px; }
+.lcfiles .lh:not(:first-child) { margin-top: 6px; }
+.lcfiles .lrepo.left { margin: 0 12px; }
+.lhand { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+@media (max-width: 760px) {
+  .lcbody { grid-template-columns: minmax(0, 1fr); }
+  .lcmsg { border-right: 0; border-bottom: 1px solid var(--line2); }
+}
 
 /* 5-checklist.md: who passed a check */
 .bdg { display: inline-block; margin-left: 8px; font: 600 10.5px var(--mono); padding: 1px 7px; border-radius: 10px; vertical-align: 1px; white-space: nowrap; }

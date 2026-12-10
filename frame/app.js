@@ -2248,39 +2248,66 @@ async function sideMd(run, file, aside, sig, keep) {
 
 // ----- land -----
 
-// 6-land.md: the fenced message under ## 커밋 메시지, and ## 스테이징 as
-// [{ repo, files }]. Staging lines are "- <repo>: <path>, <path>" (older runs)
-// or one file per line under a repository line or heading.
+// 6-land.md as [{ repo, message, files }]: under ## 커밋, each "### <repo>"
+// heading with its fenced message and its files listed below. Older runs had
+// one message under ## 커밋 메시지 for every repository, and ## 스테이징 as
+// "- <repo>: <path>, <path>" lines or one file per line under a repository
+// line or heading; shared is that message (null in the new form).
 function landOf(src) {
   const secs = sectionsOf(src)
-  let message = null
-  const msg = secs.get("커밋 메시지")
-  if (msg) {
-    const at = msg.findIndex((l) => /^\s*(`{3,}|~{3,})/.test(l))
-    if (at >= 0) {
-      const mark = /^\s*(`{3,}|~{3,})/.exec(msg[at])[1]
-      const end = msg.findIndex((l, k) => k > at && l.trim().startsWith(mark))
-      message = msg.slice(at + 1, end < 0 ? undefined : end).join("\n")
-    }
-  }
-  const staging = []
   const unq = (t) => t.trim().replace(/^`(.*)`$/, "$1").trim()
+  const fenced = (lines) => {
+    const at = lines.findIndex((l) => /^\s*(`{3,}|~{3,})/.test(l))
+    if (at < 0) return null
+    const mark = /^\s*(`{3,}|~{3,})/.exec(lines[at])[1]
+    const end = lines.findIndex((l, k) => k > at && l.trim().startsWith(mark))
+    return { text: lines.slice(at + 1, end < 0 ? undefined : end).join("\n"), end: end < 0 ? lines.length : end }
+  }
+  const now = secs.get("커밋")
+  if (now) {
+    const repos = []
+    let cur = null
+    let body = []
+    const close = () => {
+      if (!cur) return
+      const f = fenced(body)
+      cur.message = f ? f.text.trim() : null
+      for (const l of f ? body.slice(f.end + 1) : body) {
+        const m = /^\s*[-*+]\s+(.*)$/.exec(l)
+        if (m) cur.files.push(unq(m[1]))
+      }
+    }
+    for (const l of now) {
+      const h = /^###\s+(.*)$/.exec(l)
+      if (h) {
+        close()
+        repos.push((cur = { repo: unq(h[1].trim().replace(/:$/, "")), message: null, files: [] }))
+        body = []
+      } else body.push(l)
+    }
+    close()
+    return { repos, shared: null }
+  }
+  const msg = secs.get("커밋 메시지")
+  const f = msg ? fenced(msg) : null
+  const shared = f ? f.text : null
+  const repos = []
   const lines = (secs.get("스테이징") || []).filter((l) => l.trim())
   let cur = null
   lines.forEach((l, i) => {
     const h = /^#{3,6}\s+(.*)$/.exec(l)
     const m = /^(\s*)[-*+]\s+(.*)$/.exec(l)
-    if (h) return staging.push((cur = { repo: unq(h[1]).replace(/:$/, ""), files: [] }))
+    if (h) return repos.push((cur = { repo: unq(h[1]).replace(/:$/, ""), message: shared, files: [] }))
     if (!m) return
     const text = m[2].trim()
     // "- <repo>: <path>, <path>", "- <repo>:", or "- <repo>" with indented files below
     const c = /^(.*?):(?:\s+(.*))?$/.exec(text)
     const nested = i + 1 < lines.length && /^\s+[-*+]\s/.test(lines[i + 1])
     if (!m[1] && (c || nested)) {
-      staging.push((cur = { repo: unq(c ? c[1] : text), files: c && c[2] ? c[2].split(/,\s*/).map(unq).filter(Boolean) : [] }))
+      repos.push((cur = { repo: unq(c ? c[1] : text), message: shared, files: c && c[2] ? c[2].split(/,\s*/).map(unq).filter(Boolean) : [] }))
     } else if (cur) cur.files.push(unq(text))
   })
-  return { message, staging }
+  return { repos, shared }
 }
 
 // the repository folder name of a main tree or worktree path
@@ -2307,62 +2334,48 @@ function handoffOf(plan) {
 
 function drawLand(pane, d) {
   const { run, src } = d
-  const { message, staging } = landOf(src)
+  const parsed = landOf(src)
   const land = run.land
-  if (message === null && !land) {
+  if (!parsed.repos.length && parsed.shared === null && !land) {
     pane.innerHTML = `<div class="sdoc"><div class="doc">${Md.render(src, { href: linkHref(run) })}</div></div>`
     return
   }
   const trees = (run.summary && run.summary.trees) || []
+  // each repository's message from 6-land.md, by folder name: a heading may
+  // name the main tree or the worktree.
+  const messageOf = (name) => {
+    const w = parsed.repos.find((x) => repoName(x.repo) === name)
+    return w ? w.message : parsed.shared
+  }
   const repos = land
     ? land.repos.map((r) => ({ name: repoName(r.repo), branch: r.branch, files: r.files, left: r.left }))
-    : staging.map((s) => {
+    : parsed.repos.map((s) => {
       const name = repoName(s.repo)
       const t = trees.find((x) => x.repo === name)
       return { name, branch: t ? t.base : null, files: s.files.map((p) => ({ path: p, status: null, add: null, del: null })), left: null }
     })
   const result = land && land.result
   const files = repos.flatMap((r) => r.files)
-  const add = files.reduce((n, f) => n + (f.add || 0), 0)
-  const del = files.reduce((n, f) => n + (f.del || 0), 0)
-  const counted = files.some((f) => f.add !== null || f.del !== null)
+  const sum = (fs) => {
+    const counted = fs.some((f) => f.add !== null || f.del !== null)
+    return counted ? ` <span class="add">+${fs.reduce((n, f) => n + (f.add || 0), 0)}</span> <span class="del">−${fs.reduce((n, f) => n + (f.del || 0), 0)}</span>` : ""
+  }
   const left = repos.flatMap((r) => r.left || [])
   const todo = handoffOf(d.plan)
   const hfiles = run.files.filter((f) => f.name.startsWith("handoff/"))
   const hnames = [...new Set([...hfiles.map((f) => f.name.slice(8)), ...todo.keys()])]
   const xlsx = run.files.filter((f) => !f.name.includes("/") && extOf(f.name) === "xlsx")
   const md = (t) => Md.render(t, { href: linkHref(run) })
+  const tree = trees.some((t) => t.branch)
 
   const where = result
     ? result.map((r) => `<div class="v"><span class="hash" title="${esc(r.commit)}">${esc(r.commit.slice(0, 7))}</span> <span class="s">${esc(r.branch)} ← ${esc(repoName(r.repo))}</span></div>`).join("")
     : repos.map((r) => `<div class="v">${r.branch ? `${esc(r.branch)} <span class="s">← ${esc(r.name)}</span>` : esc(r.name)}</div>`).join("")
   const strip = `<div class="lstrip">` +
     `<div><div class="k">${result ? "커밋함" : "어디로"}</div>${where}</div>` +
-    `<div><div class="k">커밋</div><div class="v">${files.length}개${counted ? ` <span class="add">+${add}</span> <span class="del">−${del}</span>` : ""}</div></div>` +
+    `<div><div class="k">커밋</div><div class="v">${files.length}개${sum(files)}</div></div>` +
     `<div><div class="k">남는 파일</div><div class="v">${land ? left.length : "—"}</div></div>` +
     `<div><div class="k">넘길 파일</div><div class="v">${hnames.length}</div></div></div>`
-
-  let l = ""
-  if (result) {
-    l += `<div class="lres">${result.map((r) => `<div><b>${esc(repoName(r.repo))}</b> · ${esc(r.branch)} · <span class="mono">${esc(r.commit.slice(0, 7))}</span> 커밋함 · ` +
-      (r.removed ? "워크트리 정리함" : `워크트리 남음${r.folder ? `: <span class="mono">${esc(r.folder)}</span>` : ""}`) + `</div>`).join("")}</div>`
-  }
-  if (message !== null) l += `<div class="lh">커밋 메시지<button type="button" data-copy>복사</button></div><pre class="cmsg">${esc(message)}</pre>`
-  if (hnames.length) {
-    l += `<div class="lh">넘길 파일 <span class="s">handoff/</span></div>` + hnames.map((n) => {
-      const f = hfiles.find((x) => x.name === "handoff/" + n)
-      const what = todo.get(n)
-      return `<div class="hcard"><div class="top"><span class="ftag">${esc(extOf(n).toUpperCase() || "FILE")}</span><span class="nm">${esc(n)}</span>` +
-        (!f ? `<span class="go s">파일 없음</span>`
-          : fileAct(f.name)[0] === "data-open" ? `<a class="go" href="${fileUrl(run, f.name)}" data-open title="이 PC에서 열기">↗</a>`
-          : `<a class="go" href="${fileUrl(run, f.name)}" target="_blank" rel="noopener" title="새 탭에서 열기">↗</a>`) + `</div>` +
-        (what && what.some((x) => x.trim()) ? `<div class="hb">${md(what.join("\n"))}</div>` : "") + `</div>`
-    }).join("")
-  }
-  for (const f of xlsx) {
-    const [act, label] = fileAct(f.name)
-    l += `<a class="xl" href="${fileUrl(run, f.name)}" ${act}><span class="ftag x">XLSX</span>${esc(f.name)}<span class="s">${label}</span></a>`
-  }
 
   const TAG = { A: "추가", M: "수정", D: "삭제" }
   const row = (p, f) => {
@@ -2371,19 +2384,42 @@ function drawLand(pane, d) {
     return `<div class="lf"><span class="ltag ${f && f.status ? f.status : "n"}">${f && f.status ? TAG[f.status] || f.status : ""}</span>` +
       `<span class="nm">${esc(p.slice(k + 1))}${k > 0 ? `<span class="dir">${esc(p.slice(0, k + 1))}</span>` : ""}</span>${nums}</div>`
   }
-  let r = `<div class="lh">커밋할 파일</div>`
+
+  let h = ""
+  if (result) {
+    h += `<div class="lres">${result.map((r) => `<div><b>${esc(repoName(r.repo))}</b> · ${esc(r.branch)} · <span class="mono">${esc(r.commit.slice(0, 7))}</span> 커밋함 · ` +
+      (r.removed ? "워크트리 정리함" : `워크트리 남음${r.folder ? `: <span class="mono">${esc(r.folder)}</span>` : ""}`) + `</div>`).join("")}</div>`
+  }
   for (const x of repos) {
-    r += `<div class="lrepo"><div class="lrh"><span>${esc(x.name)}</span>${x.branch ? `<span class="s">→</span><span class="br">${esc(x.branch)}</span>` : ""}</div>` +
-      (x.files.length ? x.files.map((f) => row(f.path, f)).join("") : `<div class="lf none">없음</div>`) + `</div>`
+    const message = messageOf(x.name)
+    const xl = x.left || []
+    h += `<div class="lrepo lcard"><div class="lrh"><span>${esc(x.name)}</span>${x.branch ? `<span class="s">→</span><span class="br">${esc(x.branch)}</span>` : ""}` +
+      `<span class="s lsum">파일 ${x.files.length}개${sum(x.files)}${xl.length ? ` · 남는 파일 ${xl.length}` : ""}</span></div>` +
+      `<div class="lcbody"><div class="lcmsg"><div class="lh">커밋 메시지${message !== null ? `<button type="button" data-copy>복사</button>` : ""}</div>` +
+      (message !== null ? `<pre class="cmsg">${esc(message)}</pre>` : `<div class="lf none">6-land.md에 없음</div>`) + `</div>` +
+      `<div class="lcfiles"><div class="lh">커밋할 파일</div><div>${x.files.length ? x.files.map((f) => row(f.path, f)).join("") : `<div class="lf none">없음</div>`}</div>` +
+      (xl.length ? `<div class="lh">남는 파일 <span class="s">커밋 안 함${tree ? " · 워크트리와 함께 사라짐" : ""}</span></div><div class="lrepo left">${xl.map((p) => row(p, null)).join("")}</div>` : "") +
+      `</div></div></div>`
   }
-  if (left.length) {
-    const tree = trees.some((t) => t.branch)
-    r += `<div class="lh">남는 파일 <span class="s">커밋 안 함${tree ? " · 워크트리와 함께 사라짐" : ""}</span></div>`
-    for (const x of repos.filter((x) => x.left && x.left.length)) {
-      r += `<div class="lrepo left">${repos.length > 1 ? `<div class="lrh"><span>${esc(x.name)}</span></div>` : ""}${x.left.map((p) => row(p, null)).join("")}</div>`
-    }
+  if (!repos.length && parsed.shared !== null) {
+    h += `<div class="lh">커밋 메시지<button type="button" data-copy>복사</button></div><pre class="cmsg">${esc(parsed.shared)}</pre>`
   }
-  pane.innerHTML = `${strip}<div class="lcols"><div class="lcol">${l}</div><div class="lcol">${r}</div></div>`
+  if (hnames.length) {
+    h += `<div class="lh">넘길 파일 <span class="s">handoff/</span></div><div class="lhand">` + hnames.map((n) => {
+      const f = hfiles.find((x) => x.name === "handoff/" + n)
+      const what = todo.get(n)
+      return `<div class="hcard"><div class="top"><span class="ftag">${esc(extOf(n).toUpperCase() || "FILE")}</span><span class="nm">${esc(n)}</span>` +
+        (!f ? `<span class="go s">파일 없음</span>`
+          : fileAct(f.name)[0] === "data-open" ? `<a class="go" href="${fileUrl(run, f.name)}" data-open title="이 PC에서 열기">↗</a>`
+          : `<a class="go" href="${fileUrl(run, f.name)}" target="_blank" rel="noopener" title="새 탭에서 열기">↗</a>`) + `</div>` +
+        (what && what.some((x) => x.trim()) ? `<div class="hb">${md(what.join("\n"))}</div>` : "") + `</div>`
+    }).join("") + `</div>`
+  }
+  for (const f of xlsx) {
+    const [act, label] = fileAct(f.name)
+    h += `<a class="xl" href="${fileUrl(run, f.name)}" ${act}><span class="ftag x">XLSX</span>${esc(f.name)}<span class="s">${label}</span></a>`
+  }
+  pane.innerHTML = `${strip}<div class="lcards">${h}</div>`
 }
 
 // ----- retro -----
@@ -3820,7 +3856,7 @@ $("main").addEventListener("click", (e) => {
   if (b && doc) return openEvidence(doc.run, b.dataset.ev, b.dataset.title, b.dataset.name)
   const c = e.target.closest("[data-copy]")
   if (c) {
-    const pre = $("main").querySelector(".cmsg")
+    const pre = (c.closest(".lcard") || $("main")).querySelector(".cmsg")
     if (pre && navigator.clipboard) navigator.clipboard.writeText(pre.textContent).then(() => { c.textContent = "복사됨" }, () => {})
     return
   }

@@ -6,7 +6,7 @@ argument-hint: "[slug]"
 
 # land stage
 
-Bring the finished work into one commit per repository, with the message in `6-land.md`. No PR, no push. Call `mcp__rein__status` to see the land repositories (`land repositories:`), the run's worktrees (`worktrees:`) and the project's Rein rules (`rules:`).
+Bring the finished work into one commit per repository, each with its own message in `6-land.md`. No PR, no push. Call `mcp__rein__status` to see the land repositories (`land repositories:`), the run's worktrees (`worktrees:`) and the project's Rein rules (`rules:`).
 
 How depends on the run:
 
@@ -36,26 +36,24 @@ For each land repository, see which files of the run (the files `mcp__rein__stat
 
 ## 2. Write 6-land.md
 
-Write `6-land.md` in the run directory with `Write`. It is the page the user reads to approve the commit (or, without worktrees, to commit), in Korean. The hook commits with the fenced block under `## 커밋 메시지`, as it is. In a run in worktrees, list under `## 스테이징` the planned files that changed in each land repository (`git -C <repository> status --porcelain`): they are what the hook commits. Give each land repository a `### <repository>` heading, and below it one file per line, its path relative to the repository.
+Write `6-land.md` in the run directory with `Write`. It is the page the user reads to approve the commits (or, without worktrees, to commit), in Korean. Under `## 커밋`, give each land repository a `### <repository>` heading: its main working tree's path (in `worktrees:`, the path in parentheses; in a run without worktrees, the land repository as status names it). Below it put that repository's message in a fenced block, then the planned files that changed in it (`git -C <repository> status --porcelain`), one per line, each path relative to the repository. The hook commits each repository with the fenced block under its heading, as it is, and refuses while a land repository has none.
 
 ````
 # <the title of 1-spec.md>
 
-## 커밋 메시지
+## 커밋
+
+### <repository>
 
 ```text
 <the message>
 ```
 
-## 스테이징
-
-### <repository>
-
 - <staged path>
 - <staged path>
 ````
 
-The message follows the project's commit convention when one is set: in its Rein rules (a rule outranks the repository's documents), else in a land repository's `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` or `.github/CONTRIBUTING.md`. Otherwise use the default form:
+Each message tells what changed in its own repository, and follows the commit convention that holds there: the project's Rein rules (a rule outranks the repository's documents), else that repository's `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` or `.github/CONTRIBUTING.md`. Otherwise use the default form:
 
 ```
 [<reference>] <summary of the change>
@@ -67,7 +65,6 @@ The message follows the project's commit convention when one is set: in its Rein
 
 - One title line, then a blank line. In the default form, ideally within 50 characters and never over 72, and no `feat:` or `fix:` prefixes.
 - The reference is the `참조:` line in the front matter of `1-spec.md`, copied as it is without its quotes. Under a convention it goes where the convention puts it, else in a last body line `Refs: <reference>`. When it says `없음`, write no reference (in the default form, no brackets). Never invent one.
-- If the repositories' conventions differ, use the default form and say so in `6-land.md`: one message serves every repository.
 - The message is read by developers who never see the run: name no run file or folder (`handoff/`, `1-spec.md`, `6-land.md`). Something left to do outside the commit (a SQL to run, an app release) is told to the user at the end, as below; it is not in the message.
 
 ## 3. Finish
@@ -78,7 +75,7 @@ Before you ask (or, without worktrees, before you hand the staging over), read `
 
 Land runs from the main working tree: the hook removes the worktree once the commit is in, and on Windows a folder the session is in cannot be removed. When the session is in the run's worktree (the session root is under `.claude/worktrees/`), call `ExitWorktree` with `action: "keep"` first. Advance refuses until you do. Before you call `mcp__rein__advance` with `커밋`, stop every app you started from the run's worktree (a dev server, a watcher) and check that its port no longer listens: on Windows, stopping the background shell can leave the server's own process running, and it holds the folder land deletes. If the port still listens, end the process that holds it (`netstat -ano` for its PID, then `taskkill /PID <pid> /T /F`).
 
-Call `mcp__rein__advance` without `answer`. It changes nothing: it checks that `6-land.md` has the message and that each branch the run started from can take the commit, and says what the user approves. For each repository: the branch the commit goes into, the files committed, and the files left in the worktree that are not planned, which go with the worktree uncommitted. Ask the user with `AskUserQuestion`, showing all of it. Then call `mcp__rein__advance` with `answer` set to `커밋` or `취소` and their own words in `said`. Never pass an answer the user did not give. In an autopilot run, the result says `autopilot run` instead: ask no one, tell the user in one line what is committed where, and call `mcp__rein__advance` with `커밋` and `said` set to `autopilot`.
+Call `mcp__rein__advance` without `answer`. It changes nothing: it checks that `6-land.md` has a message for each repository and that each branch the run started from can take the commit, and says what the user approves. For each repository: the branch the commit goes into, its message, the files committed, and the files left in the worktree that are not planned, which go with the worktree uncommitted. Ask the user with `AskUserQuestion`, showing all of it. Then call `mcp__rein__advance` with `answer` set to `커밋` or `취소` and their own words in `said`. Never pass an answer the user did not give. In an autopilot run, the result says `autopilot run` instead: ask no one, tell the user in one line what is committed where, and call `mcp__rein__advance` with `커밋` and `said` set to `autopilot`.
 
 On `커밋` the hook, per repository, commits the planned files that changed in the worktree, by name, with the repository's git hooks off. It then puts the commit into the branch the run started from: when the main working tree is on that branch, it cherry-picks the commit there; otherwise it leaves the main working tree as it is and moves the branch alone to the commit (rebasing the commit onto the branch in the worktree first when the branch has moved since). Then it removes the worktree and its branch `rein/<slug>`.
 
@@ -95,7 +92,7 @@ Call `mcp__rein__advance` without `answer`. The hook checks that `6-land.md` exi
 
 - Refused because a planned file that changed is not staged: stage it (step 1) and call advance again.
 - Refused because files are staged that are not planned-and-changed (the user staged them before): tell the user, and with their consent run the `git -C <repository> restore --staged -- <path>...` the refusal names (or they run it), then call advance again.
-- `The run is finished.`: the run is closed and its folder moved to `complete/`. Tell the user the staging is ready in each repository and give them the absolute path of `6-land.md` there, which the result names: they commit with that message. If the result names handoff files, tell the user each file and what the design's `## 넘길 것` (`agent/plan.md`) says to do with it: they are not in any commit. Then invoke the `rein:retro` skill, as the result says.
+- `The run is finished.`: the run is closed and its folder moved to `complete/`. Tell the user the staging is ready in each repository and give them the absolute path of `6-land.md` there, which the result names: they commit each repository with the message under its heading. If the result names handoff files, tell the user each file and what the design's `## 넘길 것` (`agent/plan.md`) says to do with it: they are not in any commit. Then invoke the `rein:retro` skill, as the result says.
 - `D144`: the run folder could not be moved (on Windows a file in it may be open in another program). Tell the user; once they have closed it, call `mcp__rein__advance` again.
 
 ## Moving the run

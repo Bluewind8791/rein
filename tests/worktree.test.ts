@@ -3,7 +3,7 @@ import { applicableRules } from "../hooks/lib/rules.ts"
 import type { Land } from "../hooks/lib/pane.ts"
 import type { Rule, Run } from "../hooks/lib/state.ts"
 import { fromPortable, toPortable } from "../hooks/lib/sync.ts"
-import { inTree, landMessage, treeTable } from "../hooks/lib/trees.ts"
+import { inTree, landMessages, treeTable } from "../hooks/lib/trees.ts"
 import { at, built, COVER, DIR, gitSub, grade, PLAN_FILE, ran, REIN, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
 
 // Every run works in its own git worktree of each repository it touches,
@@ -26,7 +26,7 @@ const QA = JSON.stringify({ qa: ["npm test"] })
 // the .git file git writes in a linked worktree.
 const GITFILE = "gitdir: E:/proj/.git/worktrees/login-fix"
 const LAND = `${DIR}/6-land.md`
-const MESSAGE = "# 로그인\n\n## 커밋 메시지\n\n```text\n[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다.\n```\n\n## 스테이징\n\n- E:/proj: src/login.ts\n"
+const MESSAGE = "# 로그인\n\n## 커밋\n\n### E:/proj\n\n```text\n[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다.\n```\n\n- src/login.ts\n"
 
 // A small git per folder: the branch it is on (null: a detached HEAD), the
 // paths git status lists, and what the hook's land commands do. `worktree
@@ -462,7 +462,7 @@ describe("land in worktrees", () => {
 
   test("agent/land.json keeps each repository's result across advances: a cherry-pick refused in one, then a run folder that cannot move", async ($, on) => {
     const API = "E:/api/.claude/worktrees/login-fix"
-    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE, [`${API}/.git`]: "gitdir: E:/api/.git/worktrees/login-fix" }
+    const files: Record<string, string> = { [LAND]: `${MESSAGE}\n### E:/api\n\n\`\`\`text\n[ISSUE-1] 잠금 API\n\`\`\`\n`, [`${TREE}/.git`]: GITFILE, [`${API}/.git`]: "gitdir: E:/api/.git/worktrees/login-fix" }
     const repos: Record<string, Git> = {
       "E:/proj": { branch: "main" },
       "E:/api": { branch: "main", fail: { "cherry-pick": "error: your local changes would be overwritten by cherry-pick." } },
@@ -482,6 +482,32 @@ describe("land in worktrees", () => {
     const land = JSON.parse(files[`${REIN}/complete/login-fix/agent/land.json`] ?? "{}") as Land
     expect(land.repos.map(r => r.repo)).toEqual(["E:/proj", "E:/api"])
     expect(land.result).toEqual([PROJ, { repo: "E:/api", branch: "main", commit: "c-E:/api", removed: true }])
+  })
+
+  test("each repository is committed with its own message; one without a message is refused before anything is asked", async ($, on) => {
+    const API = "E:/api/.claude/worktrees/login-fix"
+    const files: Record<string, string> = { [LAND]: MESSAGE, [`${TREE}/.git`]: GITFILE, [`${API}/.git`]: "gitdir: E:/api/.git/worktrees/login-fix" }
+    const log: string[][] = []
+    const questions: string[] = []
+    const repos: Record<string, Git> = {
+      "E:/proj": { branch: "main" },
+      "E:/api": { branch: "main" },
+      [TREE]: { branch: BRANCH, changed: ["src/login.ts"] },
+      [API]: { branch: BRANCH, changed: ["src/A.java"] },
+    }
+    const run = { ...LANDING, planFiles: [`${TREE}/src/login.ts`, `${API}/src/A.java`], repos: [TREE, API], landRepos: [TREE, API], trees: [HOME, { repo: "E:/api", path: API, branch: BRANCH, start: "main" }] }
+    world(on, files, q => (questions.push(q), "커밋"), run, gitHost(files, repos, log))
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ deny: expect.stringContaining("6-land.md has no commit message for E:/api: under `## 커밋`, give each land repository a `### <repository>` heading") }))
+    expect(questions).toHaveLength(0)
+    // a heading may name the worktree instead of the main working tree.
+    files[LAND] = `${MESSAGE}\n### ${API}\n\n\`\`\`text\n[ISSUE-1] 잠금 API\n\n실패 횟수를 센다.\n\`\`\`\n\n- src/A.java\n`
+    expect(text(await relay($, ADVANCE))).toContain("The run is finished.")
+    expect(questions[0]).toContain("E:/proj — main 브랜치에 넣음\n  커밋 메시지:\n```text\n> [ISSUE-1] 로그인 잠금")
+    expect(questions[0]).toContain("E:/api — main 브랜치에 넣음\n  커밋 메시지:\n```text\n> [ISSUE-1] 잠금 API")
+    expect(log.filter(l => l[1] === "commit")).toEqual([
+      [TREE, "commit", "-q", "-m", "[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다."],
+      [API, "commit", "-q", "-m", "[ISSUE-1] 잠금 API\n\n실패 횟수를 센다."],
+    ])
   })
 
   test("the main tree on another branch than the run started from is left as it is: the commit goes into that branch by moving it", async ($, on) => {
@@ -601,10 +627,12 @@ describe("the worktree pieces", () => {
     expect(treeTable([HOME])).toContain(`(원래 경로 → 워크트리 경로): E:/proj → ${TREE}.`)
   })
 
-  test("6-land.md's commit message is the fenced block under its heading", () => {
-    expect(landMessage(MESSAGE)).toBe("[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다.")
-    expect(landMessage("# x\n\n## 커밋 메시지\n\n그냥 글\n")).toBeUndefined()
-    expect(landMessage("# x\n\n## 스테이징\n\n```text\nmsg\n```\n")).toBeUndefined()
+  test("6-land.md's commit messages are the fenced block under each repository's heading", () => {
+    expect(landMessages(MESSAGE)).toEqual([{ repo: "E:/proj", message: "[ISSUE-1] 로그인 잠금\n\n세 번 실패하면 잠근다." }])
+    const two = "# x\r\n\r\n## 커밋\r\n\r\n### `E:\\api`:\r\n\r\n```text\r\napi\r\n```\r\n\r\n- a\r\n\r\n### E:/web\r\n\r\n그냥 글\r\n\r\n### E:/proj\r\n\r\n~~~\r\nproj\r\n\r\nbody\r\n~~~\r\n\r\n## 넘길 것\r\n\r\n```text\r\nno\r\n```\r\n"
+    expect(landMessages(two)).toEqual([{ repo: "E:\\api", message: "api" }, { repo: "E:/proj", message: "proj\n\nbody" }])
+    // the single message of 6-land.md before each repository had its own
+    expect(landMessages("# x\n\n## 커밋 메시지\n\n```text\nmsg\n```\n")).toEqual([])
   })
 
   test("a rule's globs match a file in a worktree as the repository's own", () => {

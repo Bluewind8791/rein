@@ -33,12 +33,20 @@ export function treeTable(trees: Tree[]): string {
   return ` the run works in its own worktree of each of these repositories, made from the branch it lands in: a file the design names in the main working tree is read and written at its path in the worktree (원래 경로 → 워크트리 경로): ${trees.map(t => `${t.repo} → ${t.path}`).join(", ")}.`
 }
 
-// the commit message of 6-land.md: the fenced block under
-// `## 커밋 메시지`, trimmed; undefined when there is none or it is empty.
-export function landMessage(text: string): string | undefined {
-  const section = /^## 커밋 메시지[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1]
-  if (section === undefined) return undefined
-  const fence = /^(`{3,}|~{3,})[^\n]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/m.exec(section)
-  const message = fence?.[2]?.replace(/\r\n/g, "\n").trim()
-  return message ? message : undefined
+// the commit messages of 6-land.md: under `## 커밋`, each `### <repository>`
+// heading with the first fenced block below it, trimmed. repo is the heading
+// as written, without backticks or a closing colon; a heading with no
+// message, or an empty one, is left out.
+export function landMessages(text: string): { repo: string; message: string }[] {
+  const section = /^## 커밋[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1]
+  if (section === undefined) return []
+  const out: { repo: string; message: string }[] = []
+  for (const part of section.split(/^### /m).slice(1)) {
+    const [head = "", ...rest] = part.split(/\r?\n/)
+    const repo = head.trim().replace(/:$/, "").replace(/^`(.*)`$/, "$1").trim()
+    const fence = /^(`{3,}|~{3,})[^\n]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/m.exec(rest.join("\n"))
+    const message = fence?.[2]?.trim()
+    if (repo && message) out.push({ repo, message })
+  }
+  return out
 }

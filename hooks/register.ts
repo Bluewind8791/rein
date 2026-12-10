@@ -21,7 +21,7 @@ import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex,
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree, type SketchCheck, type BreakCheck } from "./lib/state.ts"
-import { inTree, landMessage, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
+import { inTree, landMessages, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, type CommandResult } from "./stages/qa.ts"
@@ -3822,7 +3822,7 @@ async function landState($: EngineInterface, run: Run): Promise<{ porcelain: Rec
 }
 
 // advance in land. The main session stages the planned files that
-// changed and writes 6-land.md, the commit message and what the person
+// changed and writes 6-land.md, the commit messages and what the person
 // commits; once the staging is exactly those files the run closes. The
 // person commits it themselves, so nothing is asked. A run in worktrees
 // commits there on the person's approval instead (landTrees).
@@ -3979,7 +3979,7 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
   return problems.length > 0 ? { problem: problems.join("; ") } : { landings: out }
 }
 
-// land of a run in worktrees, on the person's approval of the message in
+// land of a run in worktrees, on the person's approval of the messages in
 // 6-land.md and of what goes where: in each land repository the planned
 // files that changed are committed in the worktree (by name, the
 // repository's git hooks off), the commit goes into the branch the run
@@ -3992,8 +3992,6 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
 // it is made anew; rebased since keeping it, the rebased commit is landed
 // and recorded), and a repository already landed is skipped.
 async function landTrees($: EngineInterface, run: Run, dir: string, text: string, answer: string | undefined): Promise<ToolCallResult> {
-  const message = landMessage(text)
-  if (message === undefined) return { deny: "6-land.md has no commit message: write it in a fenced block under `## 커밋 메시지`, as the rein:land skill says. Then call advance again." }
   // land removes the worktree, and Windows keeps a folder the session is in.
   const root = await sessionRoot($)
   const inside = openTrees(run).find(t => same(root, t.path) || under(root, t.path))
@@ -4003,6 +4001,12 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
     await trace($, run, { ev: "tool", stage: "land", tool: ADVANCE, decision: "deny", reason: planned.problem })
     return { deny: `the run cannot land yet: ${planned.problem}. Nothing was committed; the main working trees and the worktrees are as they were. Tell the user; once it is fixed, call advance again.` }
   }
+  // each repository its own message, under a heading naming its main
+  // working tree or its worktree.
+  const written = landMessages(text)
+  const messageOf = (t: Tree) => written.find(w => same(resolve(w.repo, t.repo), t.repo) || same(resolve(w.repo, t.repo), t.path))?.message
+  const unwritten = planned.landings.filter(l => messageOf(l.tree) === undefined).map(l => l.tree.repo)
+  if (unwritten.length > 0) return { deny: `6-land.md has no commit message for ${unwritten.join(", ")}: under \`## 커밋\`, give each land repository a \`### <repository>\` heading with its own message in a fenced block, as the rein:land skill says. Then call advance again.` }
   const rel = (t: Tree, p: string) => p.slice(t.path.length + 1)
   const landed = (run.trees ?? []).filter(t => t.landed)
   // the frame lists what each repository commits, as asked; a repository
@@ -4016,10 +4020,10 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
   await writeLand($, dir, land)
   const facts = [
     `run ${run.runId}의 변경을 커밋해 넣을까요? 승인하면 저장소마다 워크트리에서 아래 파일만 커밋해 아래 브랜치에 넣고, 워크트리와 브랜치 ${treeBranch(run.runId)}를 지웁니다. 메인 작업 트리가 그 브랜치에 있으면 cherry-pick으로 가져오고, 아니면 메인 작업 트리는 그대로 두고 브랜치만 옮깁니다. 저장소의 git hook(pre-commit 등)은 돌지 않습니다.`,
-    `커밋 메시지:\n${quoted(message)}`,
     ...((await $.fs.exists(`${dir}/2-build.html`)) ? [`바뀐 코드는 브라우저로 열어 커밋된 코드와 나란히 볼 수 있습니다: ${dir}/2-build.html`] : []),
     ...planned.landings.map(l => [
       `${l.tree.repo} — ${l.into} 브랜치에 넣음${l.tree.start === null ? " (run을 시작할 때 detached HEAD였으므로 지금 브랜치)" : ""}${l.pick ? "" : ` (메인 작업 트리는 ${l.main ?? "detached HEAD"}에 있으므로 건드리지 않음)`}${l.tree.commit ? ` (워크트리에 이미 커밋함: ${l.tree.commit.slice(0, 12)})` : ""}`,
+      `  커밋 메시지:\n${quoted(messageOf(l.tree)!)}`,
       `  커밋할 파일: ${l.files.map(p => rel(l.tree, p)).join(", ")}`,
       ...(l.dropped.length > 0 ? [`  커밋하지 않고 워크트리와 함께 지워질 파일: ${l.dropped.map(p => rel(l.tree, p)).join(", ")}`] : []),
     ].join("\n")),
@@ -4044,7 +4048,7 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
     let commit = t.commit
     if (commit === undefined) {
       const added = await gitQuiet($, t.path, ["add", "-A", "--", ...l.files.map(p => rel(t, p))])
-      const made = added.exitCode === 0 ? await gitQuiet($, t.path, ["commit", "-q", "-m", message]) : added
+      const made = added.exitCode === 0 ? await gitQuiet($, t.path, ["commit", "-q", "-m", messageOf(t)!]) : added
       const head = made.exitCode === 0 ? await gitQuiet($, t.path, ["rev-parse", "HEAD"]) : made
       if (head.exitCode !== 0) {
         await trace($, run, { ev: "error", stage: "land", tool: ADVANCE, repo: t.path, error: firstLine(head) })
