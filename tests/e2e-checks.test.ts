@@ -253,7 +253,7 @@ describe("a failed check asks the user (D173)", () => {
     const s = await status($)
     expect(s).toContain(`e2e check detail: 판정: 통과, 세션 ${space("detail")}`)
     expect(s).toContain("e2e check mobile: waiting for a rein:ego-driver")
-    expect(questions[0]).toContain("사용자가 실패한 항목을 직접 확인했다면 5-checklist.md에서 그 항목의 칸을 모두 체크한 뒤 이것을 고릅니다. 칸이 다 체크된 항목은 다시 돌지 않고 사용자 확인으로 통과합니다.")
+    expect(questions[0]).toContain("사용자가 실패한 항목을 직접 확인했다면 이것을 고르면서 어느 항목인지 말합니다. 에이전트가 그 말대로 5-checklist.md에서 그 항목의 칸을 체크합니다(사용자가 직접 체크해도 됩니다). 칸이 다 체크된 항목은 다시 돌지 않고 사용자 확인으로 통과합니다.")
     expect(store.get("runs:proj/login-fix")).toMatchObject({ retries: 0 })
     expect(files[QAI]).toBe("## 이전 진입\n\n### 1차 진입 — e2e\n\n판정: 통과\n")
     expect(context(await passCheck($, "mobile", 2))).toContain("Every check passed")
