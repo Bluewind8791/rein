@@ -190,6 +190,12 @@ let knowledgeTold = false
 // retrospective: reading its folder and the main session's transcripts and
 // writing its 7-retro.md pass the engine's check. It goes when a run opens.
 let closed: { dir: string; transcripts: string[] } | undefined
+// the main session's time on its run: since its turn began or the last work
+// line in it, less the time it waited on the person's answer to a question.
+// A work line goes to the trace when the turn ends, or when the run leaves
+// active/ within it.
+let workFrom: number | undefined
+let waited = 0
 // every grader this module spawned. It reads 1-spec.md and writes
 // grade.md, nothing else, even once it is spent.
 const graders = new Set<string>()
@@ -451,6 +457,15 @@ function trace($: EngineInterface, run: Run, event: Record<string, unknown>, sta
   return queue
 }
 
+async function traceWork($: EngineInterface, run: Run, state: RunState = "active"): Promise<void> {
+  if (workFrom === undefined) return
+  const now = await $.clock.now()
+  const ms = Math.max(0, now - workFrom - waited)
+  workFrom = now
+  waited = 0
+  await trace($, run, { ev: "work", stage: run.stage, ms }, state)
+}
+
 // the run folder's trace files that exist, oldest first: trace.jsonl,
 // trace-2.jsonl, … up to the first one missing. A folder from before agent/
 // gets a copy of its trace there first; the old files stay.
@@ -595,6 +610,7 @@ async function leaveActive($: EngineInterface, run: Run, to: "defer" | "complete
     await trace($, run, { ev: "error", stage: run.stage, move: to, error: problem })
     return { problem }
   }
+  await traceWork($, run, to)
   await trace($, run, { ...event, state: to, ...(folder === "moved" ? {} : { folder }) }, to)
   closeFrame(run)
   const missing = ` The run folder ${from} was already gone (deleted by hand or by a command), so only the store changed; the run's files are lost apart from this trace line in ${dest}.`
@@ -5783,10 +5799,21 @@ export const register: Register = (on) => {
   // earlier launch) not. namedFor goes with a reload of this module (a
   // resume, an update of Rein), so the first run after one reads the name
   // from the transcript: no event a plugin gets under sec-default carries it.
+  on("turn.start", async ($, e, next) => {
+    if (e.agentId === undefined) {
+      workFrom = await $.clock.now()
+      waited = 0
+    }
+    return next(e)
+  })
+
   on("turn.complete", async ($, e, next) => {
     const out = await next(e)
-    if (e.agentId !== undefined || renamed) return out
+    if (e.agentId !== undefined) return out
     const run = await getRun($)
+    if (run) await traceWork($, run)
+    workFrom = undefined
+    if (renamed) return out
     if (run && namedFor === undefined && (await sessionTitle($)) === run.runId) namedFor = run.runId
     if (run && run.runId !== namedFor) {
       namedFor = run.runId
@@ -5851,12 +5878,14 @@ export const register: Register = (on) => {
   on("tool.call", { tool: /./ }, async ($, e, next) => {
     const { tool, agentId } = e as { tool: string; agentId?: string }
     const asks = typeof agentId !== "string" && tool === "AskUserQuestion"
+    const askedAt = asks ? await $.clock.now() : 0
     if (asks) {
       asking = true
       if (lastRun !== undefined) await redraw($, lastRun)
     }
     const out = await next(e)
     if (asks) {
+      waited += (await $.clock.now()) - askedAt
       asking = false
       if (lastRun !== undefined) await redraw($, lastRun)
     }

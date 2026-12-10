@@ -512,6 +512,20 @@ test("a closed run tells the page how many retro candidates learn has not taken"
   assert.strictEqual(v.run("shop", "complete", "order0102").retroOpen, 0)
 })
 
+test("a run's work time is the sum of its trace's work lines, across trace files; none without them", async t => {
+  const line = e => JSON.stringify({ t: "2026-12-01T09:00:00.000Z", ...e })
+  const v = await runsOn(t, {
+    "shop/complete/order0101": {
+      ...SPEC,
+      "agent/trace.jsonl": [line({ ev: "load" }), line({ ev: "work", stage: "spec", ms: 60000 }), line({ ev: "tool", tool: "Write" })].join("\n") + "\n",
+      "agent/trace-2.jsonl": [line({ ev: "work", stage: "land", ms: 30000 }), line({ ev: "stage", from: "land", to: null })].join("\n") + "\n",
+    },
+    "shop/complete/order0102": { ...SPEC, "agent/trace.jsonl": line({ ev: "load" }) + "\n" },
+  })
+  assert.strictEqual(v.run("shop", "complete", "order0101").work, 90000)
+  assert.strictEqual(v.run("shop", "complete", "order0102").work, null)
+})
+
 test("the hub's page moves and deletes nothing", async t => {
   const v = await runsOn(t, { "shop/drop/order0101": SPEC }, { readOnly: true })
   assert.strictEqual((await v.op({ op: "delete", project: "shop", state: "drop", slug: "order0101" })).code, 405)

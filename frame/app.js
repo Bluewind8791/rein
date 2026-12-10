@@ -168,7 +168,7 @@ function fmtAge(ms) {
   return d > 0 ? `${d}일째` : h > 0 ? `${h}시간째` : `${m}분째`
 }
 
-// how long a closed run took
+// how long the main session worked on a closed run
 function fmtSpan(ms) {
   const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24)
   return d > 0 ? `${d}일 ${h % 24}시간` : h > 0 ? `${h}시간 ${m % 60}분` : `${m}분`
@@ -504,7 +504,7 @@ function renderStatus(run) {
     const opened = Date.parse(run.opened)
     if (!isNaN(opened)) {
       const to = Date.parse(run.closed)
-      const tail = run.state === "active" ? ` · <span data-age="${opened}"></span>` : !isNaN(to) ? ` · 총 ${fmtSpan(to - opened)}` : ""
+      const tail = run.state === "active" ? ` · <span data-age="${opened}"></span>` : !isNaN(to) && run.work != null ? ` · 일한 시간 ${fmtSpan(run.work)}` : ""
       parts.push(`<span>시작 ${fmtDate(opened)}${tail}</span>`)
     }
   } else if (sel.list) parts.push(`<span>작업 기록 ${allRuns().length}</span>`)
@@ -615,7 +615,7 @@ function runCard(r, many, named) {
   } else {
     facts = landFacts(r.land)
     const to = Date.parse(r.closed)
-    when = fmtDate(r.closed || r.touched) + (!isNaN(to) && !isNaN(opened) ? ` · ${fmtSpan(to - opened)}` : "")
+    when = fmtDate(r.closed || r.touched) + (!isNaN(to) && r.work != null ? ` · 일한 시간 ${fmtSpan(r.work)}` : "")
   }
   // the ⋯ menu sits beside the card's button, not in it: a button holds no button
   const menu = ro ? "" : `<button class="rc-more" type="button" data-rm data-p="${esc(r.project)}" data-s="${esc(r.slug)}" aria-label="run 메뉴" title="옮기기·삭제">⋯</button>`

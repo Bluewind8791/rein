@@ -557,6 +557,61 @@ describe("the person's gates are the main session's", () => {
   })
 })
 
+describe("work time", () => {
+  const turnStarts = ($: { turn: { start: (e: never) => Promise<unknown> } }, agentId?: string) =>
+    $.turn.start({ text: "", turnId: "t", agentId } as never)
+  const turnEnds = ($: { turn: { complete: (e: never) => Promise<unknown> } }, agentId?: string) =>
+    $.turn.complete({ answer: "", durationMs: 1, isAborted: false, turnId: "t", reason: "answer", agentId } as never)
+  const works = (trace: string | undefined) => (trace ?? "").split("\n").filter(l => l.includes('"ev":"work"')).map(l => JSON.parse(l).ms as number)
+
+  test("a main-session turn on the run traces its length; a subagent's turn adds nothing", async ($, on) => {
+    const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    world(on, files, () => undefined, { stage: "build", runId: "login-fix" })
+    await turnStarts($)
+    await turnStarts($, "agent-x")
+    await clock.advance(90_000)
+    await turnEnds($, "agent-x")
+    await turnEnds($)
+    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"work","stage":"build","ms":90000`)
+    expect(works(files[`${DIR}/agent/trace.jsonl`])).toEqual([90000])
+  })
+
+  test("the time the main session waited on the person's answer is left out", async ($, on) => {
+    const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    // the person takes ten minutes to answer
+    world(on, files, () => (void clock.advance(600_000), "네"), { stage: "spec", runId: "login-fix" })
+    await turnStarts($)
+    await clock.advance(30_000)
+    await $.tool.call({ tool: "AskUserQuestion", questions: [{ question: "q" }] } as never)
+    await clock.advance(20_000)
+    await turnEnds($)
+    expect(works(files[`${DIR}/agent/trace.jsonl`])).toEqual([50000])
+  })
+
+  test("a turn that puts the run aside traces its time up to then in the new folder, and nothing after", async ($, on) => {
+    const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    world(on, files, () => "보류", { stage: "build", runId: "login-fix" })
+    await turnStarts($)
+    await clock.advance(40_000)
+    await relay($, PARK())
+    await clock.advance(10_000)
+    await turnEnds($)
+    const trace = files[`${DEFER}/agent/trace.jsonl`]!
+    expect(works(trace)).toEqual([40000])
+    expect(trace.indexOf('"ev":"work"')).toBeLessThan(trace.indexOf('"ev":"park"'))
+    expect(files[`${DIR}/agent/trace.jsonl`]).toBeUndefined()
+  })
+
+  test("a turn without a run traces nothing", async ($, on) => {
+    const files: Record<string, string> = {}
+    world(on, files, () => undefined, null)
+    await turnStarts($)
+    await clock.advance(5_000)
+    await turnEnds($)
+    expect(Object.keys(files).filter(f => f.endsWith("trace.jsonl"))).toEqual([])
+  })
+})
+
 describe("the session's name", () => {
   // the end of a main-loop turn; agentId: a subagent's.
   const turnEnds = ($: { turn: { complete: (e: never) => Promise<unknown> } }, agentId?: string) =>

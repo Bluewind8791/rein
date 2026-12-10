@@ -103,7 +103,7 @@ function scanTrace(file) {
   let st
   try { st = fs.statSync(file) } catch { return { open: null, moves: [] } }
   let c = traceCache.get(file)
-  if (!c || st.size < c.offset) c = { offset: 0, open: null, load: null, moves: [] }
+  if (!c || st.size < c.offset) c = { offset: 0, open: null, load: null, moves: [], work: null }
   if (st.size > c.offset) {
     const fd = fs.openSync(file, "r")
     try {
@@ -113,7 +113,8 @@ function scanTrace(file) {
       if (end >= 0) {
         for (const line of buf.subarray(0, end).toString("utf8").split("\n")) {
           const isStage = line.includes('"ev":"stage"')
-          if (!isStage && (c.open !== null || !line.includes('"ev":"load"'))) continue
+          const isWork = line.includes('"ev":"work"')
+          if (!isStage && !isWork && (c.open !== null || !line.includes('"ev":"load"'))) continue
           let e
           try { e = JSON.parse(line) } catch { continue }
           if (e.ev === "load" && c.open === null) {
@@ -122,6 +123,7 @@ function scanTrace(file) {
             c.load = { worktree: e.worktree ?? null, branch: e.branch ?? null, start: "start" in e ? e.start ?? "detached" : null }
           }
           if (e.ev === "stage") c.moves.push({ t: e.t, from: e.from ?? null, to: e.to ?? null })
+          if (e.ev === "work" && typeof e.ms === "number") c.work = (c.work ?? 0) + e.ms
         }
         c.offset += end + 1
       }
@@ -137,15 +139,18 @@ function scanTrace(file) {
 const SHORT = { "qa-integration": "e2e", plan: "build", dev: "build" }
 
 // the stage the trace ends in, when each stage was last entered, when the run
-// opened and when it closed.
+// opened and when it closed, and the main session's time on it in ms (null
+// for a run from before Rein traced it).
 function traceInfo(runDir) {
   let open = null
   let load = null
+  let work = null
   const moves = []
   for (const f of traceFiles(runDir)) {
     const c = scanTrace(f)
     if (open === null) { open = c.open; load = c.load }
     moves.push(...c.moves)
+    if (c.work !== null) work = (work ?? 0) + c.work
   }
   const stages = {}
   let stage = null
@@ -155,7 +160,7 @@ function traceInfo(runDir) {
     if (m.to !== m.from) stages[SHORT[m.to] ?? m.to] = m.t
     stage = m.to
   }
-  return { opened: open ?? (moves[0] ? moves[0].t : null), closed, stage, stages, load }
+  return { opened: open ?? (moves[0] ? moves[0].t : null), closed, stage, stages, load, work }
 }
 
 // ---------- the run summary: 1-spec.md, the design note and the trace's load line ----------
@@ -577,6 +582,7 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       frame,
       opened: trace.opened,
       closed: trace.closed,
+      work: trace.work,
       stages: trace.stages,
       summary: summary(runDir, trace.load, last),
       // what land commits; kept after the run closes, with the commit's result

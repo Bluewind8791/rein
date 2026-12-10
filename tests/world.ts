@@ -195,6 +195,7 @@ export function world(
   on("session.id", async () => ({ value: SESSION }))
   at.root = ROOT
   on("session.root", async () => ({ value: at.root }))
+  on("turn.start", async (_$, e) => ({ turnId: e.turnId }))
   on("turn.complete", async () => ({ text: "" }))
   renames.length = 0
   on("command.run", async (_$, e) => {
