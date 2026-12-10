@@ -72,7 +72,7 @@ If no candidate is open, run `push`, tell the user and stop.
 
 Empty the reviewers' folder; `node .claude/skills/learn/retro-sync.mjs review` prints its path, `<review>`.
 
-Start one `learn-reviewer` agent per open candidate, all in one message so they run at once. Give each one the retro file's path, the candidate's number and title, the run's date (the date in its runId, or the retro file's), and its answer file, `<review>/<project>/<runId>/<n>.md`. Each agent judges whether its candidate is still worth applying and plans the change; it writes `판정:`, `이유:`, `계획:`, `훅 없이:`, `뺀 것:` and `바뀌는 것:` lines in its answer file, replies with the `판정:` line, and edits nothing else.
+Start one `learn-reviewer` agent per open candidate, all in one message so they run at once. Give each one the retro file's path, the candidate's number and title, the run's date (the date in its runId, or the retro file's), and its answer file, `<review>/<project>/<runId>/<n>.md`. Each agent finds the root cause of its candidate's trouble, judges whether the candidate is still worth applying and plans a change that fixes that cause; it writes `판정:`, `이유:`, `원인:`, `계획:`, `훅 없이:`, `뺀 것:` and `바뀌는 것:` lines in its answer file, replies with the `판정:` line, and edits nothing else.
 
 Record each verdict other than `열림` at once, without asking, by setting the candidate's `상태:` line:
 

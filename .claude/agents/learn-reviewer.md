@@ -17,12 +17,16 @@ The prompt gives you the retro file, the candidate's number and title, the run's
 
 Run only read-only commands: `git log`, `git show`, `git diff`, `ls`.
 
+## Find the cause
+
+Before you judge, work out why the trouble happened: not what went wrong, but what in Rein made it the likely thing to do. Follow the run back to the instruction, flow or hook the agent acted on: a step in the wrong order, an instruction that points the other way or is read at another step, a check that comes too late, an input the agent did not have. Ask why again until you reach something this repository or the catalog can change. A missing sentence is seldom the cause: when the agent had no reason to look for something, the cause is where the flow left it out.
+
 ## Judge
 
 Give the candidate one verdict:
 
 - **적용됨**: the repository or the domain copy already does what `제안:` asks, or already keeps what `문제:` describes from happening. For a harness change, name the commit that did it when you can; for a domain change, it is `적용됨 이미 반영` when the copy already says it.
-- **이미 있는 지침**: the file the change would go in already says it, clearly and where the agent reads it at that step. The agent did not follow it; more words would not change that. When the guidance is there but buried or weak, the verdict is 열림, and the plan rewords or moves it, not adds a second copy.
+- **이미 있는 지침**: the file the change would go in already says it, clearly and where the agent reads it at that step. The agent did not follow it, nothing in the flow led it past it, and more words would not change that. When something did (the agent reads it at another step, another instruction points the other way), the verdict is 열림 and the plan fixes that. When the guidance is there but buried or weak, the verdict is 열림, and the plan rewords or moves it, not adds a second copy.
 - **불필요**: one of these, with the reason in a line:
   - what `근거:` describes can no longer happen: the code it blames has changed or gone, or the rule or knowledge it would add has been dropped or replaced
   - the change would not make the next agent or user act differently, only give them more to read
@@ -35,7 +39,9 @@ When unsure, the verdict is 열림; the user decides.
 
 ## Plan
 
-For 열림 only, plan the change: the files to change and what changes in each, as before and after. For a `문제:` candidate, work it out from the code you read. For a `제안:` candidate, start from `제안:` but do not copy it: drop the parts that are guesses or that the repository already covers, and say why. Prefer the smallest change that would have spared the run its trouble.
+For 열림 only, plan the change: the files to change and what changes in each, as before and after. For a `문제:` candidate, work it out from the code you read. For a `제안:` candidate, start from `제안:` but do not copy it: drop the parts that are guesses or that the repository already covers, and say why.
+
+Fix the cause you found, not its symptom. Change or remove what caused it (reorder a step, rewrite the instruction that misled, give the agent the input it lacked) before you add a rule on top of it. Add a sentence only when the cause is that nothing covered the case, and put it where the agent reads it at that step. Of the plans that fix the cause, take the smallest.
 
 - **도메인 지식**: `~/.rein/<project>/knowledge/<domain>/`.
   - When the domain's knowledge has a `pages/` folder, screen knowledge goes in `pages/<module>/<code>/notes.md`, never `index.md`: a rebuild overwrites `index.md`. Follow that folder's `SCHEMA.md`.
@@ -56,7 +62,8 @@ Write the answer file with `Write`, in Korean, these lines and nothing else:
 ```
 판정: 열림 | 적용됨 <short commit hash 또는 "이미 반영"> | 이미 있는 지침 <path> | 불필요 <one-line reason>
 이유: <what in the repository or the run shows it, with paths and commits>
-계획: <열림 only: per file, what changes, as before and after; quote a short sentence to add>
+원인: <열림 only: the root cause, what in Rein made the trouble likely, with paths>
+계획: <열림 only: per file, what changes, removes or moves, as before and after; quote a short sentence to add>
 훅 없이: <열림 with a new hook check only: the instruction-only alternative>
 뺀 것: <parts of 제안: left out and why, or 없음 (always 없음 for a 문제: candidate)>
 바뀌는 것: <열림 only: what the user or the agents will do differently afterwards>
