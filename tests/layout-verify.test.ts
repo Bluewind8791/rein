@@ -1,7 +1,7 @@
 import { describe, expect } from "claude-code/testing"
 import { importLine } from "../hooks/lib/egoHarness.ts"
 import { MARK, PROBE_SCRIPT, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
-import { layoutCheck, parseBreakVerdict, parseLayoutVerdict, tickLayout, toBeSources } from "../hooks/lib/layout.ts"
+import { layoutCheck, parseBreakVerdict, parseLayoutVerdict, tickLayout, toBeMeant, toBeSources } from "../hooks/lib/layout.ts"
 import { workerTask } from "../hooks/stages/build.ts"
 import type { Run } from "../hooks/lib/state.ts"
 import { DIR, gitSub, grade, ran, relay, SPEC_TEXT, spawned, store, world, type Host, test } from "./world.ts"
@@ -303,6 +303,37 @@ describe("spec's breakage check", () => {
     await check($, BROKEN)
     await sketch($, TO_BE(""))
     const r = await check($, BROKEN.replace("- 탭 줄: 버튼 사이로 검은 바탕이 비침\n", "- 탭 줄: 버튼 사이로 검은 바탕이 비침\n진전: 없음\n"))
+    expect(context(r)).toContain("The last drawing is broken where the one before was")
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 2 }))
+  })
+
+  test("a look 1-spec.md asks for, marked in the to-be, goes to the checker as not broken; the sketcher is told to mark one", async ($, on) => {
+    const meant = "<!-- to-be meant: 셋째 줄 버튼은 윗부분만 보인다, as 1-spec.md says: 두 줄 반 -->"
+    expect(toBeMeant(TO_BE(meant))).toEqual({ dash0101: ["셋째 줄 버튼은 윗부분만 보인다, as 1-spec.md says: 두 줄 반"] })
+    expect(toBeMeant(TO_BE(""))).toEqual({})
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, renders)
+    await sketch($, TO_BE(meant))
+    await check($, BROKEN)
+    expect(spawned.at(-1)!.prompt).toContain("Not broken on #dash0101, 1-spec.md asks for it: 셋째 줄 버튼은 윗부분만 보인다, as 1-spec.md says: 두 줄 반")
+    await sketch($, TO_BE(meant))
+    expect(spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt).toContain("keep it and write `<!-- to-be meant: <what>, as 1-spec.md says: <its words> -->` in that screen's section")
+  })
+
+  test("a drawing redone for an answer after the redrawing stopped is checked against that breakage, and stops again when only it is left", async ($, on) => {
+    const files: Record<string, string> = { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }
+    world(on, files, undefined, undefined, renders)
+    const STUCK = BROKEN.replace("- 탭 줄: 버튼 사이로 검은 바탕이 비침\n", "- 탭 줄: 버튼 사이로 검은 바탕이 비침\n진전: 없음\n")
+    await sketch($, TO_BE(""))
+    await check($, BROKEN)
+    await sketch($, TO_BE(""))
+    await check($, STUCK)
+    expect(record().breakCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 2 }))
+    files[SPEC] = `${SPEC_TEXT}답 하나\n`
+    await sketch($, `${TO_BE("")}<!-- 답 반영 -->`)
+    await grade($)
+    expect(await relay($, ADVANCE)).toEqual(refused("Spawn rein:mockup-checker"))
+    const r = await check($, STUCK)
+    expect(spawned.filter(s => s.type === "rein:mockup-checker").at(-1)!.prompt).toContain("This drawing was made to fix the breakage found in the one before:\n- #dash0101: 탭 줄: 버튼 사이로 검은 바탕이 비침")
     expect(context(r)).toContain("The last drawing is broken where the one before was")
     expect(record().breakCheck).toEqual(expect.objectContaining({ state: "given-up", fails: 2 }))
   })

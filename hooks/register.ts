@@ -9,7 +9,7 @@ import { eol, lineDiff } from "./lib/diff.ts"
 import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, parseImpacts, parseLayouts, parsePlan, parseReview, phoneWidths, toBeScreens, type Check, type Layout } from "./lib/parse.ts"
 import { climbs, isAbsolute, resolve, same, slash, under, worktreeMain, writeTarget } from "./lib/paths.ts"
 import { sha256Text } from "./lib/hash.ts"
-import { BREAK_VERDICT, breakRedrawLines, builtVerifierTask, checkerTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_CHECKER, MOCKUP_SHOTS, parseBreakVerdict, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeSources } from "./lib/layout.ts"
+import { BREAK_VERDICT, breakRedrawLines, builtVerifierTask, checkerTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_CHECKER, MOCKUP_SHOTS, parseBreakVerdict, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeMeant, toBeSources } from "./lib/layout.ts"
 import { pastedImages, pasteName } from "./lib/brief.ts"
 import { TRACE_LIMIT, traceFile, traceInput, utf8Bytes } from "./lib/trace.ts"
 import { buildViewData, buildViewHtml, parseBuildNote, parseDeviationLines, type Changed } from "./lib/buildView.ts"
@@ -5121,7 +5121,11 @@ async function endCheck($: EngineInterface, run: Run, visual: string, html: stri
   const hash = await sha256Text(html)
   const dir = visual.slice(0, visual.lastIndexOf("/"))
   if (run.breakCheck?.html === hash) return checksLeft(run, dir)
-  const line = await checkSketch($, dir, html, hash, undefined)
+  // after the redrawing stopped, the drawing redone for an answer is checked
+  // against the breakage it stopped on: that alone left, it stops again
+  // without a redrawing; new breakage is drawn again as before.
+  const stopped = run.breakCheck?.state === "given-up" ? { ...run, sketchCheck: undefined, breakCheck: { ...run.breakCheck, fails: 1 } } : undefined
+  const line = await checkSketch($, dir, html, hash, stopped)
   return line === undefined ? undefined : `${line} Then call advance again.`
 }
 
@@ -5151,6 +5155,7 @@ async function checkSketch($: EngineInterface, dir: string, html: string, hash: 
     return undefined
   }
   const sources = toBeSources(html)
+  const meant = toBeMeant(html)
   const picked = Object.keys(sources)
   const rendered = await renderMockup($, `${dir}/1-mockup.html`, `${dir}/${MOCKUP_SHOTS}`, ids)
   const shotsOf = (list: string[]) => ("shots" in rendered ? Object.fromEntries(list.filter(id => rendered.shots[id] !== undefined).map(id => [id, `${MOCKUP_SHOTS}/${id}.png`])) : {})
@@ -5166,7 +5171,7 @@ async function checkSketch($: EngineInterface, dir: string, html: string, hash: 
   const moved = await mutate($, r => {
     if (r?.stage !== "spec") return undefined
     const sketchCheck: SketchCheck | undefined = picked.length === 0 ? undefined : { html: hash, sources, shots: shotsOf(picked), state: layoutWhy === undefined ? "pending" : "unrendered", fails: layoutFails, ...(layoutFails > 0 && r.sketchCheck?.last ? { last: r.sketchCheck.last } : {}), ...(layoutWhy ? { why: layoutWhy } : {}) }
-    const breakCheck: BreakCheck = { html: hash, shots: shotsOf(ids), state: breakWhy === undefined ? "pending" : "unrendered", fails: breakFails, ...(breakFails > 0 && r.breakCheck?.last ? { last: r.breakCheck.last } : {}), ...(breakWhy ? { why: breakWhy } : {}) }
+    const breakCheck: BreakCheck = { html: hash, shots: shotsOf(ids), state: breakWhy === undefined ? "pending" : "unrendered", fails: breakFails, ...(breakFails > 0 && r.breakCheck?.last ? { last: r.breakCheck.last } : {}), ...(Object.keys(meant).length > 0 ? { meant } : {}), ...(breakWhy ? { why: breakWhy } : {}) }
     return { ...r, sketchCheck, breakCheck }
   })
   if (moved?.sketchCheck) await trace($, moved, { ev: "sketch-check", stage: "spec", state: moved.sketchCheck.state, screens: picked, ...(layoutWhy ? { why: layoutWhy } : {}) })
@@ -5293,7 +5298,7 @@ async function spawnMockupChecker($: EngineInterface, run: Run, e: AgentSpawnInp
   const check = run.breakCheck
   if (run.stage !== "spec" || check?.state !== "pending") return { deny: `${MOCKUP_CHECKER} looks at the to-be of 1-mockup.html for breakage only when the hook asks for it in spec, after the sketcher drew it.` }
   const dir = await folderOf($, "active", run.runId)
-  const result = await next({ ...e, prompt: checkerTask(dir, check.shots, check.fails > 0 ? check.last : undefined), background: false })
+  const result = await next({ ...e, prompt: checkerTask(dir, check.shots, check.fails > 0 ? check.last : undefined, check.meant), background: false })
   if (result.deny !== undefined || result.agentId === undefined) return result
   const agentId = result.agentId
   reinAgents.add(agentId)

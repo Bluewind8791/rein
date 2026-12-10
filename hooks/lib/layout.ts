@@ -17,6 +17,22 @@ export const MOCKUP_SHOTS = "agent/layout/mockup"
 export const MEASURE_AT = 3
 export const GIVE_UP_AT = 5
 
+// the looks 1-spec.md asks for that may read as broken, per to-be screen:
+// the sketcher's `<!-- to-be meant: <what>, as 1-spec.md says: <its words> -->`
+// inside the screen's section, every one of them.
+export function toBeMeant(html: string): Record<string, string[]> {
+  const screens = new Set(toBeScreens(html))
+  const out: Record<string, string[]> = {}
+  for (const part of html.split(/<section\b/i).slice(1)) {
+    const id = /\bid\s*=\s*"([^"]+)"/i.exec(part.slice(0, part.indexOf(">")))?.[1]
+    if (id === undefined || !screens.has(id)) continue
+    const close = part.search(/<\/section>/i)
+    const meant = [...(close < 0 ? part : part.slice(0, close)).matchAll(/<!--\s*to-be meant:\s*([\s\S]*?)\s*-->/gi)].map(m => m[1]!.replace(/\s+/g, " "))
+    if (meant.length > 0) out[id] = meant
+  }
+  return out
+}
+
 // the planning-document picture each to-be screen is drawn from: the
 // sketcher's `<!-- to-be source: brief/<file> (<page>) -->` inside the
 // screen's section. Only to-be screens; one without the comment has none.
@@ -161,8 +177,9 @@ export function parseBreakVerdict(text: string, ids: string[]): { verdicts: Brea
 
 // rein:mockup-checker's task: every to-be screen, rendered. Paths of the
 // pictures are relative to the run folder. last: the breakage it named in the
-// drawing before, by screen, when this one is drawn again to fix it.
-export function checkerTask(dir: string, shots: Record<string, string>, last?: Record<string, string[]>): string {
+// drawing before, by screen, when this one is drawn again to fix it. meant:
+// the looks 1-spec.md asks for, by screen, which are not breakage.
+export function checkerTask(dir: string, shots: Record<string, string>, last?: Record<string, string[]>, meant?: Record<string, string[]>): string {
   const ids = Object.keys(shots)
   return [
     `Look at pictures of screens for a Rein run whose folder is ${dir}. You did not see the conversation, and you do not fix anything.`,
@@ -177,6 +194,7 @@ export function checkerTask(dir: string, shots: Record<string, string>, last?: R
     "- the background behind a part showing through where the part should have its own (dark blocks between buttons, a dark band)",
     "- a box far taller or wider than what it holds, or a gap no app would leave",
     "Not broken: the colors, fonts and sample data, where the screen puts its parts, and a part drawn as a labeled box in place of an icon or image (the mockup draws no icons or images). Whether the screen matches a planning document is not yours to judge.",
+    ...Object.entries(meant ?? {}).filter(([id]) => ids.includes(id)).flatMap(([id, looks]) => looks.map(l => `Not broken on #${id}, 1-spec.md asks for it: ${l}`)),
     ...(last
       ? [
           "",
@@ -200,7 +218,7 @@ export function checkerTask(dir: string, shots: Record<string, string>, last?: R
 export function breakRedrawLines(dir: string, fails: number, boxes: string[]): string[] {
   const lines = [
     "",
-    `Your last to-be came out broken on screen: ${dir}/${BREAK_VERDICT} says where, screen by screen. Fix each breakage it names; keep what it does not name. Where your own markup or styles cause it (a selector that reaches parts it was not meant for, such as the pins inside a button; a box too small for its text), fix them. Where the service's CSS breaks because \`1-spec.md\` puts a part where the design does not draw it, the look there is not settled: name it on the \`spec에 없음:\` line.`,
+    `Your last to-be came out broken on screen: ${dir}/${BREAK_VERDICT} says where, screen by screen. Fix each breakage it names; keep what it does not name. Where your own markup or styles cause it (a selector that reaches parts it was not meant for, such as the pins inside a button; a box too small for its text), fix them. Where the service's CSS breaks because \`1-spec.md\` puts a part where the design does not draw it, the look there is not settled: name it on the \`spec에 없음:\` line. Where a breakage it names is the look \`1-spec.md\` asks for (a row cut off on purpose to show there is more, say), keep it and write \`<!-- to-be meant: <what>, as 1-spec.md says: <its words> -->\` in that screen's section.`,
   ]
   if (fails < MEASURE_AT) return lines
   return [

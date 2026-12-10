@@ -122,6 +122,7 @@ export type BreakCheck = {
   state: "pending" | "ok" | "broken" | "given-up" | "unrendered"
   fails: number
   last?: Record<string, string[]> // the breakage of the last drawing that broke, by screen, given to the checker of the next
+  meant?: Record<string, string[]> // the looks 1-spec.md asks for, by screen, as the drawing marks them: not breakage
   why?: string
 }
 
