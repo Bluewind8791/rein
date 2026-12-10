@@ -408,6 +408,14 @@ describe("integration qa's layout check", () => {
     expect(await status($)).toContain("e2e drivers to spawn now: 1 rein:ego-driver")
   })
 
+  test("a layout check opens in the app its item names; an app no config has falls back to the page's check", async ($, on) => {
+    const fs = files()
+    fs["E:/proj/.rein/config.json"] = JSON.stringify({ qa: ["npm test"], e2e: { ...E2E, apps: { ...APPS, shop: { url: "http://localhost:3000", profile: "Tester1" } } } })
+    world(on, fs, () => undefined, { ...RUN, layouts: [{ ...LAYOUT, app: "shop" }, { ...LAYOUT, anchor: "flow", app: "nowhere" }] }, ego(fs))
+    await toEgo($)
+    expect(record().layoutChecks?.map(k => [k.name, k.app])).toEqual([["배치-dash0101", "shop"], ["배치-flow", "admin"]])
+  })
+
   test("a layout check that does not save runs beside the other check", async ($, on) => {
     const fs = files()
     world(on, fs, () => undefined, RUN, ego(fs))

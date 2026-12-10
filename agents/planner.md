@@ -158,6 +158,7 @@ A part that says what a screen shows is covered by checks. Cover it with a test 
 **`## 배치 대조`**, when `1-mockup.html` draws a to-be: a `<section class="screen" id="...">` with an element of class `after` inside it. Tests and checks do not show a layout, so the person compares each such screen with the to-be by hand in integration qa, e2e or not. Give each to-be screen one item, and no other screen:
 
 - `### <id>`: the section's `id` as `1-mockup.html` writes it (`order0101`).
+- `앱`: the app of config `e2e.apps` the screen is shown in, as the e2e checks name it: the app shell's, when the screen opens only inside it.
 - `페이지`: the name of the page, as the app shows it.
 - `경로`: how a person reaches it from the app's start, the menus in order: `주문 > 주문관리 > 주문상세`. When the screen opens from a record (a row of a list, a document), name one that exists in the test environment: the one an e2e check opens on that screen, when there is one.
 - `볼 곳`: what of the layout to compare, from the to-be's changed parts (`class="changed"`): the order of areas, columns and buttons, say. One line. When `1-spec.md` says a region's items come from data that differs by environment (rows, menu entries or cards the app reads from a DB or a setting), name that region in the same line as not compared, for example `왼쪽 메뉴 목록은 DB 값이라 항목·순서는 비교하지 않음`.
@@ -248,6 +249,7 @@ Write it in Korean, in this form. Keep the headings exactly as they are:
 ## 배치 대조
 
 ### <1-mockup.html의 to-be 화면 id>
+- 앱: <e2e.apps 이름>
 - 페이지: <페이지 이름>
 - 경로: <메뉴 > 메뉴 > 페이지>
 - 볼 곳: <to-be와 비교할 배치>

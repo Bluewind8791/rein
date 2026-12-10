@@ -3489,7 +3489,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     // own, judged by rein:layout-verifier against the to-be.
     const unticked = (run.layouts ?? []).filter(l => ticked === undefined || openLayouts(ticked, [l]).length > 0)
     const extra = unticked.map(l => {
-      const app = appFor(run, l.page, e2e!)
+      const app = appFor(run, l, e2e!)
       return layoutCheck(l, app, !isAndroid(e2e!.apps[app]) && (run.layoutFails?.[l.anchor] ?? 0) >= MEASURE_AT - 1)
     })
     await mutate($, r => (ready(r) ? { ...r, layoutChecks: extra.length > 0 ? extra : undefined } : undefined))
@@ -3606,10 +3606,11 @@ async function readyAndroid($: EngineInterface, dir: string, e2e: E2e, apps: str
   return { devices }
 }
 
-// the app a layout check opens its screen in: that of a check of the design
-// on the same page, else of its first check, else the first app.
-function appFor(run: Run, page: string, e2e: E2e): string {
-  return run.checks?.find(k => k.page === page)?.app ?? run.checks?.[0]?.app ?? Object.keys(e2e.apps)[0]!
+// the app a layout check opens its screen in: the app its item names when
+// e2e has it, else that of a check of the design on the same page, else of
+// its first check, else the first app.
+function appFor(run: Run, l: Layout, e2e: E2e): string {
+  return (l.app !== undefined && e2e.apps[l.app] !== undefined ? l.app : undefined) ?? run.checks?.find(k => k.page === l.page)?.app ?? run.checks?.[0]?.app ?? Object.keys(e2e.apps)[0]!
 }
 
 // one `ego-browser nodejs` with script on stdin; its output, or undefined
@@ -4593,7 +4594,7 @@ async function viewportOf($: EngineInterface, run: Run, dir: string, app: string
   const html = `${dir}/1-mockup.html`
   if (!(await $.fs.exists(html))) return undefined
   const widths = phoneWidths(await $.fs.read(html))
-  const width = (run.layouts ?? []).filter(l => appFor(run, l.page, e2e) === app).map(l => widths[l.anchor]).find(w => w !== undefined)
+  const width = (run.layouts ?? []).filter(l => appFor(run, l, e2e) === app).map(l => widths[l.anchor]).find(w => w !== undefined)
   return width === undefined ? undefined : { width, height: Math.round((width * 844) / 390), phone: true }
 }
 

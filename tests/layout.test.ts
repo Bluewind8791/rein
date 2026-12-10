@@ -58,6 +58,12 @@ describe("agent/plan.md's `## 배치 대조`", () => {
     expect((parseLayouts("## 배치 대조\n\n### a\n- 페이지: x\n") as { reason: string }).reason).toContain("a needs exactly one non-empty line of `- 경로:`, `- 볼 곳:`")
   })
 
+  test("parseLayouts takes an optional `- 앱:` line, the app the screen is shown in", () => {
+    const item = (extra: string) => `## 배치 대조\n\n### order0101\n${extra}- 페이지: a\n- 경로: b\n- 볼 곳: c\n`
+    expect(parseLayouts(item("- 앱: shopapp\n"))).toEqual({ layouts: [{ anchor: "order0101", app: "shopapp", page: "a", route: "b", look: "c" }] })
+    expect(parseLayouts(item(""))).toEqual({ layouts: [{ anchor: "order0101", page: "a", route: "b", look: "c" }] })
+  })
+
   test("parseLayouts takes an optional `- 저장:` line; 있음 saves, 없음 or no line does not", () => {
     const item = (extra: string) => `## 배치 대조\n\n### order0101\n- 페이지: a\n- 경로: b > 저장 > 되돌림\n- 볼 곳: c\n${extra}`
     const plain = { anchor: "order0101", page: "a", route: "b > 저장 > 되돌림", look: "c" }
