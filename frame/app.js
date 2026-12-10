@@ -205,7 +205,6 @@ function artifacts(r) {
     let stage
     if (/^5-checklist\./.test(f.name)) stage = "e2e"
     else if (num) stage = NUM_STAGE[num[1]] || "other"
-    else if (ext === "xlsx") stage = "e2e"
     else if (twin && LEGACY[base]) stage = LEGACY[base]
     else stage = "other"
     const key = twin ? base : f.name
@@ -2364,7 +2363,6 @@ function drawLand(pane, d) {
   const todo = handoffOf(d.plan)
   const hfiles = run.files.filter((f) => f.name.startsWith("handoff/"))
   const hnames = [...new Set([...hfiles.map((f) => f.name.slice(8)), ...todo.keys()])]
-  const xlsx = run.files.filter((f) => !f.name.includes("/") && extOf(f.name) === "xlsx")
   const md = (t) => Md.render(t, { href: linkHref(run) })
   const tree = trees.some((t) => t.branch)
 
@@ -2414,10 +2412,6 @@ function drawLand(pane, d) {
           : `<a class="go" href="${fileUrl(run, f.name)}" target="_blank" rel="noopener" title="새 탭에서 열기">↗</a>`) + `</div>` +
         (what && what.some((x) => x.trim()) ? `<div class="hb">${md(what.join("\n"))}</div>` : "") + `</div>`
     }).join("") + `</div>`
-  }
-  for (const f of xlsx) {
-    const [act, label] = fileAct(f.name)
-    h += `<a class="xl" href="${fileUrl(run, f.name)}" ${act}><span class="ftag x">XLSX</span>${esc(f.name)}<span class="s">${label}</span></a>`
   }
   pane.innerHTML = `${strip}<div class="lcards">${h}</div>`
 }
