@@ -119,10 +119,21 @@ describe("agent/plan.md's checks and cover (D168)", () => {
     world(on, files, undefined, { stage: "build", runId: "login-fix" })
     expect(await built($, PLAN(COVER))).toContain("D168: the worker cannot build from agent/plan.md yet: a repository's config has e2e, so agent/plan.md needs `## e2e 확인`")
     const stray = CHECK_SECTION.replace("- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지", "- 앱: shop\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지")
-    expect(await built($, PLAN(stray + COVER))).toContain("these checks name an app E:/proj/.rein/config.json e2e.apps does not have: stop-member (shop). The apps are: admin, mobile. Integration qa uses only this config, the first in the design's file order with e2e; add the app there, not to the other repositories' configs.")
+    expect(await built($, PLAN(stray + COVER))).toContain("these checks name an app no e2e config of the run's repositories has: stop-member (shop). The apps are those of every e2e config of the run's repositories: admin, mobile; add the app with rein:setup to the config of the repository it belongs to.")
     expect(await built($, PLAN(CHECK_SECTION + COVER))).toContain("Build passed")
     const run = store.get("runs:proj/login-fix") as { checks?: { name: string; minutes?: number }[] }
     expect(run.checks?.map(k => [k.name, k.minutes])).toEqual([["detail", undefined], ["stop-member", 40]])
+  })
+
+  test("each repository's config may hold its own apps: the checks may name the apps of any of them", async ($, on) => {
+    const SHOP = { apps: { shop: { url: "http://localhost:3000", profile: "Tester1" } }, production: [], backends: [] }
+    const files: Record<string, string> = { ...REPO(E2E), "E:/shop/.git/HEAD": "", "E:/shop/.rein/config.json": JSON.stringify({ qa: ["t"], e2e: SHOP }) }
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    const both = CHECK_SECTION.replace("- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지", "- 앱: shop\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: 회원을 정지")
+    const plan = PLAN(`\n### E:/shop/src/member.ts\n- 고친다\n- 테스트: tests/login.test.ts\n${both}${COVER}`)
+    expect(await built($, plan)).toContain("Build passed")
+    const run = store.get("runs:proj/login-fix") as { checks?: { name: string; app: string }[] }
+    expect(run.checks?.map(k => [k.name, k.app])).toEqual([["detail", "admin"], ["stop-member", "shop"]])
   })
 
   test("advance reads the checks again: a design that lost them since the worker was spawned does not pass", async ($, on) => {

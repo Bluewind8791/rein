@@ -87,6 +87,34 @@ export function readConfig(raw: string): Config {
   }
 }
 
+// the e2e of a run: the apps of every repository's config with e2e, in the
+// repositories' order, each app from the first config that names it, with
+// the repository it came from; the hosts of all of them; the longest
+// timeout. undefined when no config has e2e.
+export function runE2e(repos: string[], configs: Record<string, { e2e?: E2e } | undefined>): { e2e: E2e; repoOf: Record<string, string> } | undefined {
+  const apps: Record<string, App> = {}
+  const repoOf: Record<string, string> = {}
+  const production = new Set<string>()
+  const backends = new Set<string>()
+  let timeout: number | undefined
+  let any = false
+  for (const repo of repos) {
+    const e2e = configs[repo]?.e2e
+    if (!e2e) continue
+    any = true
+    for (const [name, app] of Object.entries(e2e.apps)) {
+      if (apps[name] !== undefined) continue
+      apps[name] = app
+      repoOf[name] = repo
+    }
+    for (const h of e2e.production) production.add(h)
+    for (const h of e2e.backends) backends.add(h)
+    if (e2e.timeout !== undefined) timeout = Math.max(timeout ?? 0, e2e.timeout)
+  }
+  if (!any) return undefined
+  return { e2e: { apps, production: [...production], backends: [...backends], ...(timeout !== undefined ? { timeout } : {}) }, repoOf }
+}
+
 // a config as the run keeps it: the commands and every e2e field (where
 // e2e may go, as whom, how long). precheck is there only when the config
 // has any; review runs it from here.

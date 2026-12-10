@@ -682,6 +682,13 @@ describe("Android apps", () => {
     expect(context(await $.tool.call({ tool: "Write", file_path: `${folder}/judge.md`, content: judgeMd(["- 주문상세가 열림: 통과 — round-01-shot-1.png", "- 레이아웃: 통과 — round-01-shot-1.png"], "통과"), agentId: judge.agentId } as never))).toContain("check deep-link: 판정: 통과. Other ego checks are still open")
   })
 
+  test("an Android app of a second repository's config builds in that repository's tree", async ($, on) => {
+    const files = { ...filesWith(E2E), "E:/shell/.rein/config.json": JSON.stringify({ qa: ["t"], e2e: { apps: { shell: ANDROID }, production: [], backends: [] } }) }
+    world(on, files, () => undefined, { ...RUN, repos: ["E:/proj", "E:/shell"], checks: [CHECKS[0]!, SHELL] }, droid(files, [doneRound(files)]))
+    expect(context(await toEgo($))).toContain("a rein:adb-driver drives each of the Android app on its emulator")
+    expect(ran).toContainEqual(expect.objectContaining({ argv: [expect.any(String), "-c", "ANDROID_SERIAL=emulator-5554 ./gradlew installDebug"], cwd: "E:/shell" }))
+  })
+
   test("an Android check hands the emulator to the user, and starts a new attempt when the emulator stops answering", async ($, on) => {
     const files = filesWith(ANDROID_E2E)
     const handed: Effect = (folder, nn) => { files[`${folder}/round-${nn}-handoff.json`] = JSON.stringify({ what: "2단계 인증 코드를 넣어 주세요" }) }

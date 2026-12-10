@@ -1,6 +1,6 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, PromptOrigin, Register, ToolCallResult } from "claude-code"
 import { AT_ONCE, checkMinutes, isOpen, productionTargets } from "./lib/e2e.ts"
-import { isAndroid, readConfig, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
+import { isAndroid, readConfig, runE2e, viewOf, type Config, type ConfigView, type E2e } from "./lib/config.ts"
 import { HARNESS_FILE, harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "./lib/egoHarness.ts"
 import { adbHarnessSource, adbImportLine } from "./lib/adbHarness.ts"
 import { adbDriverTask, adbRoundCommand, attemptOf, closeScript, driverTask, driving, EGO_GUIDE, egoStartable, judgeable, judgeTask as egoJudgeTask, marked, oneSpace, onlyLayoutFailed, parseJudge, PROBE_SCRIPT, profilesOf, resolveProfiles, roundCommand, roundEnds, roundLimitMs, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT, spaceName, usedMs, type Profile } from "./lib/ego.ts"
@@ -3094,12 +3094,11 @@ async function takeOutside($: EngineInterface, take: { outside: string[]; rules:
 }
 
 // the design's `## e2e 확인`, required when a repository's config has e2e
-// (the first such config is the one integration qa runs, as there) and
-// every check naming one of its apps. Each file a check names on `- 파일:`
+// and every check naming an app of one of those configs (integration qa
+// runs the apps of all of them). Each file a check names on `- 파일:`
 // is a file of the change or a handoff file, kept as build's seal names it.
 function judgeChecks(plan: string, name: string, files: string[], handoff: string[], handoffDir: string, configs: Config[], repos: string[], root: string): { checks: Check[] } | { rule: string; reason: string } {
-  const at = configs.findIndex(x => x.e2e !== undefined)
-  const e2e = configs[at]?.e2e
+  const e2e = runE2e(repos, Object.fromEntries(repos.map((r, i) => [r, configs[i]])))?.e2e
   const parsed = parseChecks(plan)
   if (parsed && "reason" in parsed) return { rule: "D168", reason: parsed.reason }
   const checks = parsed?.checks
@@ -3112,7 +3111,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
   const apps = Object.keys(e2e?.apps ?? {})
   const strays = (checks ?? []).filter(k => !apps.includes(k.app))
   if (strays.length > 0) {
-    return { rule: "D168", reason: `these checks name an app ${repos[at]}/.rein/config.json e2e.apps does not have: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are: ${apps.join(", ")}. Integration qa uses only this config, the first in the design's file order with e2e; add the app there, not to the other repositories' configs.` }
+    return { rule: "D168", reason: `these checks name an app no e2e config of the run's repositories has: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are those of every e2e config of the run's repositories: ${apps.join(", ")}; add the app with rein:setup to the config of the repository it belongs to.` }
   }
   const unknown: string[] = []
   const named = (checks ?? []).map(k => {
@@ -3423,7 +3422,8 @@ const servedFrom = (run: Run, list: string) => {
 async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: Record<string, Config>, from: "qa" | "qa-integration", noE2e = false): Promise<string> {
   const file = `${c.dir}/agent/e2e.md`
   const repos = run.repos ?? []
-  const e2e = repos.map(r => configs[r]?.e2e).find(x => x !== undefined)
+  const joined = runE2e(repos, configs)
+  const e2e = joined?.e2e
   const waited = from === "qa-integration" && run.e2e?.path === "wait"
   const lead = from === "qa" ? "the qa commands passed" : waited ? "the user asked for e2e" : "the entry ran again"
   const ready = (r: Run | undefined): r is Run => r?.stage === from && (from === "qa" || r.halt !== undefined || r.e2e?.path === "wait")
@@ -3493,7 +3493,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
       return layoutCheck(l, app, !isAndroid(e2e!.apps[app]) && (run.layoutFails?.[l.anchor] ?? 0) >= MEASURE_AT - 1)
     })
     await mutate($, r => (ready(r) ? { ...r, layoutChecks: extra.length > 0 ? extra : undefined } : undefined))
-    return egoEntry($, c, run, e2e!, [...checks, ...extra], kept, from, lead, repos.find(r => configs[r]?.e2e !== undefined)!)
+    return egoEntry($, c, run, e2e!, [...checks, ...extra], kept, from, lead, joined!.repoOf)
   }
 
   const written = noE2e ? E2E_SKIPPED : e2e ? E2E_NONE : e2eSection()
@@ -3514,7 +3514,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
 // backends and the reachability probe of each app, the run's spaces left from before are closed
 // (a failed check's kept tabs too), and each check to run gets its attempt
 // folder, its profile and its space's name. The caller holds the busy token.
-async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: Check[], kept: (k: Check) => CheckRun | undefined, from: "qa" | "qa-integration", lead: string, e2eRepo: string): Promise<string> {
+async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: Check[], kept: (k: Check) => CheckRun | undefined, from: "qa" | "qa-integration", lead: string, repoOf: Record<string, string>): Promise<string> {
   const file = `${c.dir}/agent/e2e.md`
   const ready = (r: Run | undefined): r is Run => r?.stage === from && (from === "qa" || r.halt !== undefined || r.e2e?.path === "wait")
   const open = checks.filter(k => kept(k) === undefined)
@@ -3534,7 +3534,7 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
     const listed = await egoProfiles($)
     if (!listed) return halted({ rule: "ego-unavailable", reason: "`ego-browser nodejs` did not answer: ego lite is not running, or ego-browser was not on the PATH when Claude Code started" })
     const resolved = resolveProfiles(e2e, byEgo, listed)
-    if ("missing" in resolved) return halted({ rule: "ego-profile-missing", reason: `the ego profiles are not set up: ${resolved.missing.map(m => (m.includes("e2e.apps.") ? `${m} of ${e2eRepo}/.rein/config.json` : m)).join("; ")}` })
+    if ("missing" in resolved) return halted({ rule: "ego-profile-missing", reason: `the ego profiles are not set up: ${resolved.missing.map(m => { const app = /e2e\.apps\.([^.\s`]+)/.exec(m)?.[1]; return app !== undefined && repoOf[app] !== undefined ? `${m} of ${repoOf[app]}/.rein/config.json` : m }).join("; ")}` })
     ids = resolved.ids
     const shot = marked((await egoRun($, SHOT_PROBE_SCRIPT, 60_000)) ?? "") as { ok?: boolean; error?: string } | undefined
     if (shot?.ok !== true) return halted({ rule: "ego-unavailable", reason: `a test screenshot in ego failed (${shot?.error ?? "no answer"}): ego's window is closed or minimized; it must stay open on screen (covered by other windows is fine)` })
@@ -3560,7 +3560,7 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
   }
   let devices: E2eState["devices"]
   if (!halt && byAdb.length > 0) {
-    const readied = await readyAndroid($, c.dir, e2e, [...new Set(byAdb.map(k => k.app))], e2eRepo)
+    const readied = await readyAndroid($, c.dir, e2e, [...new Set(byAdb.map(k => k.app))], repoOf)
     if ("halt" in readied) halt = readied.halt
     else devices = readied.devices
   }
@@ -3584,7 +3584,7 @@ async function egoEntry($: EngineInterface, c: Ctx, run: Run, e2e: E2e, checks: 
 // its config's build command, run in the e2e repository with ANDROID_SERIAL
 // naming the emulator; the build's output goes to agent/evidence/. A halt
 // when either fails: emulator-unavailable, android-build-failed.
-async function readyAndroid($: EngineInterface, dir: string, e2e: E2e, apps: string[], root: string): Promise<{ devices: NonNullable<E2eState["devices"]> } | { halt: NonNullable<Run["halt"]> }> {
+async function readyAndroid($: EngineInterface, dir: string, e2e: E2e, apps: string[], repoOf: Record<string, string>): Promise<{ devices: NonNullable<E2eState["devices"]> } | { halt: NonNullable<Run["halt"]> }> {
   const devices: NonNullable<E2eState["devices"]> = {}
   for (const name of apps) {
     const app = e2e.apps[name]!
@@ -3596,6 +3596,7 @@ async function readyAndroid($: EngineInterface, dir: string, e2e: E2e, apps: str
       said = { error: String(err) }
     }
     if (!said.serial || !said.adb) return { halt: { rule: "emulator-unavailable", reason: `app ${name}'s emulator ${app.avd}: ${said.error ?? "no answer"}` } }
+    const root = repoOf[name]!
     const built = await runShell($, `ANDROID_SERIAL=${said.serial} ${app.build}`, root, 10 * 60_000)
     const log = `${dir}/agent/evidence/android-build-${name}.log`
     await $.fs.write(log, `$ ${app.build}\n(ANDROID_SERIAL=${said.serial}, in ${root})\n\n${built.out}`)
@@ -4422,7 +4423,7 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   await reapRunners($)
   const frozen = await usableConfigs($, run)
   if ("problem" in frozen) return unusable(frozen.problem)
-  const e2e = (run.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
+  const e2e = runE2e(run.repos ?? [], frozen.configs)?.e2e
   if (!e2e) return { deny: "no repository's config has e2e any more, so no ego check can run. Tell the user." }
   const claim = `claim:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
   let k: CheckRun | undefined
@@ -4499,7 +4500,7 @@ async function spawnJudge($: EngineInterface, run: Run, e: AgentSpawnInput, next
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.ego?.judge === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.ego?.judge === claim ? { ...x, ego: { ...x.ego, judge: undefined } } : x)) } } : undefined))
   const c = await ctxOf($, claimed)
   const frozen = await usableConfigs($, claimed)
-  const e2e = "problem" in frozen ? undefined : (claimed.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
+  const e2e = "problem" in frozen ? undefined : runE2e(claimed.repos ?? [], frozen.configs)?.e2e
   const plan = planCheck(claimed, check, e2e)
   const prompt = egoJudgeTask(plan, check, `${c.dir}/${checkFolder(check)}`, `${c.dir}/${judgeOf(check)}`, check.ego!.driven, e2e?.apps[plan.app]?.url)
   let result: AgentSpawnResult
@@ -4728,7 +4729,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   if (outcome === "attempt") {
     const plan = planCheck(moved, after, undefined)
     const frozen = await usableConfigs($, moved)
-    const e2e = "problem" in frozen ? undefined : (moved.repos ?? []).map(r => frozen.configs[r]?.e2e).find(x => x !== undefined)
+    const e2e = "problem" in frozen ? undefined : runE2e(moved.repos ?? [], frozen.configs)?.e2e
     const fresh = `${c.dir}/${checkFolder(after)}`
     if (e2e) await writeHarness($, fresh, after, e2e, plan, after.ego?.android ? undefined : await viewportOf($, moved, c.dir, plan.app, e2e), moved)
     if (android) return withContext(result, `check ${name}'s emulator did not answer (closed?). The hook started attempt ${attemptOf(fresh)}: write round-01.mjs in ${fresh}, its first line now exactly:\n${adbImportLine(fresh)}\nIts first round starts the app anew; the earlier folder's evidence does not count. If the emulator does not answer again, the check closes with no verdict.`)

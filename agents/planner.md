@@ -117,7 +117,7 @@ Check each repository for `<repository root>/.rein/config.json`. Do not investig
 
 ### 7. e2e checks
 
-Only when a repository's `.rein/config.json` has `e2e` (read it). Without `e2e` in any config, leave `## e2e 확인` out. Integration qa uses one config: the first repository, in the order of the files on the list, whose config has `e2e`. `앱` and `계정` are checked against that config's `e2e.apps` and `profiles` only.
+Only when a repository's `.rein/config.json` has `e2e` (read it). Without `e2e` in any config, leave `## e2e 확인` out. Integration qa uses the apps of every repository's config with `e2e`. `앱` and `계정` are checked against the `e2e.apps` and `profiles` of the config the app is in.
 
 Split what is checked on screen into small checks. Integration qa runs one browser session per check, in order. Each check is one screen task a driver can finish in a few minutes:
 
@@ -231,7 +231,7 @@ Write it in Korean, in this form. Keep the headings exactly as they are:
 
 ### <확인 이름>
 - 제목: <무엇을 보는지, 몇 단어>
-- 앱: <e2e가 있는 첫 저장소 config의 e2e.apps 이름>
+- 앱: <run 저장소들 config의 e2e.apps 이름>
 - 페이지: <확인할 페이지 이름>
 - 경로: <메뉴 > 메뉴 > 페이지>
 - 할 일:
@@ -280,7 +280,7 @@ The hook does not judge `agent/plan.md` when you write it. It reads it when the 
 1. `## 넘길 것`, if present, has `### <file name>` items: one plain file name each (no folder), each with a line saying what the person does with it.
 2. Every file of `## 상세 설계` is in a git repository, not under `~/.rein`. A repository outside the session root whose project has rules or knowledge holds the worker once, the first time it is named, so the design follows them.
 3. Every one of those repositories has a usable `.rein/config.json`.
-4. With `e2e` in a config, `## e2e 확인` has checks in the form of step 7, each naming an app of `e2e.apps` of the first repository's config with `e2e`, or `없음`. Without it, no check. A check's `파일` names only files of `## 상세 설계` or `## 넘길 것`.
+4. With `e2e` in a config, `## e2e 확인` has checks in the form of step 7, each naming an app of `e2e.apps` of a repository's config with `e2e`, or `없음`. Without it, no check. A check's `파일` names only files of `## 상세 설계` or `## 넘길 것`.
 5. `## 배치 대조` has one `### <id>` per to-be screen of `1-mockup.html`, each with one line of `- 페이지:`, `- 경로:` and `- 볼 곳:`, and no other id. Without a to-be, no item.
 
 The rest (the tests, `## 영향 범위`, `## 완료 판정 덮기`, the rules, the spec's requirements) is the reviewer's to judge against the change.
