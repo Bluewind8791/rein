@@ -210,6 +210,7 @@ describe("the sketcher", () => {
     expect(prompt).toContain(`Write ${TOBE}, whole, with Write`)
     expect(prompt).not.toContain("the user said a lot")
     expect(prompt).not.toContain("screen-as-is.md")
+    expect(prompt).not.toContain("Your last drawing is")
     expect(record().sketcher).toBe(SKETCHER)
   })
 
@@ -219,6 +220,7 @@ describe("the sketcher", () => {
     await $.tool.call(as({ tool: "Write", file_path: TOBE, content: "<html>first</html>" }))
     await $.agent.spawn(spawn("draw again"))
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:sketcher", background: true }))
+    expect(spawned.at(-1)!.prompt).toContain(`Your last drawing is ${TOBE}, already checked.`)
     await $.agent.spawn({ ...(spawn("draw in End") as object), background: false } as never)
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:sketcher", background: false }))
   })

@@ -5441,7 +5441,7 @@ async function spawnSketcher($: EngineInterface, run: Run, e: AgentSpawnInput, n
     ...(check?.state === "differ" ? redrawLines(dir, check.fails, boxes(check.shots)) : []),
     ...(broke?.state === "broken" ? breakRedrawLines(dir, broke.fails, boxes(broke.shots)) : []),
   ]
-  const prompt = sketcherTask(dir, redraw)
+  const prompt = sketcherTask(dir, redraw, await $.fs.exists(`${dir}/${TOBE_FILE}`))
   const background = run.sketched !== undefined && !looping && e.background
   const result = await next({ ...e, prompt, background })
   if (result.deny !== undefined || result.agentId === undefined) return result
