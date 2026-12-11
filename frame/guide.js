@@ -12,6 +12,8 @@ const Guide = (() => {
   const WHO = { me: "나", rein: "Rein 메인 세션", agent: "서브에이전트", hook: "훅 검사" }
   const br = (text) => ({ loop: false, text })
   const lp = (text) => ({ loop: true, text })
+  // a way back inside the stage: from this step to step `to` (0-based; the same step when it repeats itself)
+  const ring = (to, text) => ({ loop: true, to, text })
 
   // wait / waitAuto: where the run waits for the person, in a /rein:spec run and an autopilot run
   // you / youAuto: what the person does there
@@ -35,19 +37,19 @@ const Guide = (() => {
         { who: "agent", title: "rein:collator 기획서 대조", sub: "기획서가 있을 때만. 빠지거나 틀린 요구사항을 찾음", side: [],
           what: "대화를 보지 않고 `1-spec.md`와 기획서만 읽습니다. 줄이 없는 요구사항과 기획서와 다른 줄을 답하고, 메인 세션이 `## 요구사항`에 반영합니다.",
           todo: "없음", see: "1-spec.md의 ## 요구사항에 기획서 줄이 채워짐", files: "brief/ (기획서 사본)" },
-        { who: "agent", title: "첫 그림 1-mockup.html", sub: "화면 배치가 바뀔 때만. rein:as-is가 지금 화면, rein:sketcher가 바뀐 화면", side: [br("기획서 그림이 있으면 rein:layout-verifier가 배치를 비교"), br("rein:mockup-checker가 to-be 화면이 깨졌는지 봄. 깨졌으면 다시 그림"), br("출력물(인쇄 양식·PDF·메일)이 바뀌면 메인 세션이 전후 비교 페이지를 따로 만듦")],
+        { who: "agent", title: "첫 그림 1-mockup.html", sub: "화면 배치가 바뀔 때만. rein:as-is가 지금 화면, rein:sketcher가 바뀐 화면", side: [br("기획서 그림이 있으면 rein:layout-verifier가 배치를 비교"), ring(4, "rein:mockup-checker가 to-be 화면이 깨졌는지 봄. 깨졌으면 다시 그림"), br("출력물(인쇄 양식·PDF·메일)이 바뀌면 메인 세션이 전후 비교 페이지를 따로 만듦")],
           what: "as-is는 코드와 도메인 지식으로 지금 화면 전체를, sketcher는 `1-spec.md`와 기획서 그림으로 바뀐 화면 전체를 그립니다. 훅이 둘을 합쳐 `1-mockup.html`을 씁니다. 도메인에 그 앱의 샘플(`/rein:sample`)이 있으면 실제 CSS와 화면 틀로 그려지고, 없으면 메인 세션이 한 줄 알립니다. 아직 정하지 않은 곳에는 ? 핀이 붙습니다.",
           todo: "지금 화면이 실제와 다르면 말하고, 고칠 곳에는 코멘트를 답니다.", see: "프레임에서 1-mockup.html이 기획서 옆에 열림", files: "1-mockup.html" },
         { who: "agent", title: "rein:grader 채점", sub: "1-spec.md만 읽고 모호도를 계산", side: [br("모호도 0.25 이하이고 범위 표가 다 차고 묻지 않은 결정이 없으면 「승인 전 확인」으로")],
           what: "문제, 완료 판정, 경계 조건, 현행 동작, 영향 범위를 차원마다 매기고 작업 유형별 가중치로 모호도를 냅니다.",
           todo: "없음", see: "질문 첫 줄에 [완료 판정 0.4 · 모호도 0.42] 같은 상태", files: "agent/grade.md", note: "채점자는 대화를 보지 않습니다. 답은 1-spec.md에 적혀야 점수에 들어갑니다." },
-        { who: "me", title: "질문에 하나씩 답하기", sub: "앞선 결정이 정해진 질문부터. 추천안이 첫 선택지", side: [lp("결정 3개가 닫힐 때마다 다시 채점"), br("「충분」이면 남은 빈칸을 미해결 질문으로 넘김"), br("「나중에」라고 한 질문은 미해결 질문으로")],
+        { who: "me", title: "질문에 하나씩 답하기", sub: "앞선 결정이 정해진 질문부터. 추천안이 첫 선택지", side: [ring(5, "결정 3개가 닫힐 때마다 다시 채점"), br("「충분」이면 남은 빈칸을 미해결 질문으로 넘김"), br("「나중에」라고 한 질문은 미해결 질문으로")],
           what: "질문은 화면에 보이는 말로, 지금 동작과 바뀔 점을 먼저 적습니다. 답은 바로 `1-spec.md`에 들어가고, 화면이 바뀌는 답이면 sketcher가 목업을 다시 그립니다.",
           todo: "선택지를 고르거나 직접 답합니다. 목업 코멘트도 이때 답니다.", see: "터미널의 질문, 프레임에서 다시 그려지는 목업", files: "1-spec.md, 1-mockup.html 갱신", note: "질문 수에는 상한이 없습니다." },
-        { who: "hook", title: "승인 전 확인", sub: "완료 판정 · 참조 · 영향 범위, 최신 채점, 코멘트 반영", side: [lp("빠진 것이 있으면 메인 세션이 채우고 다시 확인")],
+        { who: "hook", title: "승인 전 확인", sub: "완료 판정 · 참조 · 영향 범위, 최신 채점, 코멘트 반영", side: [ring(7, "빠진 것이 있으면 메인 세션이 채우고 다시 확인")],
           what: "훅이 완료 판정 줄, 참조, 영향 범위가 있는지, 마지막 채점이 지금 파일에 대한 것인지, 보낸 코멘트가 모두 반영됐는지 봅니다.",
           todo: "없음", see: "통과하면 승인 요청 메시지. 「문서와 다르게 정한 것」과 미해결 질문이 함께 나옴", files: "—" },
-        { who: "me", title: "읽고 /rein:build로 승인", sub: "run이 나를 기다림. 새 세션이면 /rein:build <slug>", side: [lp("고칠 곳을 말하면 1-spec.md를 고치고 다시 채점")],
+        { who: "me", title: "읽고 /rein:build로 승인", sub: "run이 나를 기다림. 새 세션이면 /rein:build <slug>", side: [ring(5, "고칠 곳을 말하면 1-spec.md를 고치고 다시 채점")],
           what: "`/rein:build` 입력이 곧 승인입니다. 에이전트는 스스로 승인할 수 없습니다. 코드를 쓰기 전에 사람이 승인하는 것은 이 spec 하나이고, 승인된 `1-spec.md`는 고정됩니다.",
           todo: "1-spec.md와 1-mockup.html을 읽고 /rein:build를 입력합니다. 고칠 점은 말로 합니다.", see: "프레임 run 탭에 「질문」 표시", files: "—", note: "승인 뒤 1-spec.md가 바뀌면 다시 승인받습니다." },
       ],
@@ -71,7 +73,7 @@ const Guide = (() => {
         { who: "agent", title: "rein:worker 코드·테스트", sub: "바꾸기 전에 테스트가 실패하는지 먼저 확인", side: [],
           what: "worker가 워크트리에서 코드와 테스트를 쓰고 직접 돌립니다. 설계와 다르게 한 것은 이유와 함께 `agent/deviations.md`에 적고, 이 파일을 쓰는 것이 끝났다는 신호입니다.",
           todo: "없음", see: "—", files: "워크트리의 코드, agent/deviations.md", note: "git commit·push 같은 이력 쓰기는 막혀 있습니다. 커밋은 land가 합니다." },
-        { who: "hook", title: "변경 봉인과 2-build.html", sub: "아무에게도 묻지 않고 review로", side: [lp("설계를 읽을 수 없으면 planner로")],
+        { who: "hook", title: "변경 봉인과 2-build.html", sub: "아무에게도 묻지 않고 review로", side: [ring(1, "설계를 읽을 수 없으면 planner로")],
           what: "훅이 설계를 다시 읽고, 바뀐 파일을 봉인하고, 바뀐 코드를 HEAD와 나란히 보는 `2-build.html`을 씁니다. 그리고 run을 review로 옮깁니다.",
           todo: "원하면 2-build.html로 변경을 봅니다. run은 기다리지 않습니다.", see: "프레임 탐색기의 2-build.html. 설계 밖 파일과 이탈이 표시됨", files: "2-build.html, agent/dev-diff.md" },
       ],
@@ -93,7 +95,7 @@ const Guide = (() => {
         { who: "agent", title: "rein:reviewer 판정", sub: "설계 대조 · 룰 체크 · 정확성 · spec 대조", side: [],
           what: "변경이 상세 설계를 따르는지, 고정된 룰을 지키는지, 추가된 코드에 버그나 보안 문제가 있는지, spec의 영향 범위와 요구가 빠짐없이 수행되는지 봅니다. reviewer는 아무것도 실행하지 않습니다.",
           todo: "없음", see: "—", files: "agent/review.md (나눈 리뷰는 review-<n>.md)" },
-        { who: "hook", title: "판정을 읽고 옮기기", sub: "통과면 qa, 실패면 build", side: [lp("실패하면 build로"), br("다섯 번째 실패부터는 멈추고 메인 세션이 build로 보냄 · goto spec · park 가운데 고름")],
+        { who: "hook", title: "판정을 읽고 옮기기", sub: "통과면 qa, 실패면 build", side: [lp("실패하면 build로"), ring(2, "형식이 틀리면 reviewer를 다시 띄움"), br("다섯 번째 실패부터는 멈추고 메인 세션이 build로 보냄 · goto spec · park 가운데 고름")],
           what: "`review.md`가 써지는 즉시 훅이 형식과 판정을 읽고 run을 옮깁니다. 형식이 틀리면 review에 머물고 reviewer를 다시 띄웁니다.",
           todo: "멈췄을 때 메인 세션이 판단하지 못하면 묻습니다.", see: "—", files: "—" },
       ],
@@ -111,7 +113,7 @@ const Guide = (() => {
         { who: "agent", title: "rein:triage 실패 가리기", sub: "실패했을 때만. 코드 탓인지 환경 탓인지", side: [lp("코드 탓이면 qa.md를 쓰고 build로")],
           what: "로그와 코드를 읽고 가립니다. 코드 탓이면 실패 내용을 `qa.md`에 쓰고 run은 build로 갑니다.",
           todo: "없음", see: "—", files: "agent/qa.md" },
-        { who: "me", title: "환경을 고치고 「다시 돌림」", sub: "환경 탓일 때만. JDK 버전, DB·Docker 미기동, 네트워크 등", side: [],
+        { who: "me", title: "환경을 고치고 「다시 돌림」", sub: "환경 탓일 때만. JDK 버전, DB·Docker 미기동, 네트워크 등", side: [ring(0, "고친 뒤 훅이 qa 명령을 다시 돌림")],
           what: "메인 세션이 무엇이 문제인지 알립니다. 고친 뒤 「다시 돌림」을 고르면 훅이 명령을 다시 돌립니다.",
           todo: "환경을 고치고 「다시 돌림」을 고릅니다.", see: "터미널의 질문", files: "—" },
         { who: "agent", title: "rein:impact 영향 판정", sub: "명령이 통과했고, 전에 통과한 확인의 파일이 그 뒤 바뀌었을 때만", side: [],
@@ -135,7 +137,7 @@ const Guide = (() => {
         { who: "agent", title: "e2e 실행", sub: "rein:ego-driver가 ego에서, rein:adb-driver가 에뮬레이터에서 돌리고 rein:ego-judge가 증거로 판정", side: [br("돌리기 전에 앱에 이번 변경이 들어갔는지(워크트리에서 띄웠는지) 메인 세션이 물음"), br("「선행:」이 적힌 항목(배치·다음 날 적재 같은 준비)이 있으면 준비됐는지 먼저 물음"),br("로그인 · 2단계 인증 · 캡차는 사용자에게 넘김"), br("운영 주소면 돌리지 않고 멈춤"), br("배치 칸은 rein:layout-verifier가 목업과 비교"), br("Android 앱 항목은 훅이 에뮬레이터를 켜고 빌드·설치한 뒤 하나씩"), br("에뮬레이터를 켜지 못하거나 빌드가 실패하면 멈춤")],
           what: "driver가 ego 브라우저나 에뮬레이터에서 항목을 돌리며 스크린샷과 증거를 남기고, judge는 증거만 보고 판정합니다. 항목마다 레이아웃도 판정합니다.",
           todo: "앱을 워크트리에서 띄웠는지 물으면 답합니다. 로그인을 넘겨받으면 브라우저나 에뮬레이터에서 합니다.", see: "—", files: "agent/e2e.md, agent/evidence/" },
-        { who: "me", title: "실패하면 고르기", sub: "build로 보냄 · 실패 항목만 다시 돌리기 · 기존 동작으로 진행 · 그대로 멈춤", side: [br("배치 체크만 다르면 묻지 않고 build로"), br("직접 확인했다면 그 칸을 체크하고 「실패 항목만 다시 돌리기」"), br("기대 문장이 틀렸다면 고쳐서 다시 돌림")],
+        { who: "me", title: "실패하면 고르기", sub: "build로 보냄 · 실패 항목만 다시 돌리기 · 기존 동작으로 진행 · 그대로 멈춤", side: [br("배치 체크만 다르면 묻지 않고 build로"), ring(2, "「실패 항목만 다시 돌리기」. 직접 확인한 칸은 체크하고, 기대 문장이 틀렸다면 고쳐서 다시 돌림")],
           what: "어느 항목이 왜 실패했는지 보입니다. 「기존 동작으로 진행」을 고르면 그 때문에 확인되지 않는 완료 판정 조각도 함께 보입니다.",
           todo: "넷 가운데 하나를 고릅니다.", see: "터미널의 질문, 프레임의 증거", files: "—" },
         { who: "agent", title: "rein:reviewer 완료 판정 대조", sub: "spec의 완료 판정 줄이 이제 참인지만", side: [lp("실패하면 멈추고, 사용자와 정해 build · spec · land로 이동")],
@@ -156,10 +158,10 @@ const Guide = (() => {
         { who: "hook", title: "승인받을 내용 확인", sub: "run을 시작한 브랜치에 넣을 수 있는지", side: [],
           what: "훅이 아무것도 바꾸지 않고, 저장소마다 넣을 브랜치와 커밋 메시지, 커밋할 파일, 커밋하지 않고 워크트리와 함께 지워질 파일을 돌려줍니다.",
           todo: "없음", see: "—", files: "—" },
-        { who: "me", title: "「커밋」 또는 「취소」", sub: "run이 나를 기다림. 새 세션이면 /rein:land <slug>", side: [lp("「취소」면 아무것도 커밋하지 않음. 말한 대로 고치고(메시지 등) 다시 물음")],
+        { who: "me", title: "「커밋」 또는 「취소」", sub: "run이 나를 기다림. 새 세션이면 /rein:land <slug>", side: [ring(0, "「취소」면 아무것도 커밋하지 않음. 말한 대로 고치고(메시지 등) 다시 물음")],
           what: "메인 세션이 위 내용을 모두 보여 주고 묻습니다. 질문에 2-build.html 경로도 붙어 변경을 한 번 더 볼 수 있습니다.",
           todo: "6-land.md와 파일 목록을 보고 고릅니다.", see: "터미널의 질문", files: "—", note: "Rein 밖에서 이미 커밋했다면 run을 「완료 (Rein 밖에서 반영함)」로 닫아 달라고 말합니다." },
-        { who: "hook", title: "커밋하고 가져오기", sub: "워크트리에서 커밋 · run을 시작한 브랜치에 넣기 · 워크트리와 브랜치 지우기", side: [br("멈추면 메인 작업 트리는 원래대로. 정리한 뒤 다시 물음")],
+        { who: "hook", title: "커밋하고 가져오기", sub: "워크트리에서 커밋 · run을 시작한 브랜치에 넣기 · 워크트리와 브랜치 지우기", side: [ring(2, "멈추면 메인 작업 트리는 원래대로. 정리한 뒤 다시 물음")],
           what: "저장소마다 차례로 합니다. 메인 작업 트리가 그 브랜치에 있으면 cherry-pick하고, 아니면 메인 작업 트리는 그대로 두고 브랜치만 옮깁니다. 검증은 qa가 했으므로 저장소의 git hook은 끈 채로 돌립니다. 다 들어가면 run이 닫힙니다.",
           todo: "멈추면 안내대로 정리합니다(다른 워크트리가 그 브랜치를 쓰는 중, 같은 파일의 커밋 안 된 변경 등).", see: "run 탭이 「완료」로 바뀜", files: "~/.rein/<project>/complete/<slug>/" },
       ],
@@ -187,6 +189,16 @@ const Guide = (() => {
     },
   ]
 
+  // the ways back drawn on the overview map: the track build..e2e runs around when a check fails,
+  // the stages that repeat a step of their own, and the ways back to spec
+  const MAP = {
+    track: ["build", "e2e"],
+    drops: { review: "판정 실패", qa: "코드 탓 실패", e2e: "문제 · 실패" },
+    lane: "↺ 고칠 때까지 도는 고리: 실패하면 build로 돌아가 다시 · 다섯 번째 실패부터는 그 단계에서 멈춤",
+    self: { spec: "질문 ↔ 채점", qa: "환경 탓이면 다시", e2e: "실패 항목만 다시", land: "취소하면 다시 물음" },
+    spec: [["build", "완료 판정 줄이 틀리면 다시 승인"], ["e2e", "완료 판정 대조가 실패하면 사용자와 정해 spec으로"]],
+  }
+
   const ids = STAGES.map((s) => s.id)
   let auto = false // the overview shows an autopilot run
   const picked = {} // stage id -> the step shown in the panel
@@ -209,9 +221,8 @@ const Guide = (() => {
     return `<div class="gpage">` +
       `<div class="ghead"><div><h1>Rein 워크플로우</h1><p>run 하나가 요청에서 커밋까지 가는 길입니다. 단계를 누르면 그 단계 안의 흐름이 열립니다.</p></div>` +
       `<div class="gtog" role="group" aria-label="진행 방식">${tog(false, "/rein:spec 기본")}${tog(true, "/rein:autopilot")}</div></div>` +
-      `<section class="gmap" aria-label="단계 흐름"><div class="gmapin"><div class="grow">${map}</div>` +
-      `<div class="grow"><div class="gback"><span>review · qa · 통합 확인이 실패하면 build로 돌아감</span></div></div></div>` +
-      `<div class="glegend"><span><i class="sw wait"></i>run이 나를 기다리는 곳</span><span><i class="sw back"></i>되돌아가는 길</span><span>워크트리는 spec 승인 때 생기고, land에서 메인 작업 트리로 들어옵니다</span></div></section>` +
+      `<section class="gmap" aria-label="단계 흐름"><div class="gmapin"><div class="grow">${map}</div></div>` +
+      `<div class="glegend"><span><i class="sw wait"></i>run이 나를 기다리는 곳</span><span><i class="sw back"></i>실패해서 되돌아가는 길</span><span><i class="sw tospec"></i>spec으로 돌아가 다시 승인</span><span class="lp">↺ 단계 안에서 되풀이</span><span>워크트리는 spec 승인 때 생기고, land에서 메인 작업 트리로 들어옵니다</span></div></section>` +
       `<section class="gcards" aria-label="단계 요약">${cards}</section>` +
       `<section class="gany" aria-label="언제든">` +
       `<div><b>새 세션에서 이어 가기</b><span>기다리는 단계의 명령 뒤에 slug를 붙입니다. <code>/rein:build order-list-filter</code></span></div>` +
@@ -222,12 +233,13 @@ const Guide = (() => {
   function stagePage(id) {
     const at = ids.indexOf(id)
     const s = STAGES[at]
+    const sides = loopsOf(s)
     const sel = Math.min(picked[id] || 0, s.steps.length - 1)
     const chain = STAGES.map((c) => `<a href="${href(c.id)}" class="${c.id === id ? "on" : ""}"${c.id === id ? ' aria-current="page"' : ""}>${c.id}</a>`).join("")
     const steps = s.steps.map((n, i) => `<div class="gstep">` +
       `<button type="button" class="gnodeb w-${n.who}${i === sel ? " on" : ""}" data-gstep="${i}" aria-pressed="${i === sel}"><span class="k">${i + 1}</span>` +
       `<span class="t"><span class="who">${WHO[n.who]}</span><b>${esc(n.title)}</b><span class="sub">${esc(n.sub)}</span></span></button>` +
-      (n.side.length ? `<div class="gside">${n.side.map((b) => `<span class="${b.loop ? "lp" : "br"}">${b.loop ? "↺" : "↳"} ${esc(b.text)}</span>`).join("")}</div>` : "") +
+      (n.side.length ? `<div class="gside">${n.side.map((b) => `<span class="${b.loop ? "lp" : "br"}">${b.to != null ? "↺" : b.loop ? "↩" : "↳"} ${esc(b.text)}</span>`).join("")}</div>` : "") +
       `</div>`).join(`<div class="glink"></div>`)
     const next = STAGES[at + 1]
     const end = next
@@ -244,9 +256,118 @@ const Guide = (() => {
     return `<div class="gpage">` +
       `<div class="gbar"><nav class="gcrumb" aria-label="위치"><a href="${href("")}">← 워크플로우</a><span>/</span><span>${at + 1} ${s.id} ${s.ko}</span></nav><nav class="gchain" aria-label="단계">${chain}</nav></div>` +
       `<div class="gtitle"><h1>${s.id} · ${s.ko}</h1><p>${fmt(s.lead)}</p></div>` +
-      `<div class="gwho"><span><i class="sw w-me"></i>내가 하는 일</span><span><i class="sw w-rein"></i>Rein 메인 세션</span><span><i class="sw w-agent"></i>서브에이전트</span><span><i class="sw w-hook"></i>훅 검사</span><span class="lp">↺ 되돌아가는 길</span></div>` +
-      `<div class="gflow"><section class="gsteps" aria-label="${s.id} 흐름">${steps}<div class="glink"></div>${end}` +
-      (s.back ? `<div class="gbackn"><b>↺ 실패가 돌아오면</b> ${fmt(s.back)}</div>` : "") + `</section>${panel}</div></div>`
+      `<div class="gwho"><span><i class="sw w-me"></i>내가 하는 일</span><span><i class="sw w-rein"></i>Rein 메인 세션</span><span><i class="sw w-agent"></i>서브에이전트</span><span><i class="sw w-hook"></i>훅 검사</span><span class="lp">↺ 이 단계 안에서 되풀이</span><span class="lp">↩ 다른 단계로 돌아감</span></div>` +
+      `<div class="gflow"><section class="gsteps${sides.some((l) => l.right) ? " rl" : ""}${sides.some((l) => !l.right) ? " ll" : ""}" aria-label="${s.id} 흐름">${steps}<div class="glink"></div>${end}` +
+      (s.back ? `<div class="gbackn"><b>↩ 실패가 돌아오면</b> ${fmt(s.back)}</div>` : "") + `</section>${panel}</div></div>`
+  }
+
+  // the in-stage loops of a stage, each with the side of the steps it is drawn on:
+  // the shortest on the right, one that would meet a loop already there on the left
+  function loopsOf(s) {
+    const all = []
+    s.steps.forEach((n, from) => n.side.forEach((b) => { if (b.to != null) all.push({ from, to: b.to }) }))
+    all.sort((a, b) => (a.from - a.to) - (b.from - b.to))
+    const right = []
+    for (const l of all) {
+      l.right = !right.some((r) => l.to <= r.from && r.to <= l.from)
+      if (l.right) right.push(l)
+    }
+    return all
+  }
+
+  // svg pieces; the colors come from app.css so the dark theme follows
+  const MARK = `<defs><marker id="gmk-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mb" d="M0 0L10 5L0 10z"/></marker>` +
+    `<marker id="gmk-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ms" d="M0 0L10 5L0 10z"/></marker>` +
+    `<marker id="gmk-f" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mf" d="M0 0L10 5L0 10z"/></marker></defs>`
+  const P = (d, cls, mark) => `<path class="${cls}" d="${d}"${mark ? ` marker-end="url(#gmk-${mark})"` : ""}/>`
+  const T = (x, y, text, cls, anchor) => `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor || "middle"}">${esc(text)}</text>`
+  const n1 = (v) => Math.round(v * 10) / 10
+  // a path through points with rounded corners
+  function bend(pts, r = 10) {
+    let d = `M${n1(pts[0][0])} ${n1(pts[0][1])}`
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [px, py] = pts[i - 1], [x, y] = pts[i], [nx, ny] = pts[i + 1]
+      const a = Math.min(r, Math.abs(x - px) + Math.abs(y - py) - 1), b = Math.min(r, Math.abs(nx - x) + Math.abs(ny - y) - 1)
+      d += ` L${n1(x - Math.sign(x - px) * a)} ${n1(y - Math.sign(y - py) * a)} Q${n1(x)} ${n1(y)} ${n1(x + Math.sign(nx - x) * b)} ${n1(y + Math.sign(ny - y) * b)}`
+    }
+    const [lx, ly] = pts[pts.length - 1]
+    return d + ` L${n1(lx)} ${n1(ly)}`
+  }
+  // a little loop that leaves the edge of a box and comes back into it; up: above the edge, else below
+  const curl = (x, y, up) => { const h = up ? -34 : 34; return `M${n1(x - 10)} ${n1(y)} C${n1(x - 30)} ${n1(y + h)} ${n1(x + 30)} ${n1(y + h)} ${n1(x + 12)} ${n1(y + (up ? -3 : 3))}` }
+  const layer = (box, w, h, body) => {
+    const old = box.querySelector(":scope > .gloops")
+    if (old) old.remove()
+    box.insertAdjacentHTML("afterbegin", `<svg class="gloops" width="${Math.ceil(w)}" height="${Math.ceil(h)}" aria-hidden="true">${MARK}${body}</svg>`)
+  }
+
+  // the overview: the track build..e2e and the other ways back, laid over the stage boxes
+  function drawMap(box) {
+    const b = box.getBoundingClientRect()
+    const ox = box.scrollLeft - b.left, oy = box.scrollTop - b.top
+    const at = {}
+    box.querySelectorAll(".gcol").forEach((c, i) => {
+      const n = c.firstElementChild.getBoundingClientRect(), e = c.lastElementChild.getBoundingClientRect()
+      at[ids[i]] = { l: n.left + ox, r: n.right + ox, t: n.top + oy, b: n.bottom + oy, cx: (n.left + n.right) / 2 + ox, cy: (n.top + n.bottom) / 2 + oy, cb: e.bottom + oy }
+    })
+    if (!at.retro) return
+    let o = ""
+    for (let i = 0; i < ids.length - 1; i++) { const a = at[ids[i]], c = at[ids[i + 1]]; o += P(`M${n1(a.r + 2)} ${n1(a.cy)}H${n1(c.l - 3)}`, "fw", "f") }
+    // the track: its top runs through the boxes, the way back below them
+    const [B, E] = MAP.track.map((id) => at[id])
+    const inTrack = ids.slice(ids.indexOf(MAP.track[0]), ids.indexOf(MAP.track[1]) + 1)
+    const top = Math.max(...inTrack.map((id) => at[id].cb)), lane = top + 46
+    const r = (lane - B.cy) / 2, ccy = B.cy + r
+    const off = (c) => { const y = c.cb + 4; return [Math.sqrt(Math.max(r * r - (y - ccy) ** 2, 0)), y] }
+    const [de, ye] = off(E), [db, yb] = off(B)
+    o = `<rect class="tf" x="${n1(B.cx - r)}" y="${n1(B.cy)}" width="${n1(E.cx - B.cx + 2 * r)}" height="${n1(2 * r)}" rx="${n1(r)}"/>` + o
+    o += P(`M${n1(E.cx + de)} ${n1(ye)} A${n1(r)} ${n1(r)} 0 0 1 ${n1(E.cx)} ${n1(lane)} L${n1(B.cx)} ${n1(lane)} A${n1(r)} ${n1(r)} 0 0 1 ${n1(B.cx - db)} ${n1(yb)}`, "bk", "b")
+    for (const [id, text] of Object.entries(MAP.drops)) {
+      const c = at[id]
+      if (c === E) { o += T(n1(E.cx - 4), n1((top + lane) / 2 + 4), text, "tb", "end"); continue }
+      o += P(`M${n1(c.cx)} ${n1(c.cb + 4)}V${n1(lane)}`, "bk") + `<circle class="dot" cx="${n1(c.cx)}" cy="${n1(lane)}" r="3.5"/>` + T(n1(c.cx + 6), n1((top + lane) / 2 + 4), text, "tb", "start")
+    }
+    o += T(n1((B.cx + E.cx) / 2), n1(lane + 18), MAP.lane, "tb")
+    // a stage that repeats a step of its own; spec's goes below, where nothing comes in
+    for (const [id, text] of Object.entries(MAP.self)) {
+      const c = at[id]
+      if (id === "spec") o += P(curl(c.cx, c.cb + 3, false), "bk", "b") + T(n1(c.cx), n1(c.cb + 50), text, "tb")
+      else o += P(curl(c.cx + 8, c.t - 1, true), "bk", "b") + T(n1(c.cx + 8), n1(c.t - 36), text, "tb")
+    }
+    // back to spec, above the boxes: the nearer stage lower
+    const S = at.spec
+    MAP.spec.forEach(([id, text], k) => {
+      const c = at[id], h = k ? 80 : 28, x0 = k ? c.l + 16 : c.l + 18, x1 = k ? S.l + 18 : S.r - 18
+      o += P(bend([[x0, c.t - 1], [x0, c.t - h], [x1, c.t - h], [x1, S.t - 3]]), "sp", "s") + T(n1((x0 + x1) / 2), n1(c.t - h - 6), text, "ts")
+    })
+    layer(box, box.scrollWidth, box.scrollHeight, o)
+  }
+
+  // a stage page: each in-stage loop is a half ring that leaves the side of one step and comes back into another
+  function drawSteps(box, s) {
+    const b = box.getBoundingClientRect()
+    const at = [...box.querySelectorAll(".gnodeb")].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - b.left, r: r.right - b.left, m: (r.top + r.bottom) / 2 - b.top } })
+    let o = ""
+    for (const l of loopsOf(s)) {
+      const f = at[l.from], t = at[l.to]
+      if (!f || !t) continue
+      const self = l.from === l.to
+      const y1 = self ? f.m + 12 : f.m, y2 = self ? f.m - 12 : t.m
+      const ry = (y1 - y2) / 2, rx = self ? 22 : Math.min(54, ry)
+      const x = l.right ? f.r : f.l, d = l.right ? 1 : -1, sw = l.right ? 0 : 1
+      o += `<path class="tf" d="M${n1(x)} ${n1(y1)} A${n1(rx)} ${n1(ry)} 0 0 ${sw} ${n1(x)} ${n1(y2)}Z"/>`
+      o += P(`M${n1(x + d)} ${n1(y1)} A${n1(rx)} ${n1(ry)} 0 0 ${sw} ${n1(x + 3 * d)} ${n1(y2)}`, "bk", "b")
+    }
+    layer(box, box.scrollWidth, box.scrollHeight, o)
+  }
+
+  function draw(el) {
+    if (!el.clientWidth) return // hidden: drawn when it is shown
+    const st = el._stage && has(el._stage) ? el._stage : null
+    const box = el.querySelector(st ? ".gsteps" : ".gmapin")
+    if (!box) return
+    if (st) drawSteps(box, STAGES[ids.indexOf(st)])
+    else drawMap(box)
   }
 
   // el: the page's container; stage: the stage id from the hash, or null for the overview
@@ -258,6 +379,9 @@ const Guide = (() => {
     el._html = html
     el._stage = stage
     if (!keep) el.scrollTop = 0
+    draw(el)
+    // the loops follow the boxes: draw them again when the page changes size, or is first shown
+    if (!el._ro && typeof ResizeObserver !== "undefined") { el._ro = new ResizeObserver(() => draw(el)); el._ro.observe(el) }
   }
 
   // clicks inside the page that change only what it shows: the mode and the step picked

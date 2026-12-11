@@ -840,9 +840,8 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .gtog button { border-radius: 6px; padding: 6px 12px; font: 12px var(--mono); color: var(--mute); }
 .gtog button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
 .gmap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 22px 22px 16px; }
-.gmapin { overflow-x: auto; padding-bottom: 12px; }
-.grow { display: grid; grid-template-columns: repeat(7, minmax(84px, 1fr)); gap: 10px; min-width: 660px; }
-.grow + .grow { margin-top: 10px; }
+.gmapin { overflow-x: auto; position: relative; padding: 104px 0 84px; }
+.grow { display: grid; grid-template-columns: repeat(7, minmax(104px, 1fr)); gap: 28px; min-width: 900px; position: relative; z-index: 1; }
 .gcol { display: flex; flex-direction: column; gap: 8px; }
 .gnode { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; }
 .gnode:hover { background: var(--hover-now); border-color: var(--nowln); }
@@ -853,8 +852,6 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .gwait { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 3px 6px; border-radius: 6px; background: var(--workbg); color: var(--work-ink); font-size: 11.5px; text-align: center; }
 .gwait svg { width: 11px; height: 11px; flex: none; }
 .gauto { padding: 3px 6px; font-size: 11.5px; color: var(--dim); text-align: center; }
-.gback { grid-column: 2 / 6; height: 22px; border: 1.5px dashed var(--bad); border-top: 0; border-radius: 0 0 10px 10px; position: relative; }
-.gback span { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); background: var(--card); padding: 0 8px; font-size: 11.5px; color: var(--bad-ink); white-space: nowrap; }
 .glegend, .gwho { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 11.5px; color: var(--mute); }
 .glegend { margin-top: 12px; }
 .glegend span, .gwho span { display: flex; align-items: center; gap: 6px; }
@@ -863,6 +860,20 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .guide .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid var(--line); }
 .guide .sw.wait, .guide .sw.w-me { background: var(--workbg); border-color: var(--workln); }
 .guide .sw.back { border: 1.5px dashed var(--bad); }
+.guide .sw.tospec { border: 1.5px dashed var(--work-ink); }
+.glegend .lp { color: var(--bad-ink); }
+/* the ways back, drawn over the boxes by guide.js */
+.gloops { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
+.gloops .tf { fill: var(--badbg); opacity: .75; }
+.gloops .bk { fill: none; stroke: var(--bad); stroke-width: 2; stroke-dasharray: 6 4; }
+.gloops .sp { fill: none; stroke: var(--work-ink); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.gloops .fw { fill: none; stroke: var(--mute); stroke-width: 1.6; }
+.gloops .mb, .gloops .dot { fill: var(--bad); }
+.gloops .ms { fill: var(--work-ink); }
+.gloops .mf { fill: var(--mute); }
+.gloops text { font-size: 11.5px; }
+.gloops .tb { fill: var(--bad-ink); }
+.gloops .ts { fill: var(--work-ink); }
 .guide .sw.w-rein { background: var(--nowbg); border-color: var(--nowln); }
 .guide .sw.w-agent { background: var(--card); border-color: var(--line3); }
 .guide .sw.w-hook { background: var(--donebg); border-color: var(--doneln); }
@@ -887,7 +898,10 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .gchain a:hover { color: var(--ink); }
 .gchain a.on { background: var(--now); border-color: var(--now); color: var(--onacc); }
 .gflow { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-.gsteps { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; }
+.gsteps { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.gsteps.rl .gstep { column-gap: 72px; }
+.gsteps.ll { padding-left: 64px; }
+.gstep > * { position: relative; z-index: 1; }
 .gstep { display: flex; gap: 8px 14px; align-items: flex-start; flex-wrap: wrap; }
 .gnodeb { width: 440px; max-width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-align: left; }
 .gnodeb.w-me { background: var(--workbg); border-color: var(--workln); }
