@@ -393,7 +393,7 @@ describe("evidence a person reads (D208)", () => {
     const check = { ...CHECKS[0]!, todo: base.todo, expect: base.expect, reference: "휴면 회원" }
     const task = driverTask({ ...E2E, apps: { ...APPS, admin: { ...APPS.admin, note: "환영 안내는 [건너뛰기]" } } }, check, base, "F", undefined, 1000)
     expect(task).toContain("- Mind in this app: 환영 안내는 [건너뛰기]\n")
-    expect(task).toContain("- Task: \n  1. 회원을 연다\n  2. 회원유형을 본다\n- Expected: \n  - 우수회원\n  - 비활성\n- Why this data (background, not to check): 휴면 회원\n")
+    expect(task).toContain("- Task: \n  1. 회원을 연다\n  2. 회원유형을 본다\n- Expected: \n  - 우수회원\n  - 비활성\n- Why this data and where it was read (background, not to check; start your data queries from it): 휴면 회원\n")
     const config = (app: object) => checkConfig(JSON.stringify({ qa: ["t"], e2e: { apps: { admin: { url: "http://x", ...app } }, production: [], backends: [] } }))
     expect(config({ note: 3 })).toContain("`e2e.apps.admin.note` must be a string")
     const ported = (ports: unknown, url = "http://localhost:{web}", backends = ["localhost:{api}"]) => checkConfig(JSON.stringify({ qa: ["t"], ports, e2e: { apps: { admin: { url } }, production: [], backends } }))

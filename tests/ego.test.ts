@@ -1,6 +1,6 @@
 import { describe, expect } from "claude-code/testing"
 import { readConfig } from "../hooks/lib/config.ts"
-import { closeScript, driverTask, egoStartable, judgeTask, MARK, parseJudge, PROBE_SCRIPT, resolveProfiles, roundCommand, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
+import { adbDriverTask, closeScript, driverTask, egoStartable, judgeTask, MARK, parseJudge, PROBE_SCRIPT, resolveProfiles, roundCommand, roundOutcome, runSpaces, SHOT_PROBE_SCRIPT } from "../hooks/lib/ego.ts"
 import { adbHarnessSource, adbImportLine } from "../hooks/lib/adbHarness.ts"
 import { harnessSource, importLine, REOPEN_MARK, TAKEOVER_MARK } from "../hooks/lib/egoHarness.ts"
 import { checkConfig, parseChecks, type Check } from "../hooks/lib/parse.ts"
@@ -782,6 +782,11 @@ describe("data conditions", () => {
     expect(plain).not.toContain("Data conditions")
     expect(plain).not.toContain("can be shown only before that step")
     expect(plain).toContain("- Saving: do not save, change or delete anything\n")
+    const finish = "and for every data condition a query result (mcp-NN.json) or a shot shows the data you used meets it, call done(summary)"
+    expect(drive).toContain(`8. When the evidence for every part is saved, ${finish}`)
+    expect(plain).not.toContain(finish)
+    expect(adbDriverTask(e2e, { ...CHECKS[0]!, data: DATA }, k, "f", 1000)).toContain(`7. When the evidence for every part is saved, ${finish}`)
+    expect(adbDriverTask(e2e, CHECKS[0]!, k, "f", 1000)).not.toContain(finish)
     expect(driverTask(e2e, { ...CHECKS[0]!, saves: true }, k, "f", undefined, 1000)).toContain("- Saving: save only what the task says to save, and change nothing else; after each save, wait for the app's sign that it is done (its notice, the save's response) and record it before you reopen or read what was saved; set an on/off value by reading it first and clicking only when it differs, never by a count of clicks")
     const judge = judgeTask({ ...CHECKS[0]!, data: DATA }, k, "f", "f/judge.md", undefined)
     expect(judge).toContain("- mcp-NN.json: each MCP call the driver made")
