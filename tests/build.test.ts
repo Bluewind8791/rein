@@ -87,6 +87,41 @@ describe("entering build", () => {
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"stage","from":"spec","to":"build","answer":"승인","worktrees":[`)
   })
 
+  test("a config with ports gives each worktree its own, none another run holds; status shows them", async ($, on) => {
+    const PORTS = JSON.stringify({ qa: ["npm test"], ports: { web: 3000, api: 8080 } })
+    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": PORTS }
+    const held: number[][] = []
+    const other = { v: 2, stage: "qa", runId: "other", rules: [], writes: [], retries: 0, trees: [{ repo: "D:/shop", path: "D:/shop/.claude/worktrees/other", branch: "rein/other", start: "main", ports: { web: 3001 } }] }
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, {
+      store: { "runs:shop/other": other },
+      run: (argv, _cwd, _stdin, env) => {
+        if (gitSub(argv) === "symbolic-ref") return { exitCode: 0, stdout: "main\n" }
+        if (env?.REIN_PORTS === undefined) return { exitCode: 0 }
+        const asked = JSON.parse(env.REIN_PORTS) as { wants: [string, number][]; held: number[] }
+        expect(asked.wants).toEqual([["web", 3000], ["api", 8080]])
+        held.push(asked.held)
+        return { exitCode: 0, stdout: JSON.stringify({ ports: { web: 3002, api: 8081 }, missing: [] }) }
+      },
+    })
+    await grade($)
+    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+    expect(held).toEqual([[3001]])
+    const trees = record()!.trees as { repo: string; ports?: Record<string, number> }[]
+    expect(trees.map(t => [t.repo, t.ports])).toEqual([["E:/proj", { web: 3002, api: 8081 }], ["E:/proj/api", undefined]])
+    expect(await status($)).toContain("(E:/proj, branch rein/login-fix, from main, ports web 3002, api 8081)")
+  })
+
+  test("with no free port for a name the approval stops, and no worktree is made", async ($, on) => {
+    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"], ports: { web: 3000 } }) }
+    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, {
+      run: (_argv, _cwd, _stdin, env) => (env?.REIN_PORTS === undefined ? { exitCode: 0 } : { exitCode: 0, stdout: JSON.stringify({ ports: {}, missing: ["web"] }) }),
+    })
+    await grade($)
+    expect(await relay($, ADVANCE)).toEqual(denied("no free port for `web` (3001 to 3100) of E:/proj/.rein/config.json's `ports`"))
+    expect(record()?.stage).toBe("spec")
+    expect(ran.some(x => gitSub(x.argv) === "worktree")).toBe(false)
+  })
+
   test("a repository the run works in without a usable config holds the approval (D50)", async ($, on) => {
     const files: Record<string, string> = repos({ [`${DIR}/1-spec.md`]: spec })
     delete files["E:/proj/api/.rein/config.json"]

@@ -26,8 +26,13 @@ export type Rule = { name: string; path: string; hash: string; paths: string[] |
 // one for each the design names later; the session stays in the main tree. root: a run from before that made the session root's
 // own at open_run and had the session work in it. commit: land's commit
 // in it; landed: that commit is in the main tree too, so a retry skips the
-// repository.
-export type Tree = { repo: string; path: string; branch: string; start: string | null; root?: true; commit?: string; landed?: true }
+// repository. ports: the worktree's own port for each name of the
+// repository's config `ports`, given when it was made and held while the
+// run has a record, none another run holds.
+export type Tree = { repo: string; path: string; branch: string; start: string | null; root?: true; commit?: string; landed?: true; ports?: Record<string, number> }
+
+// a worktree's ports as the person reads them: `web 3001, api 8081`.
+export const portsText = (ports: Record<string, number> | undefined) => Object.entries(ports ?? {}).map(([name, port]) => `${name} ${port}`).join(", ")
 
 // The run in $.store under runs:<project>/<runId>, while it is
 // active or deferred; the session points to it.
@@ -249,7 +254,7 @@ export function renderRun(run: Run): string {
   if (run.failFile) lines.push(`failFile: ${run.failFile}`)
   if (run.planFiles) lines.push(`planFiles: ${run.planFiles.length} file${run.planFiles.length === 1 ? "" : "s"} (agent/plan.md lists them)`)
   if (run.repos) lines.push(`repos:`, ...run.repos.map(r => `- ${r}`))
-  if (run.trees?.length) lines.push(`worktrees:`, ...run.trees.map(t => `- ${t.path} (${t.repo}, branch ${t.branch}, from ${t.start ?? "a detached HEAD"}${t.landed ? ", landed" : ""})`))
+  if (run.trees?.length) lines.push(`worktrees:`, ...run.trees.map(t => `- ${t.path} (${t.repo}, branch ${t.branch}, from ${t.start ?? "a detached HEAD"}${t.ports ? `, ports ${portsText(t.ports)}` : ""}${t.landed ? ", landed" : ""})`))
   if (run.handoff?.length) lines.push(`handoff (D163, in the run directory's handoff/):`, ...run.handoff.map(h => `- ${h}`))
   if (run.writes.length > 0) lines.push(...writesLines(run.writes, run.planFiles))
   if (run.stage === "spec" && (run.asked || run.grades?.length)) lines.push(`questions asked (D175): ${run.asked ?? 0}`)

@@ -396,6 +396,14 @@ describe("evidence a person reads (D208)", () => {
     expect(task).toContain("- Task: \n  1. 회원을 연다\n  2. 회원유형을 본다\n- Expected: \n  - 우수회원\n  - 비활성\n- Why this data (background, not to check): 휴면 회원\n")
     const config = (app: object) => checkConfig(JSON.stringify({ qa: ["t"], e2e: { apps: { admin: { url: "http://x", ...app } }, production: [], backends: [] } }))
     expect(config({ note: 3 })).toContain("`e2e.apps.admin.note` must be a string")
+    const ported = (ports: unknown, url = "http://localhost:{web}", backends = ["localhost:{api}"]) => checkConfig(JSON.stringify({ qa: ["t"], ports, e2e: { apps: { admin: { url } }, production: [], backends } }))
+    expect(ported({ web: 3000, api: 8080 })).toBeUndefined()
+    expect(ported({ web: "3000", api: 8080 })).toContain("`ports` must map each server's name")
+    expect(ported({ web: 3000 })).toContain("`e2e.backends` names {api}, which `ports` does not have")
+    expect(ported(undefined, "http://localhost:{web}", [])).toContain("`e2e.apps.admin.url` names {web}, which `ports` does not have")
+    const text = JSON.stringify({ qa: ["t"], ports: { web: 3000, api: 8080 }, e2e: { apps: { admin: { url: "http://localhost:{web}/x" } }, production: [], backends: ["localhost:{api}"] } })
+    expect(readConfig(text).e2e).toEqual(expect.objectContaining({ apps: { admin: { url: "http://localhost:3000/x" } }, backends: ["localhost:8080"] }))
+    expect(readConfig(text, { web: 3005 }).e2e).toEqual(expect.objectContaining({ apps: { admin: { url: "http://localhost:3005/x" } }, backends: ["localhost:8080"] }))
     expect(readConfig(JSON.stringify({ qa: ["t"], e2e: { ...E2E, apps: { admin: { url: "http://x", note: "닫기" } } } })).e2e?.apps.admin).toEqual({ url: "http://x", note: "닫기" })
   })
 
@@ -424,6 +432,19 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     const r = await relay($, ADVANCE)
     expect(context(r)).toContain(`Tell them too that the run's code is in its worktrees (${TREE}): an app started from the main working tree does not have it`)
     expect(files[LIST]).toMatch(new RegExp(`^# 통합 테스트 체크리스트 — spec\\n\\n> 이 run의 코드는 워크트리에 있습니다: ${TREE}\\. 메인 작업 트리에서 띄운 앱에는 이 변경이 없으니`))
+  })
+
+  test("a worktree with its own ports: the checklist and the checks use them, and the user is told to start its servers on them", async ($, on) => {
+    const TREE = "E:/proj/.claude/worktrees/login-fix"
+    const ported = { ...E2E, apps: { ...APPS, admin: { ...APPS.admin, url: "http://localhost:{admin}" } }, backends: ["localhost:{api}"] }
+    const files: Record<string, string> = { [`${TREE}/.git`]: "gitdir: E:/proj/.git/worktrees/login-fix", [`${TREE}/.rein/config.json`]: JSON.stringify({ qa: ["npm test"], ports: { admin: 8090, api: 8080 }, e2e: ported }), [`${DIR}/1-spec.md`]: SPEC_TEXT }
+    const tree = { repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main", ports: { admin: 8091, api: 8081 } }
+    world(on, files, undefined, { ...RUN, repos: [TREE], checks: CHECKS, trees: [tree] }, host())
+    const r = await relay($, ADVANCE)
+    expect(context(r)).toContain(`In ${TREE} they start its servers on the run's own ports (admin 8091, api 8081): the checks open those.`)
+    expect(files[LIST]).toContain(`${TREE}의 서버는 이 run의 포트(admin 8091, api 8081)로 띄웁니다.`)
+    expect(files[LIST]).toContain("http://localhost:8091")
+    expect(files[LIST]).not.toContain("{admin}")
   })
 
   test("in an autopilot run the hook writes the checklist and tells the main session to run the checks in Ego itself", async ($, on) => {

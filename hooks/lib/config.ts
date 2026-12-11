@@ -29,7 +29,15 @@ export type E2e = {
 // setup: `worktree.setup`, what the hook runs in a worktree it just made
 // (installing dependencies, say); [] for none. precheck: quick commands
 // (a compile, a typecheck) the hook runs before review; [] for none.
-export type Config = { qa: string[]; precheck: string[]; e2e?: E2e; setup: string[] }
+// ports: the port of each named server of the repository as the main
+// working tree runs it; an app's url and the backends name one as
+// `{<name>}`. A run's worktree gets its own port for each name, so runs
+// side by side do not test each other's servers.
+export type Config = { qa: string[]; precheck: string[]; e2e?: E2e; setup: string[]; ports: Record<string, number> }
+
+// `{<name>}` in an url or a host: the port of that name.
+export const PORT_SLOT = /\{([A-Za-z][\w-]*)\}/g
+const withPort = (s: string, ports: Record<string, number>) => s.replace(PORT_SLOT, (slot, name: string) => (ports[name] !== undefined ? String(ports[name]) : slot))
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [])
 const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : undefined)
@@ -66,21 +74,28 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
   return url ? { app: { url, ...(text(e2e.account) ? { login: text(e2e.account) } : {}) } } : undefined
 }
 
-export function readConfig(raw: string): Config {
+// the config, each `{<name>}` of the apps' urls and the backends filled
+// with the run's own port of that name (own, from its worktree), else the
+// config's `ports`.
+export function readConfig(raw: string, own: Record<string, number> = {}): Config {
   const data = JSON.parse(raw.replace(/^﻿/, "")) as Record<string, unknown>
   const e2e = data.e2e as Record<string, unknown> | undefined
   const apps = e2e ? appsOf(e2e) : undefined
   const worktree = data.worktree as Record<string, unknown> | undefined
+  const listed = data.ports && typeof data.ports === "object" && !Array.isArray(data.ports) ? (data.ports as Record<string, unknown>) : {}
+  const ports = Object.fromEntries(Object.entries(listed).filter((e): e is [string, number] => typeof e[1] === "number"))
+  const filled = { ...ports, ...own }
   return {
     qa: strings(data.qa),
     precheck: strings(data.precheck),
     setup: worktree && typeof worktree === "object" ? strings(worktree.setup) : [],
+    ports,
     e2e:
       e2e && apps
         ? {
-            apps,
+            apps: Object.fromEntries(Object.entries(apps).map(([name, app]) => [name, app.url === undefined ? app : { ...app, url: withPort(app.url, filled) }])),
             production: strings(e2e.production),
-            backends: strings(e2e.backends),
+            backends: strings(e2e.backends).map(b => withPort(b, filled)),
             timeout: typeof e2e.timeout === "number" ? e2e.timeout : undefined,
           }
         : undefined,

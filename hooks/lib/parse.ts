@@ -368,6 +368,17 @@ export function checkConfig(text: string): string | undefined {
   if (worktree !== undefined && (!worktree || typeof worktree !== "object" || Array.isArray(worktree) || (worktree.setup !== undefined && !commands(worktree.setup)))) {
     return "`worktree` must be an object whose `setup` is an array of command strings"
   }
+  // `ports`, when there: the port of each named server as the main working
+  // tree runs it. An app's url and the backends name one as `{<name>}`.
+  const ports = cfg.ports as Record<string, unknown> | undefined
+  if (ports !== undefined && (!ports || typeof ports !== "object" || Array.isArray(ports) || !Object.entries(ports).every(([n, p]) => /^[A-Za-z][\w-]*$/.test(n) && typeof p === "number" && Number.isInteger(p) && p >= 1 && p <= 65535))) {
+    return "`ports` must map each server's name (a letter, then letters, digits, `_` or `-`) to its port, `{\"web\": 3000}`"
+  }
+  const named = (ports ?? {}) as Record<string, number>
+  const SLOT = /\{([A-Za-z][\w-]*)\}/g
+  const unnamed = (s: unknown) => (typeof s === "string" ? [...s.matchAll(SLOT)].map(m => m[1]!).filter(n => named[n] === undefined) : [])
+  const fill = (s: unknown) => (typeof s === "string" ? s.replace(SLOT, (slot, n: string) => (named[n] !== undefined ? String(named[n]) : slot)) : s)
+  const noPort = (where: string, names: string[]) => `${where} names ${names.map(n => `{${n}}`).join(", ")}, which \`ports\` does not have`
   // `e2e`, when there, has apps (each an http(s) url, or an Android app's
   // build command, emulator and package name, and, optionally, a login sentence, a note, the ego profiles and a screen size; the form before it, one `url` and an
   // `account`, still reads), a production list (required, may be empty), a
@@ -396,7 +407,8 @@ export function checkConfig(text: string): string | undefined {
           if (typeof app.build !== "string" || app.build.trim() === "") return `\`e2e.apps.${name}.build\` must be the command that builds the Android app and installs it on the emulator`
           if (typeof app.avd !== "string" || app.avd.trim() === "") return `\`e2e.apps.${name}.avd\` must be the name of the emulator (Android Virtual Device) the app runs in`
           if (typeof app.package !== "string" || !/^[A-Za-z][\w]*(\.[A-Za-z][\w]*)+$/.test(app.package)) return `\`e2e.apps.${name}.package\` must be the package name the build installs (its applicationId, with any suffix of the build variant), \`com.example.app.debug\``
-        } else if (!http(app.url)) return `\`e2e.apps.${name}.url\` must be an http or https url`
+        } else if (unnamed(app.url).length > 0) return noPort(`\`e2e.apps.${name}.url\``, unnamed(app.url))
+        else if (!http(fill(app.url))) return `\`e2e.apps.${name}.url\` must be an http or https url`
         if (app.login !== undefined && typeof app.login !== "string") return `\`e2e.apps.${name}.login\` must be a string`
         if (app.note !== undefined && typeof app.note !== "string") return `\`e2e.apps.${name}.note\` must be a string`
         if (app.profile !== undefined && (typeof app.profile !== "string" || app.profile.trim() === "")) return `\`e2e.apps.${name}.profile\` must be an ego profile name`
@@ -410,7 +422,8 @@ export function checkConfig(text: string): string | undefined {
           return `\`e2e.apps.${name}.viewport\` must be a screen size in whole pixels, \`{"width": 1280, "height": 720}\``
         }
       }
-    } else if (!http(e2e.url)) return "`e2e.apps` must name the apps the e2e checks drive, each with an http or https `url`"
+    } else if (unnamed(e2e.url).length > 0) return noPort("`e2e.url`", unnamed(e2e.url))
+    else if (!http(fill(e2e.url))) return "`e2e.apps` must name the apps the e2e checks drive, each with an http or https `url`"
     if (!Array.isArray(e2e.production) || !e2e.production.every(p => typeof p === "string")) {
       return "`e2e.production` must be an array of hosts (it may be empty)"
     }
@@ -419,6 +432,8 @@ export function checkConfig(text: string): string | undefined {
     if (!Array.isArray(e2e.backends) || !e2e.backends.every(b => typeof b === "string" && b.trim() !== "")) {
       return "`e2e.backends` must be an array of the hosts the app sends requests to (empty only when it calls no backend)"
     }
+    const strays = (e2e.backends as string[]).flatMap(unnamed)
+    if (strays.length > 0) return noPort("`e2e.backends`", [...new Set(strays)])
     const t = e2e.timeout
     if (t !== undefined && !(typeof t === "number" && Number.isInteger(t) && t >= 1 && t <= 60)) {
       return "`e2e.timeout` must be a whole number of minutes from 1 to 60"

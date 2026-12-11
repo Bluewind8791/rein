@@ -20,7 +20,7 @@ import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, send
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
-import { hasPrecheck, normalizeRun, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree, type SketchCheck, type BreakCheck } from "./lib/state.ts"
+import { hasPrecheck, normalizeRun, portsText, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree, type SketchCheck, type BreakCheck } from "./lib/state.ts"
 import { inTree, landMessages, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
 import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
@@ -282,7 +282,7 @@ async function usableConfigs($: EngineInterface, run: Run): Promise<{ configs: R
     const text = await $.fs.read(path)
     const bad = checkConfig(text)
     if (bad !== undefined) problems.push(`${path} (${bad})`)
-    else configs[repo] = readConfig(text)
+    else configs[repo] = readConfig(text, (run.trees ?? []).find(t => same(t.path, repo))?.ports)
   }
   return problems.length > 0 ? { problem: problems.join(", ") } : { configs }
 }
@@ -2914,7 +2914,7 @@ ${quoted(info.title)}${held}${redo}${old}`,
   }
   const placed = fromPortable(info.run, made[0]?.path ?? root, base)
   for (const c of placed.trees?.filter(t => !t.root) ?? []) {
-    const t = await makeTree($, c.repo, runId, false, chosen)
+    const t = await makeTree($, c.repo, runId, false, chosen, made)
     if ("problem" in t) return unmake(`the run's git worktree could not be made here, so ${runId} was not taken up: ${t.problem}. Tell the user (a branch ${treeBranch(runId)} or a folder of that name left from before is theirs to remove). Nothing changed.`)
     made.push(t)
   }
@@ -3392,14 +3392,17 @@ async function qaExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promi
 }
 
 // the run's code is in its worktrees, and an app started from the main
-// working tree does not have it: the person starts the apps from there.
-// The hook cannot see where an app runs, so it only says so.
+// working tree does not have it: the person starts the apps from there, on
+// the worktree's own ports when the config names any. The hook cannot see
+// where an app runs, so it only says so.
 const openTrees = (run: Run) => (run.trees ?? []).filter(t => !t.landed)
+const treePortsLine = (run: Run, words: (path: string, ports: string) => string) =>
+  openTrees(run).filter(t => t.ports).map(t => words(t.path, portsText(t.ports))).join("")
 const appsLine = (run: Run) =>
-  openTrees(run).length === 0 ? "" : ` Tell them too that the run's code is in its worktrees (${openTrees(run).map(t => t.path).join(", ")}): an app started from the main working tree does not have it, so they start the apps the checks open from the worktree before testing.`
+  openTrees(run).length === 0 ? "" : ` Tell them too that the run's code is in its worktrees (${openTrees(run).map(t => t.path).join(", ")}): an app started from the main working tree does not have it, so they start the apps the checks open from the worktree before testing.${treePortsLine(run, (path, ports) => ` In ${path} they start its servers on the run's own ports (${ports}): the checks open those.`)}`
 const servedFrom = (run: Run, list: string) => {
   if (openTrees(run).length === 0) return list
-  const note = `> 이 run의 코드는 워크트리에 있습니다: ${openTrees(run).map(t => t.path).join(", ")}. 메인 작업 트리에서 띄운 앱에는 이 변경이 없으니, 확인할 앱을 이 워크트리에서 띄운 뒤 테스트하세요.`
+  const note = `> 이 run의 코드는 워크트리에 있습니다: ${openTrees(run).map(t => t.path).join(", ")}. 메인 작업 트리에서 띄운 앱에는 이 변경이 없으니, 확인할 앱을 이 워크트리에서 띄운 뒤 테스트하세요.${treePortsLine(run, (path, ports) => ` ${path}의 서버는 이 run의 포트(${ports})로 띄웁니다.`)}`
   const end = list.indexOf("\n")
   return end < 0 ? `${list}\n\n${note}\n` : `${list.slice(0, end + 1)}\n${note}\n${list.slice(end + 1)}`
 }
@@ -4228,7 +4231,9 @@ async function baseIn($: EngineInterface, repo: string, base: string): Promise<"
 // its folder kept out of the repository's git status. start is the branch
 // it was made from, which land commits into. setup is run apart
 // (setupTree), once the worktree's config is in place.
-async function makeTree($: EngineInterface, repo: string, runId: string, root = false, base?: string): Promise<Tree | { problem: string }> {
+async function makeTree($: EngineInterface, repo: string, runId: string, root = false, base?: string, taken: Tree[] = []): Promise<Tree | { problem: string }> {
+  const ports = await treePorts($, repo, taken)
+  if ("problem" in ports) return ports
   let start = await branchOf($, repo)
   if (start === undefined) return { problem: `git cannot read the branch or HEAD of ${repo} (a repository needs a first commit)` }
   let from = "HEAD"
@@ -4242,7 +4247,72 @@ async function makeTree($: EngineInterface, repo: string, runId: string, root = 
   const added = await gitQuiet($, repo, ["worktree", "add", "-b", branch, path, from])
   if (added.exitCode !== 0) return { problem: `\`git worktree add -b ${branch} ${path} ${from}\` failed in ${repo}: ${firstLine(added)}` }
   await excludeTrees($, repo)
-  return { repo, path, branch, start, ...(root ? { root: true as const } : {}) }
+  return { repo, path, branch, start, ...(root ? { root: true as const } : {}), ...(ports.ports ? { ports: ports.ports } : {}) }
+}
+
+// Picks a port for each of wants ([name, base] pairs): the first one above
+// base, up to base + 100, that is not in held, that nothing answers on at
+// 127.0.0.1 and that can be listened on. Writes {"ports", "missing"}.
+const PORTS_JS = `
+const net = require("net")
+const { wants, held } = JSON.parse(process.env.REIN_PORTS)
+const taken = new Set(held)
+const answers = port => new Promise(done => {
+  const c = net.connect({ port, host: "127.0.0.1" })
+  c.setTimeout(500)
+  c.once("connect", () => { c.destroy(); done(true) })
+  c.once("timeout", () => { c.destroy(); done(false) })
+  c.once("error", () => done(false))
+})
+const bindable = port => new Promise(done => {
+  const s = net.createServer()
+  s.once("error", () => done(false))
+  s.listen(port, () => s.close(() => done(true)))
+})
+;(async () => {
+  const ports = {}, missing = []
+  for (const [name, base] of wants) {
+    let got
+    for (let p = base + 1; p <= Math.min(base + 100, 65535) && got === undefined; p++) {
+      if (!taken.has(p) && !(await answers(p)) && (await bindable(p))) got = p
+    }
+    if (got === undefined) missing.push(name)
+    else { ports[name] = got; taken.add(got) }
+  }
+  process.stdout.write(JSON.stringify({ ports, missing }))
+})()
+`
+
+// the ports a worktree of repo gets for its config's `ports`, none that a
+// run with a record holds (another project's too: a port belongs to the PC)
+// or taken (the worktrees made just before it); none when the config has no
+// ports. The hook only picks them: the person starts the servers on them.
+async function treePorts($: EngineInterface, repo: string, taken: Tree[]): Promise<{ ports?: Record<string, number> } | { problem: string }> {
+  const file = `${repo}/.rein/config.json`
+  if (!(await $.fs.exists(file))) return {}
+  const text = await $.fs.read(file)
+  if (checkConfig(text) !== undefined) return {}
+  const base = readConfig(text).ports
+  if (Object.keys(base).length === 0) return {}
+  const held: number[] = taken.flatMap(t => Object.values(t.ports ?? {}))
+  for (const key of await $.store.keys()) {
+    if (!key.startsWith("runs:")) continue
+    const run = normalizeRun(await $.store.get(key))
+    for (const t of run?.trees ?? []) held.push(...Object.values(t.ports ?? {}))
+  }
+  const env = { REIN_PORTS: JSON.stringify({ wants: Object.entries(base), held }) }
+  const r = await $.process.run(["node", "-e", PORTS_JS], { env, timeoutMs: 120_000 }).catch(err => ({ exitCode: 1, stdout: "", stderr: String(err) }))
+  let out: { ports?: Record<string, number>; missing?: string[] } | undefined
+  try {
+    out = JSON.parse(r.stdout)
+  } catch {
+    out = undefined
+  }
+  if (r.exitCode !== 0 || !out?.ports || !Array.isArray(out.missing)) return { problem: `the ports of ${file} could not be picked (\`node\` failed: ${(r.stderr || r.stdout).trim().split(/\r?\n/)[0] || `exit ${r.exitCode}`})` }
+  if (out.missing.length > 0) {
+    return { problem: `no free port for ${out.missing.map(n => `\`${n}\` (${base[n]! + 1} to ${base[n]! + 100})`).join(", ")} of ${file}'s \`ports\`: each is in use or held by another run. Stop the servers or runs on them, or change the base port` }
+  }
+  return { ports: out.ports }
 }
 
 // .claude/worktrees/ in the repository's info/exclude, so its git status
@@ -4350,7 +4420,7 @@ async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: 
   const made: Tree[] = []
   for (const repo of repos) {
     if ([...run.trees, ...made].some(t => same(t.path, repo) || same(t.repo, repo))) continue
-    const t = await makeTree($, repo, run.runId, false, base)
+    const t = await makeTree($, repo, run.runId, false, base, made)
     if ("problem" in t) {
       for (const m of made) await removeTree($, m)
       return { problem: t.problem }
