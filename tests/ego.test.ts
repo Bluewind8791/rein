@@ -787,6 +787,14 @@ describe("data conditions", () => {
     expect(plain).not.toContain(finish)
     expect(adbDriverTask(e2e, { ...CHECKS[0]!, data: DATA }, k, "f", 1000)).toContain(`7. When the evidence for every part is saved, ${finish}`)
     expect(adbDriverTask(e2e, CHECKS[0]!, k, "f", 1000)).not.toContain(finish)
+  })
+
+  test("its driver puts into one round every step whose target it knows, and looks at the screen only to find one", () => {
+    const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
+    const k: CheckRun = { name: "detail", minutes: 30, spent: 0 }
+    const batch = "Put into one round every step of the task whose target you already know (from the task, an earlier round or an earlier attempt's rounds), with its evidence, up to the first step whose target you have not seen;"
+    expect(driverTask(e2e, CHECKS[0]!, k, "f", undefined, 1000)).toContain(`${batch} look at the screen with snapshot only to find such a target or after a round failed.`)
+    expect(adbDriverTask(e2e, CHECKS[0]!, k, "f", 1000)).toContain(`${batch} look at the screen with screen() only to find such a target or after a round failed.`)
     expect(driverTask(e2e, { ...CHECKS[0]!, saves: true }, k, "f", undefined, 1000)).toContain("- Saving: save only what the task says to save, and change nothing else; after each save, wait for the app's sign that it is done (its notice, the save's response) and record it before you reopen or read what was saved; set an on/off value by reading it first and clicking only when it differs, never by a count of clicks")
     const judge = judgeTask({ ...CHECKS[0]!, data: DATA }, k, "f", "f/judge.md", undefined)
     expect(judge).toContain("- mcp-NN.json: each MCP call the driver made")
