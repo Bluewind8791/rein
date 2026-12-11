@@ -224,7 +224,7 @@ function scopedTask(run: Run, dir: string, design: string, s: Scope): string {
     "",
     s.design,
     ...s.intro,
-    `Repositories, for \`git -C <root> diff\`: ${(run.repos ?? []).join(", ") || "none recorded"}. New files do not show in git diff; read them with Read.`,
+    `Repositories, for \`git -C <root> diff\`: ${(run.repos ?? []).join(", ") || "none recorded"}. These are the only repositories this run can change: a path in any other repository is unchanged, so do not run git there; for its \`유지\` line, read the code its reason names. New files do not show in git diff; read them with Read.`,
     ...(s.handoff.length
       ? [`Handoff files (D163), outside every repository, for the person to apply: ${s.handoff.join(", ")}. Read each whole; it is part of the change. It must do what the design's \`## 넘길 것\` item for it says, and fit the code changes; a mismatch is 실패 under \`## 설계 대조\`.`]
       : []),
