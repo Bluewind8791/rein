@@ -332,6 +332,12 @@ describe("running checks in ego", () => {
     expect(await $.tool.call({ tool: "Write", file_path: `${folderOf("detail")}/round-01-shot-1.png`, content: "", agentId } as never)).toEqual(refused("writes only round files"))
     expect(await $.tool.call({ tool: "Write", file_path: `${folderOf("detail")}/round-01.mjs`, content: "const t = await taskSpace(\"x\")\n", agentId } as never)).toEqual(refused("a round's first line must be the harness import"))
     await $.tool.call(round(agentId!, folderOf("detail"), "01"))
+    // an Edit is checked on the round as it would leave it: the first line stays the harness import
+    const edit = (old_string: string, new_string: string) => ({ tool: "Edit", file_path: `${folderOf("detail")}/round-01.mjs`, old_string, new_string, agentId }) as never
+    expect(await $.tool.call(edit('await page.goto("/")', 'await page.goto("/member")'))).toEqual(expect.objectContaining({ result: "ok" }))
+    expect(await $.tool.call(edit(importLine(folderOf("detail")), "import { page } from \"x\""))).toEqual(refused("a round's first line must be the harness import"))
+    expect(await $.tool.call({ tool: "NotebookEdit", notebook_path: `${folderOf("detail")}/round-01.mjs`, new_source: "x", agentId } as never)).toEqual(refused("as a new round-NN.mjs"))
+    await $.tool.call(round(agentId!, folderOf("detail"), "01"))
     expect(await $.tool.call(runRound(agentId!, folderOf("detail"), "01", { timeout: undefined }))).toEqual(refused("give the round a Bash timeout"))
     expect(await $.tool.call(runRound(agentId!, folderOf("detail"), "01", { run_in_background: true }))).toEqual(refused("run the round in the foreground"))
     expect(await $.tool.call({ tool: "Bash", command: `ego-browser nodejs -e "await taskSpace(1)"`, timeout: 600_000, agentId } as never)).toEqual(refused("check rounds run only as"))

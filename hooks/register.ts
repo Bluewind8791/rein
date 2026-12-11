@@ -6214,7 +6214,9 @@ export const register: Register = (on) => {
       try {
         c = scope.c
         path = writeTarget(input, c.root)
-        if (path !== undefined && run.stage === "qa-integration" && same(path, `${c.dir}/agent/e2e.md`)) {
+        // what the file holds now, for a preWrite that checks an Edit on the
+        // file as it would leave it: e2e.md, and a driver's round file.
+        if (path !== undefined && run.stage === "qa-integration" && (same(path, `${c.dir}/agent/e2e.md`) || (tool === "Edit" && /\/round-\d{2}\.mjs$/.test(path.replace(/\\/g, "/"))))) {
           const target = path
           c = { ...c, previous: (await $.fs.exists(target)) ? await $.fs.read(target) : "" }
         }

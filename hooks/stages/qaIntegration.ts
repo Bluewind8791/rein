@@ -70,10 +70,20 @@ export function driverRow(k: CheckRun): StageSpec {
       if (path !== undefined && round && same(path, `${c.dir}/${folder}/${round[0].slice(1)}`)) return { allow: true }
       return { deny: `the ${android ? "rein:adb-driver" : "rein:ego-driver"} of check ${k.name} writes only round files, ${c.dir}/${folder}/round-NN.mjs; the harness writes the evidence.` }
     },
+    // a round is checked as the write would leave it: an Edit on the round
+    // it changes, so fixing a round before it runs needs no new file.
     preWrite(tool, input, _path, c) {
-      if (tool !== "Write") return `write each round of check ${k.name} whole, with Write, as a new round-NN.mjs.`
+      if (tool === "NotebookEdit") return `write each round of check ${k.name} with Write, as a new round-NN.mjs.`
+      let content = String(input.content ?? "")
+      if (tool === "Edit") {
+        const before = c.previous ?? ""
+        const from = String(input.old_string ?? "")
+        const to = String(input.new_string ?? "")
+        if (from === "" || !before.includes(from)) return undefined
+        content = input.replace_all === true ? before.split(from).join(to) : before.replace(from, () => to)
+      }
       const first = android ? adbImportLine(`${c.dir}/${folder}`) : importLine(`${c.dir}/${folder}`)
-      return importsHarness(String(input.content ?? ""), `${c.dir}/${folder}`, android) ? undefined : `a round's first line must be the harness import, exactly:\n${first}`
+      return importsHarness(content, `${c.dir}/${folder}`, android) ? undefined : `a round's first line must be the harness import, exactly:\n${first}`
     },
     bash(command, c, input) {
       const read = readOnly(command, c.run.repos ?? [], c.root)
