@@ -158,12 +158,26 @@
   .rein-frame .before, .rein-frame .after { background: none; border: 0; border-radius: 0; padding: 0; }
   .rein-frame .canvas { overflow: visible; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
   .rein-measure .pins { display: none !important; }
-  /* both sides: the as-is first, under its own label */
-  .rein-show-both .compare > .before { order: -1; margin-bottom: 28px; }
+  /* both sides: the as-is left, the to-be right, under one header kept at the top. A new screen
+     that follows none has an empty box on the left; one that follows another, that screen's
+     as-is under its own label. */
+  .both-head { display: none; }
+  .rein-frame.rein-show-both .both-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px; position: sticky; top: 0; z-index: 7; margin: -20px 0 16px; padding: 10px 0 8px;
+    background: var(--frame-bg); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .both-head > :last-child { color: var(--accent); }
+  .rein-frame.rein-show-both .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px; align-items: start; }
+  .rein-show-both .compare > .before { order: -1; }
+  .rein-frame.rein-show-both .screen:has(.after) > h2::before { content: none; }
+  .rein-frame.rein-show-both .screen > .after { position: relative; margin-left: calc(50% + 12px); }
+  .rein-frame.rein-show-both .screen > .after::before { content: "현재 화면 없음 · 새 화면"; position: absolute;
+    top: 0; bottom: 0; right: calc(100% + 24px); width: 100%; box-sizing: border-box; display: flex;
+    align-items: center; justify-content: center; border: 2px dashed var(--line); border-radius: 6px;
+    font-size: 12px; color: var(--muted); }
   .rein-frame.rein-show-both .frame-label { display: block; }
   .frame-label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
-  .frame-label::before { content: "현재 화면 (as-is) · "; color: var(--muted); }
-  .frame-label.follows::before { content: "참고 화면 (as-is) · "; }
+  .frame-label::before { content: "참고 화면 (as-is) · "; color: var(--muted); }
   /* the as-is alone: its label, and no to-be pins */
   .rein-frame.rein-show-before .screen:has(.after) > h2::before { content: "현재 화면 (as-is) · "; color: var(--muted); }
   .rein-frame.rein-show-before .screen > p.muted { display: block; }
@@ -376,16 +390,17 @@
     document.body.appendChild(layer)
     var commenting = false, hovered = null, placed = [], byN = {}
     function post(m) { parent.postMessage(m, "*") }
-    function nameOf(sec) {
-      var h2 = sec.querySelector(":scope > h2"), s = ""
-      if (h2) for (var i = 0; i < h2.childNodes.length; i++) if (h2.childNodes[i].nodeType === 3) s += h2.childNodes[i].nodeValue
-      return s.trim()
-    }
+    var head = document.createElement("div")
+    head.className = "both-head"
+    head.innerHTML = "<span>현재 화면 (as-is)</span><span>목표 화면 (to-be)</span>"
+    document.body.insertBefore(head, document.body.firstChild)
     ;[].forEach.call(document.querySelectorAll(".screen > .compare > .before"), function (b) {
-      var sec = b.closest(".screen"), label = document.createElement("div"), follows = sec.querySelector(":scope > p.muted")
+      var sec = b.closest(".screen"), follows = sec.querySelector(":scope > p.muted")
       // a new screen shows the as-is of the screen it follows, under that line
-      label.className = follows ? "frame-label follows" : "frame-label"
-      label.textContent = follows ? follows.textContent : nameOf(sec) + " #" + sec.id
+      if (!follows) return
+      var label = document.createElement("div")
+      label.className = "frame-label"
+      label.textContent = follows.textContent
       b.insertBefore(label, b.firstChild)
     })
     // a screen wider than the column is scaled down to it
