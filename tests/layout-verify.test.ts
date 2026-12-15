@@ -128,7 +128,7 @@ describe("spec's layout check", () => {
     expect(await $.tool.call(as({ tool: "SubagentHandback", report: "compared" }))).toEqual(expect.objectContaining({ result: "ok" }))
   })
 
-  test("a drawing that differs goes back to the sketcher with what differs, measured from the third, and stops at the fifth", async ($, on) => {
+  test("a drawing that differs goes back to the sketcher with what differs, measured from the first, and stops at the fifth", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
     await sketch($)
@@ -139,14 +139,15 @@ describe("spec's layout check", () => {
     await sketch($)
     const second = spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt ?? ""
     expect(second).toContain(`Your last to-be differs from the planning document's picture: ${VERDICT} says where`)
-    expect(second).not.toContain("boxes.txt")
+    expect(second).toContain(`Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt.`)
     expect(second).not.toContain("broken")
     await both($, DIFFER)
     await sketch($)
     await both($, DIFFER)
     await sketch($)
     const fourth = spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt ?? ""
-    expect(fourth).toContain(`It came out different 3 times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt.`)
+    expect(fourth).toContain(`Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt.`)
+    expect(fourth).not.toContain("times in a row")
     await both($, DIFFER)
     await sketch($)
     expect(context(await both($, DIFFER))).toContain("5 drawings in a row differ from the planning-document picture")
@@ -267,7 +268,7 @@ describe("spec's breakage check", () => {
     expect(await status($)).toContain("breakage check of 1-mockup.html: ok")
   })
 
-  test("a broken drawing goes back to the sketcher with what is broken, measured from the third, and stops at the fifth", async ($, on) => {
+  test("a broken drawing goes back to the sketcher with what is broken, measured from the first, and stops at the fifth", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
     await sketch($, TO_BE(""))
@@ -278,7 +279,7 @@ describe("spec's breakage check", () => {
     expect(second).toEqual(expect.objectContaining({ background: false }))
     expect(second.prompt).toContain(`Your last to-be came out broken on screen: ${BREAKS} says where`)
     expect(second.prompt).toContain("name it on the `spec에 없음:` line")
-    expect(second.prompt).not.toContain("boxes.txt")
+    expect(second.prompt).toContain(`Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt, ${SHOTS}/flow.boxes.txt.`)
     expect(context(redraw)).toContain("Spawn rein:mockup-checker")
     // the checker of a redrawing is given the breakage it named before.
     await spawnAs($, "rein:mockup-checker")
@@ -287,7 +288,7 @@ describe("spec's breakage check", () => {
     await sketch($, TO_BE(""))
     await check($, BROKEN)
     await sketch($, TO_BE(""))
-    expect(spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt).toContain(`It came out broken 3 times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt, ${SHOTS}/flow.boxes.txt.`)
+    expect(spawned.filter(s => s.type === "rein:sketcher").at(-1)!.prompt).toContain(`Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${SHOTS}/dash0101.boxes.txt, ${SHOTS}/flow.boxes.txt.`)
     await check($, BROKEN)
     await sketch($, TO_BE(""))
     expect(context(await check($, BROKEN))).toContain("5 drawings in a row came out broken (#dash0101: 탭 줄: 버튼 사이로 검은 바탕이 비침). The hook stops redrawing for it")

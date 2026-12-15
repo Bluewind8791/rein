@@ -126,15 +126,11 @@ export function specVerifierTask(dir: string, shots: Record<string, string>, sou
 }
 
 // what the sketcher is told when its last to-be came out different.
-export function redrawLines(dir: string, fails: number, boxes: string[]): string[] {
-  const lines = [
+export function redrawLines(dir: string, boxes: string[]): string[] {
+  return [
     "",
     `Your last to-be differs from the planning document's picture: ${dir}/${SPEC_VERDICT} says where, screen by screen. Look at the picture again and fix every difference it names; keep what it does not name.`,
-  ]
-  if (fails < MEASURE_AT) return lines
-  return [
-    ...lines,
-    `It came out different ${fails} times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${boxes.map(b => `${dir}/${b}`).join(", ")}. Compare it with the picture, write the cause in one sentence as \`<!-- 원인: ... -->\` at the top of that to-be, then fix that cause at once.`,
+    `Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${boxes.map(b => `${dir}/${b}`).join(", ")}. Compare it with the picture, write the cause in one sentence as \`<!-- 원인: ... -->\` at the top of that to-be, then fix that cause at once.`,
   ]
 }
 
@@ -215,15 +211,11 @@ export function checkerTask(dir: string, shots: Record<string, string>, last?: R
 }
 
 // what the sketcher is told when its last to-be came out broken.
-export function breakRedrawLines(dir: string, fails: number, boxes: string[]): string[] {
-  const lines = [
+export function breakRedrawLines(dir: string, boxes: string[]): string[] {
+  return [
     "",
     `Your last to-be came out broken on screen: ${dir}/${BREAK_VERDICT} says where, screen by screen. Fix each breakage it names; keep what it does not name. Where your own markup or styles cause it (a selector that reaches parts it was not meant for, such as the pins inside a button; a box too small for its text), fix them. Where the service's CSS breaks because \`1-spec.md\` puts a part where the design does not draw it, the look there is not settled: name it on the \`spec에 없음:\` line. Where a breakage it names is the look \`1-spec.md\` asks for (a row cut off on purpose to show there is more, say), keep it and write \`<!-- to-be meant: <what>, as 1-spec.md says: <its words> -->\` in that screen's section.`,
-  ]
-  if (fails < MEASURE_AT) return lines
-  return [
-    ...lines,
-    `It came out broken ${fails} times in a row. Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${boxes.map(b => `${dir}/${b}`).join(", ")}. Find what makes it break, write the cause in one sentence as \`<!-- 원인: ... -->\` at the top of that to-be, then fix that cause at once.`,
+    `Before you draw, read the measurement of your last to-be (each element, its position and size in pixels): ${boxes.map(b => `${dir}/${b}`).join(", ")}. Find what makes it break, write the cause in one sentence as \`<!-- 원인: ... -->\` at the top of that to-be, then fix that cause at once.`,
   ]
 }
 

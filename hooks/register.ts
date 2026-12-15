@@ -5438,8 +5438,8 @@ async function spawnSketcher($: EngineInterface, run: Run, e: AgentSpawnInput, n
   const looping = redrawing(run)
   const boxes = (shots: Record<string, string>) => Object.keys(shots).map(id => `${MOCKUP_SHOTS}/${id}.boxes.txt`)
   const redraw = [
-    ...(check?.state === "differ" ? redrawLines(dir, check.fails, boxes(check.shots)) : []),
-    ...(broke?.state === "broken" ? breakRedrawLines(dir, broke.fails, boxes(broke.shots)) : []),
+    ...(check?.state === "differ" ? redrawLines(dir, boxes(check.shots)) : []),
+    ...(broke?.state === "broken" ? breakRedrawLines(dir, boxes(broke.shots)) : []),
   ]
   const prompt = sketcherTask(dir, redraw, await $.fs.exists(`${dir}/${TOBE_FILE}`))
   const background = run.sketched !== undefined && !looping && e.background
