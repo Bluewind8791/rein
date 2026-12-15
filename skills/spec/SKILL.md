@@ -81,7 +81,7 @@ The request is a claim, not a fact. A planning document says a screen is new; a 
 
 When a check contradicts the request (the bug does not happen as reported, or the new thing already exists), ask the user with `AskUserQuestion` at once, before any other question: show what you found, and ask whether to go on as asked, change the request, or drop the run. Write their answer on that line. When checks contradict more than one part of the request, ask about one part per question, each opening with how that part works now; never settle them all in one question.
 
-When a check finds this PC's copy of a repository differs from its remote (behind it, or with commits not pushed), that is not a contradiction of the request but the copy being out of date. Ask it alone, before the other premise questions, saying in one plain sentence what it means for this work (for example, "the form you want changed is not in this PC's copy yet"), with "bring it up to date and go on" as the first option. Check the request again on the updated copy before you ask anything that depends on it.
+When a check finds this PC's copy of a repository is behind its remote (commits on the remote that are not here), that is not a contradiction of the request but the copy being out of date. Commits made here and not pushed are no reason to ask: the run's worktree starts from them. Ask it alone, before the other premise questions, saying in one plain sentence what it means for this work (for example, "the form you want changed is not in this PC's copy yet"), with "bring it up to date and go on" as the first option. Check the request again on the updated copy before you ask anything that depends on it.
 
 ## Results (`결과물` in `## 문제`)
 
