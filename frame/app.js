@@ -991,7 +991,7 @@ const showSeg = () => `<span class="seg">${Object.entries(SHOW).map(([k, l]) => 
 // The server sandboxes a run's page, so the frame and the mockup talk by
 // message (skills/spec/template.html's script): the frame says which part
 // of each screen to show, whether a click picks an element to comment on,
-// and the comments to pin; the mockup says which screen was clicked, with
+// and the comments to pin; the mockup says which screen's 원본 보기 was clicked, with
 // its `to-be source` (the planning document scrolls to that page), which
 // element was picked, which comments found no element and which pin was
 // clicked. A mockup from an older template answers none of it.

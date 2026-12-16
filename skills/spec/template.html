@@ -195,6 +195,12 @@
   .cpin.flash { animation: rein-flash .35s ease-in-out 4 alternate; }
   @keyframes rein-flash { to { transform: scale(1.6); box-shadow: 0 0 0 4px var(--cpin); } }
   .rein-commenting .screen { cursor: crosshair; }
+  /* the button by a screen's label that opens the planning-document picture it is drawn from */
+  .rein-src { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px;
+    background: var(--panel); color: var(--muted); font: inherit; font-size: 11px; font-weight: 500;
+    cursor: pointer; vertical-align: middle; }
+  .rein-src:hover { color: var(--accent); border-color: var(--accent); }
+  .rein-show-before .rein-src { display: none; }
   .rein-pick { outline: 2px solid var(--accent) !important; outline-offset: 2px !important; }
 
   /* FILL: only the parts the as-is does not have. The hook puts the as-is's <style> (the
@@ -375,9 +381,9 @@
       h2.parentNode.insertBefore(list, h2.nextSibling)
     }
   })()
-  // in Rein's frame: the frame picks the part of each screen shown, hears which screen was
-  // clicked (to open the planning-document page it is drawn from), and, in comment mode, which
-  // element; it sends the comments, drawn here as numbered pins
+  // in Rein's frame: the frame picks the part of each screen shown, hears which screen's 원본
+  // 보기 button was clicked (to open the planning-document page it is drawn from), and, in
+  // comment mode, which element; it sends the comments, drawn here as numbered pins
   ;(function () {
     if (parent === window) return
     var root = document.documentElement
@@ -394,6 +400,23 @@
     head.className = "both-head"
     head.innerHTML = "<span>현재 화면 (as-is)</span><span>목표 화면 (to-be)</span>"
     document.body.insertBefore(head, document.body.firstChild)
+    // a screen drawn from a planning-document picture gets a button by its label that opens it
+    ;[].forEach.call(document.querySelectorAll("section.screen"), function (sec) {
+      var h2 = sec.querySelector(":scope > h2")
+      var walk = document.createTreeWalker(sec, NodeFilter.SHOW_COMMENT), n
+      if (!h2) return
+      while ((n = walk.nextNode())) {
+        var m = /^\s*to-be source:\s*([\s\S]*?)\s*$/.exec(n.nodeValue)
+        if (!m) continue
+        var b = document.createElement("button")
+        b.type = "button"
+        b.className = "rein-src"
+        b.textContent = "원본 보기"
+        b.setAttribute("data-source", m[1])
+        h2.appendChild(b)
+        return
+      }
+    })
     ;[].forEach.call(document.querySelectorAll(".screen > .compare > .before"), function (b) {
       var sec = b.closest(".screen"), follows = sec.querySelector(":scope > p.muted")
       // a new screen shows the as-is of the screen it follows, under that line
@@ -519,7 +542,7 @@
         post({ rein: "pin", n: +c.getAttribute("data-n") })
         return
       }
-      if (!commenting) return
+      if (!commenting || (e.target.closest && e.target.closest(".rein-src"))) return
       var t = targetOf(e.target)
       if (!t) return
       e.preventDefault()
@@ -527,15 +550,8 @@
       post({ rein: "pick", screen: t.sec.id, el: t.el ? t.el.getAttribute("data-id") : null })
     }, true)
     document.addEventListener("click", function (e) {
-      if (!e.target.closest || e.target.closest(".pin, a, button, input, select, textarea")) return
-      var sec = e.target.closest("section.screen")
-      if (!sec) return
-      var walk = document.createTreeWalker(sec, NodeFilter.SHOW_COMMENT), n, source = ""
-      while ((n = walk.nextNode())) {
-        var m = /^\s*to-be source:\s*([\s\S]*?)\s*$/.exec(n.nodeValue)
-        if (m) { source = m[1]; break }
-      }
-      post({ rein: "screen", id: sec.id, source: source })
+      var b = e.target.closest ? e.target.closest(".rein-src") : null
+      if (b) post({ rein: "screen", id: b.closest("section.screen").id, source: b.getAttribute("data-source") })
     })
     addEventListener("resize", function () { fit(); place() })
     addEventListener("load", function () { fit(); place() })
