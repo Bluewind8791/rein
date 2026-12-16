@@ -21,7 +21,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
 
 ## Running it
 
-When a check's `참고` in `5-checklist.md` starts with `선행:`, first ask the user with `AskUserQuestion` whether it is done, showing what it waits for (`준비됨, 실행` / `나중에`). On `나중에`, stop: the run still waits for `/rein:e2e`. In an autopilot run, ask no one.
+When a check's `참고` in `5-checklist.md` starts with `선행:`, first ask the user with `AskUserQuestion` whether it is done, showing what it waits for (`준비됨, 실행` / `나중에`). On `나중에`, stop: the run still waits for `/rein:e2e`. In an autopilot run, ask no one. A check whose `참고` starts with `선행(나중):` is not asked now: it fails on its `데이터 조건` with the others. At `D173`, tell the user to make the change it names then, and answer `실패 항목만 다시 돌리기`; once it passed, remind them to switch it back.
 
 The checks run in the ego browser, and the checks of an Android app on its emulator (the hook starts it with its window when it is not running, and builds and installs the app with the config's `build`; a `rein:adb-driver` drives them, one at a time): a `rein:ego-driver` drives each browser check and records evidence beyond screenshots (measurements, the app's state, server responses, network, console, downloads), and a `rein:ego-judge` decides each check from that evidence alone. Each check runs in the ego profile of its account (`e2e.apps.<app>.profile` and `profiles`, set by `/rein:setup`).
 
