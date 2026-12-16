@@ -15,7 +15,7 @@
 const fs = require("fs")
 const path = require("path")
 const { pipeline } = require("stream")
-const { spawn } = require("child_process")
+const { spawn, execFileSync } = require("child_process")
 const { NAME_OK, RETRO_NAMES, retroOpen } = require("./text.js")
 
 const STATES = ["active", "complete", "defer", "drop"]
@@ -543,10 +543,32 @@ function serveFile(res, f) {
   streamFile(res, f.full, headers, () => send(res, 404, "text/plain", "not found"))
 }
 
+// the Windows session a process runs in (tasklist's Session#), else null
+function sessionOf(pid) {
+  try {
+    const out = execFileSync("tasklist", ["/fi", `PID eq ${pid}`, "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true, timeout: 5000 })
+    const m = /^"[^"]*","\d+","[^"]*","(\d+)"/m.exec(out)
+    return m ? Number(m[1]) : null
+  } catch {
+    return null
+  }
+}
+
+// whether this process runs where no one sees a window: Windows session 0,
+// where an SSH session (OpenSSH) or a service runs. A program it opens
+// starts there too, with no window on the desktop. Asked once.
+let screenlessAt = null
+function screenless() {
+  if (screenlessAt === null) screenlessAt = process.platform === "win32" && sessionOf(process.pid) === 0
+  return screenlessAt
+}
+
 // the file opened by the program the OS gives its type, not waited for. On
 // Windows the path goes through the environment to the shell's own open:
 // explorer.exe splits it at commas, and cmd's start reads & and ^ in it.
+// From session 0 nothing opens (false): its window would show nowhere.
 function openFile(full) {
+  if (screenless()) return false
   const [cmd, args] = process.platform === "win32"
     ? ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[void][Diagnostics.Process]::Start($env:REIN_OPEN)"]]
     : process.platform === "darwin" ? ["open", [full]]
@@ -934,7 +956,8 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     const f = typeof file === "string" && file.startsWith("/files/") ? filePath(file) : null
     if (!f || f.dir) return json(res, 404, { error: "no file" })
     if (!OPEN.has(path.extname(f.file).toLowerCase())) return json(res, 400, { error: "not a type this opens" })
-    opener(f.full)
+    // the page downloads the file instead
+    if (opener(f.full) === false) return json(res, 503, { error: "this server runs where no window shows" })
     json(res, 200, { ok: true })
   }
 
@@ -1066,4 +1089,4 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
   return { root: ROOT, clients, runOf, snapshot, anyActive, handle, watch, broadcast }
 }
 
-module.exports = { makeView, send, json, streamFile, readJson, listDir, STATES, traceFiles }
+module.exports = { makeView, send, json, streamFile, readJson, listDir, STATES, traceFiles, screenless }

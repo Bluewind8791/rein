@@ -20,7 +20,7 @@ const fs = require("fs")
 const path = require("path")
 const os = require("os")
 const { spawn } = require("child_process")
-const { makeView, send, json, readJson } = require("./view.js")
+const { makeView, send, json, readJson, screenless } = require("./view.js")
 const { serverOf, hubRootOf } = require("./sync.js")
 const { makeUploader } = require("./uploader.js")
 const { catalogOf, reposOf } = require("./settings.js")
@@ -133,7 +133,7 @@ function handler(port) {
       const origin = req.headers.origin
       if (origin && !hosts.has(origin.replace(/^https?:\/\//, ""))) return send(res, 403, "text/plain", "forbidden")
       const p = new URL(req.url, "http://x").pathname
-      if ((req.method === "GET" || req.method === "HEAD") && p === "/api/ping") return json(res, 200, { rein: true, root: ROOT, v: V, version: VERSION })
+      if ((req.method === "GET" || req.method === "HEAD") && p === "/api/ping") return json(res, 200, { rein: true, root: ROOT, v: V, version: VERSION, screenless: screenless() })
       if (req.method === "POST" && p === "/api/hub/kick") {
         if (uploader) uploader.kick()
         return json(res, 200, { ok: true, hub: uploader !== null })
@@ -272,7 +272,9 @@ function listening(port, host = "127.0.0.1") {
 // by its pid. One that takes a connection but is too busy to answer (it has
 // just started) counts as running, so a second one is not started beside it.
 // Every other Rein server for this root on the frame's ports, older or one
-// server.json no longer names, is asked to quit.
+// server.json no longer names, is asked to quit. A server in Windows session 0
+// (started from an SSH session) gives way too when asked from a desktop
+// session, so the files it opens show on the screen.
 async function running() {
   const info = readJson(INFO)
   const mine = info && Number.isInteger(info.port) ? info.port : null
@@ -282,7 +284,7 @@ async function running() {
     Promise.all(ports.map(async p => ((await ping(p)) ? p : null))),
   ])
   await Promise.all(others.filter(p => p !== null).map(p => call(p, "POST", "/api/quit")))
-  if (j && current(j)) return mine
+  if (j && current(j) && !(j.screenless === true && !screenless())) return mine
   if (!j) return mine !== null && alive(info.pid) && (await listening(mine)) ? mine : null
   const said = await call(info.port, "POST", "/api/quit")
   for (let i = 0; i < 10 && said && said.ok === true && (await ping(info.port, 300)); i++) await new Promise(r => setTimeout(r, 100))

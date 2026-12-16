@@ -54,6 +54,29 @@ test("the local page does not open other types, files it may not read, or a body
   assert.deepStrictEqual(v.opened, [])
 })
 
+test("a server that cannot show what it opens says so, and the page downloads the file instead", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
+  const run = path.join(root, "proj", "active", "order0101")
+  fs.mkdirSync(path.join(run, "agent"), { recursive: true })
+  fs.writeFileSync(path.join(run, "cases.xlsx"), "x")
+  const view = makeView({ root, opener: () => false })
+  const server = http.createServer(view.handle)
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  t.after(() => {
+    server.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  const code = await new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/open", headers: { "content-type": "application/json" } }, res => {
+      res.resume()
+      res.on("end", () => resolve(res.statusCode))
+    })
+    req.on("error", reject)
+    req.end(JSON.stringify({ file: "/files/proj/active/order0101/cases.xlsx" }))
+  })
+  assert.strictEqual(code, 503)
+})
+
 // a view over a temp root with one active run in the given stage
 async function commentsOn(t, { stage = "spec", readOnly = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
