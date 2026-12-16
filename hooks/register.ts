@@ -284,8 +284,25 @@ async function usableConfigs($: EngineInterface, run: Run): Promise<{ configs: R
     if (bad !== undefined) problems.push(`${path} (${bad})`)
     else configs[repo] = readConfig(text, (run.trees ?? []).find(t => same(t.path, repo))?.ports)
   }
+  // an app shell's repository a check names: its main working tree, with
+  // the run's own ports, those of every worktree, filled in first.
+  const ports = Object.assign({}, ...(run.trees ?? []).map(t => t.ports ?? {})) as Record<string, number>
+  for (const repo of shellRepos(run)) {
+    const path = `${repo}/.rein/config.json`
+    const text = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
+    const bad = text === undefined ? "it does not exist" : checkConfig(text)
+    if (bad !== undefined) problems.push(`${path} (${bad})`)
+    else configs[repo] = readConfig(text!, ports)
+  }
   return problems.length > 0 ? { problem: problems.join(", ") } : { configs }
 }
+
+// the repositories the run's checks name on `- 저장소:` that the run does not
+// change (an app shell), and with them every repository whose e2e apps the
+// run's checks use.
+const shellRepos = (run: { repos?: string[]; checks?: Check[] }): string[] =>
+  (run.checks ?? []).flatMap(k => k.repo ?? []).filter((r, i, all) => !(run.repos ?? []).some(x => same(x, r)) && all.findIndex(x => same(x, r)) === i)
+const e2eRepos = (run: { repos?: string[]; checks?: Check[] }): string[] => [...(run.repos ?? []), ...shellRepos(run)]
 
 // a config that is missing or unusable stops what needs it, until the
 // user fixes it with the main session.
@@ -3061,7 +3078,12 @@ async function judgePlan($: EngineInterface, c: Ctx, path: string, also: string[
   const texts = configs.texts
   const views: Record<string, ConfigView> = {}
   for (const repo of repos) views[repo] = viewOf(readConfig(texts[repo]!))
-  const checked = judgeChecks(plan, name, files, parsed.handoff, `${c.dir}/handoff`, repos.map(r => readConfig(texts[r]!)), repos, c.root)
+  // an app shell's repository a check names on `- 저장소:`, which the run does not change.
+  const listed = parseChecks(plan)
+  const shells = listed && "checks" in listed ? shellRepos({ repos, checks: listed.checks.flatMap(k => (k.repo ? [{ ...k, repo: resolve(k.repo, c.root) }] : [])) }) : []
+  const shellConfigs = await repoConfigs($, shells)
+  if ("bare" in shellConfigs) return { ok: false, rule: "D168", reason: `${shellConfigs.bare}; a check's \`- 저장소:\` names it for its e2e apps.`, fix: again }
+  const checked = judgeChecks(plan, name, files, parsed.handoff, `${c.dir}/handoff`, [...repos, ...shells].map(r => readConfig(texts[r] ?? shellConfigs.texts[r]!)), [...repos, ...shells], c.root)
   if ("reason" in checked) return { ok: false, rule: checked.rule, reason: checked.reason, fix: again }
   const html = `${c.dir}/1-mockup.html`
   const placed = judgeLayouts(plan, (await $.fs.exists(html)) ? toBeScreens(await $.fs.read(html)) : [])
@@ -3106,7 +3128,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
   const e2e = runE2e(repos, Object.fromEntries(repos.map((r, i) => [r, configs[i]])))?.e2e
   const parsed = parseChecks(plan)
   if (parsed && "reason" in parsed) return { rule: "D168", reason: parsed.reason }
-  const checks = parsed?.checks
+  const checks = parsed?.checks.map(k => (k.repo ? { ...k, repo: resolve(k.repo, root) } : k))
   if (e2e && checks === undefined) {
     return { rule: "D168", reason: `a repository's config has e2e, so ${name} needs \`## e2e 확인\`: the screens integration qa checks, one \`### <name>\` check each with \`- 앱:\`, \`- 할 일:\`, \`- 기대:\` and \`- 저장:\`, or the line \`없음\` when there is no screen to check.` }
   }
@@ -3116,7 +3138,7 @@ function judgeChecks(plan: string, name: string, files: string[], handoff: strin
   const apps = Object.keys(e2e?.apps ?? {})
   const strays = (checks ?? []).filter(k => !apps.includes(k.app))
   if (strays.length > 0) {
-    return { rule: "D168", reason: `these checks name an app no e2e config of the run's repositories has: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are those of every e2e config of the run's repositories: ${apps.join(", ")}; add the app with rein:setup to the config of the repository it belongs to.` }
+    return { rule: "D168", reason: `these checks name an app no e2e config of the run's repositories has: ${strays.map(k => `${k.name} (${k.app})`).join(", ")}. The apps are those of every e2e config of the run's repositories: ${apps.join(", ")}; add the app with rein:setup to the config of the repository it belongs to. When the app lies in a repository this run does not change, name that repository on the check's \`- 저장소:\` line.` }
   }
   const unknown: string[] = []
   const named = (checks ?? []).map(k => {
@@ -3430,7 +3452,7 @@ const servedFrom = (run: Run, list: string) => {
 async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: Record<string, Config>, from: "qa" | "qa-integration", noE2e = false): Promise<string> {
   const file = `${c.dir}/agent/e2e.md`
   const repos = run.repos ?? []
-  const joined = runE2e(repos, configs)
+  const joined = runE2e(e2eRepos(run), configs)
   const e2e = joined?.e2e
   const waited = from === "qa-integration" && run.e2e?.path === "wait"
   const lead = from === "qa" ? "the qa commands passed" : waited ? "the user asked for e2e" : "the entry ran again"
@@ -4506,7 +4528,7 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
   await reapRunners($)
   const frozen = await usableConfigs($, run)
   if ("problem" in frozen) return unusable(frozen.problem)
-  const e2e = runE2e(run.repos ?? [], frozen.configs)?.e2e
+  const e2e = runE2e(e2eRepos(run), frozen.configs)?.e2e
   if (!e2e) return { deny: "no repository's config has e2e any more, so no ego check can run. Tell the user." }
   const claim = `claim:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
   let k: CheckRun | undefined
@@ -4583,7 +4605,7 @@ async function spawnJudge($: EngineInterface, run: Run, e: AgentSpawnInput, next
   const release = () => mutate($, r => (r?.e2e?.checks?.some(x => x.ego?.judge === claim) ? { ...r, e2e: { ...r.e2e, checks: r.e2e.checks.map(x => (x.ego?.judge === claim ? { ...x, ego: { ...x.ego, judge: undefined } } : x)) } } : undefined))
   const c = await ctxOf($, claimed)
   const frozen = await usableConfigs($, claimed)
-  const e2e = "problem" in frozen ? undefined : runE2e(claimed.repos ?? [], frozen.configs)?.e2e
+  const e2e = "problem" in frozen ? undefined : runE2e(e2eRepos(claimed), frozen.configs)?.e2e
   const plan = planCheck(claimed, check, e2e)
   const prompt = egoJudgeTask(plan, check, `${c.dir}/${checkFolder(check)}`, `${c.dir}/${judgeOf(check)}`, check.ego!.driven, e2e?.apps[plan.app]?.url)
   let result: AgentSpawnResult
@@ -4812,7 +4834,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   if (outcome === "attempt") {
     const plan = planCheck(moved, after, undefined)
     const frozen = await usableConfigs($, moved)
-    const e2e = "problem" in frozen ? undefined : runE2e(moved.repos ?? [], frozen.configs)?.e2e
+    const e2e = "problem" in frozen ? undefined : runE2e(e2eRepos(moved), frozen.configs)?.e2e
     const fresh = `${c.dir}/${checkFolder(after)}`
     if (e2e) await writeHarness($, fresh, after, e2e, plan, after.ego?.android ? undefined : await viewportOf($, moved, c.dir, plan.app, e2e), moved)
     if (android) return withContext(result, `check ${name}'s emulator did not answer (closed?). The hook started attempt ${attemptOf(fresh)}: write round-01.mjs in ${fresh}, its first line now exactly:\n${adbImportLine(fresh)}\nIts first round starts the app anew; the earlier folder's evidence does not count. If the emulator does not answer again, the check closes with no verdict.`)

@@ -74,7 +74,7 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
   return url ? { app: { url, ...(text(e2e.account) ? { login: text(e2e.account) } : {}) } } : undefined
 }
 
-// the config, each `{<name>}` of the apps' urls and the backends filled
+// the config, each `{<name>}` of the apps' urls, Android builds and the backends filled
 // with the run's own port of that name (own, from its worktree), else the
 // config's `ports`.
 export function readConfig(raw: string, own: Record<string, number> = {}): Config {
@@ -93,7 +93,7 @@ export function readConfig(raw: string, own: Record<string, number> = {}): Confi
     e2e:
       e2e && apps
         ? {
-            apps: Object.fromEntries(Object.entries(apps).map(([name, app]) => [name, app.url === undefined ? app : { ...app, url: withPort(app.url, filled) }])),
+            apps: Object.fromEntries(Object.entries(apps).map(([name, app]) => [name, { ...app, ...(app.url !== undefined ? { url: withPort(app.url, filled) } : {}), ...(app.build !== undefined ? { build: withPort(app.build, filled) } : {}) }])),
             production: strings(e2e.production),
             backends: strings(e2e.backends).map(b => withPort(b, filled)),
             timeout: typeof e2e.timeout === "number" ? e2e.timeout : undefined,

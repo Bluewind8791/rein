@@ -125,6 +125,18 @@ describe("agent/plan.md's checks and cover (D168)", () => {
     expect(run.checks?.map(k => [k.name, k.minutes])).toEqual([["detail", undefined], ["stop-member", 40]])
   })
 
+  test("a check may name on - 저장소: a repository the run does not change, an app shell, and use an app of its config", async ($, on) => {
+    const SHELL_APP = { platform: "android", build: "./gradlew installDebug", avd: "Pixel_8_API_35", package: "com.example.shop.debug" }
+    const files: Record<string, string> = { ...REPO(E2E), "E:/shell/.rein/config.json": JSON.stringify({ qa: ["t"], e2e: { apps: { shell: SHELL_APP }, production: [], backends: [] } }) }
+    world(on, files, undefined, { stage: "build", runId: "login-fix" })
+    const shell = (repo: string) => `\n## e2e 확인\n\n### pay-window\n- 제목: t\n- 앱: shell\n- 페이지: 결제\n- 경로: 앱 시작 > 결제\n- 할 일: 결제를 누른다\n- 기대: 결제창이 열림\n- 저장: 없음\n${repo}`
+    expect(await built($, PLAN(shell("") + COVER))).toContain("these checks name an app no e2e config of the run's repositories has: pay-window (shell). The apps are those of every e2e config of the run's repositories: admin, mobile; add the app with rein:setup to the config of the repository it belongs to. When the app lies in a repository this run does not change, name that repository on the check's `- 저장소:` line.")
+    expect(await built($, PLAN(shell("- 저장소: E:/shell\n") + COVER))).toContain("Build passed")
+    const run = store.get("runs:proj/login-fix") as { checks?: { name: string; repo?: string }[]; repos?: string[] }
+    expect(run.checks?.map(k => [k.name, k.repo])).toEqual([["pay-window", "E:/shell"]])
+    expect(run.repos).toEqual(["E:/proj"])
+  })
+
   test("each repository's config may hold its own apps: the checks may name the apps of any of them", async ($, on) => {
     const SHOP = { apps: { shop: { url: "http://localhost:3000", profile: "Tester1" } }, production: [], backends: [] }
     const files: Record<string, string> = { ...REPO(E2E), "E:/shop/.git/HEAD": "", "E:/shop/.rein/config.json": JSON.stringify({ qa: ["t"], e2e: SHOP }) }

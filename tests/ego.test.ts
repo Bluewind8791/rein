@@ -662,6 +662,20 @@ describe("Android apps", () => {
     expect(app({ build: "x", avd: "y" })).toContain("`e2e.apps.shell.url` must be an http or https url")
   })
 
+  test("an Android app's build gets the run's port of each {name}, else the config's", () => {
+    const shell = { ...ANDROID, build: "./gradlew installDebug -Pweb=http://10.0.2.2:{web}" }
+    const text = JSON.stringify({ qa: ["t"], ports: { web: 8090 }, e2e: { ...E2E, apps: { shell } } })
+    expect(readConfig(text).e2e?.apps.shell?.build).toBe("./gradlew installDebug -Pweb=http://10.0.2.2:8090")
+    expect(readConfig(text, { web: 18090 }).e2e?.apps.shell?.build).toBe("./gradlew installDebug -Pweb=http://10.0.2.2:18090")
+  })
+
+  test("the Android app of a repository a check names on - 저장소: is built from that repository's main working tree", async ($, on) => {
+    const files = { ...filesWith(), "E:/shell/.rein/config.json": JSON.stringify({ qa: ["t"], e2e: { ...E2E, apps: { shell: ANDROID } } }) }
+    world(on, files, () => undefined, { ...RUN, checks: [...CHECKS, { ...SHELL, repo: "E:/shell" }] }, droid(files, [doneRound(files)]))
+    expect(context(await toEgo($))).toContain("a rein:adb-driver drives each of the Android app on its emulator")
+    expect(ran).toContainEqual(expect.objectContaining({ argv: [expect.any(String), "-c", "ANDROID_SERIAL=emulator-5554 ./gradlew installDebug"], cwd: "E:/shell" }))
+  })
+
   test("the checklist names the emulator and the build command on the app's page", () => {
     const list = checklist("t", [CHECKS[0]!, SHELL], { ...APPS, shell: ANDROID } as never)
     expect(list).toContain("- 앱: shell (Android 에뮬레이터 Pixel_8_API_35)\n- 먼저 빌드·설치: `./gradlew installDebug`")
