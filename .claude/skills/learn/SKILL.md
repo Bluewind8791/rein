@@ -86,20 +86,20 @@ Then tell the user, in one message, what you recorded: per candidate its project
 
 ## 3. Ask one by one
 
-Take the queue files in order, one at a time. A queue file lists the candidates it covers (`후보:` lines, and `중복:` lines for the duplicates it stands for), then the message between two `---` lines, then the `계획:` to apply. Read only the file you are about to ask about. Show its message to the user as it is, then ask with `AskUserQuestion`, one question about this queue file alone, with these options:
+Take the queue files in order, one at a time. A queue file lists the candidates it covers (`후보:` lines, and `중복:` lines for the duplicates it stands for), then the message between two `---` lines, then its `선택지:` lines, then one `계획: <label>` per choice. Read only the file you are about to ask about. Show its message to the user as it is, then ask with `AskUserQuestion`, one question about this queue file alone. Its options are the file's `선택지:` lines in their order, each with its label and its description (the recommended one comes first and its label ends in `(추천)`), then:
 
-- `적용`: make the change as described.
-- `고쳐서 적용`: the user says what to change (through `Other` or the next message); restate the changed plan in a line.
 - `보류`: decide another time.
 - `기각`: do not make it.
 
-Do not edit anything before the answer. Record each answer before the next question: `기각` sets `상태: 기각` on each `후보:` candidate of the file; `보류` leaves the lines as they are; `적용` and `고쳐서 적용` wait for step 4.
+When the user changes a choice (through `Other` or the next message), restate the changed plan in a line.
+
+Do not edit anything before the answer. Record each answer before the next question: `기각` sets `상태: 기각` on each `후보:` candidate of the file; `보류` leaves the lines as they are; a choice, as chosen or changed, waits for step 4.
 
 When every queue file is asked, list what is to be applied.
 
 ## 4. Apply and verify
 
-Make the approved edits, each from its queue file's `계획:`. Read the files it names first.
+Make the approved edits, each from the `계획:` of the choice the user took, as they changed it. Read the files it names first.
 
 - For a hook change, write the failing test in `tests/` first.
 - A domain candidate (`도메인 지식`, `도메인 룰`) changes this PC's copy: `~/.rein/<project>/knowledge/<domain>/...` or `~/.rein/<project>/rules/<domain>/...`. When this PC has no project with that domain, run `node frame/sync.js catalog checkout <domain>` and edit under the `dir` it answers (`~/.rein/.hub/catalog/<domain>/`). Leave a rule's `paths:` as it is: it was fitted to this PC's repository, and the hub keeps its own.
@@ -132,7 +132,7 @@ Tell the user what was committed, what was sent to the hub, and what was recorde
 ## Do not
 
 - Ask about, or apply, a closed candidate.
-- Apply a candidate the user did not answer `적용` or `고쳐서 적용`.
+- Apply a candidate the user did not answer with one of its file's choices.
 - Ask about several queue files in one question.
 - Read a retro file, except to merge a conflict by hand, or set a `상태:` line any way but `retro-sync.mjs status`.
 - Edit anything under `~/.rein/` except, for an approved domain candidate, the catalog copies (`~/.rein/<project>/rules/<domain>/`, `~/.rein/<project>/knowledge/<domain>/`, `~/.rein/.hub/catalog/<domain>/`).

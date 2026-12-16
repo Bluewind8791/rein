@@ -49,11 +49,19 @@ Write one file per question, `<review>/queue/01.md`, `02.md` and on, in the orde
 ---
 <the message>
 ---
-계획:
+선택지: <label> (추천) | <description>
+선택지: <label> | <description>
+계획: <label>
+<per file, what changes, as before and after>
+계획: <label>
 <per file, what changes, as before and after>
 ```
 
-One `후보:` line per candidate the question covers, the representative first; one `중복:` line per duplicate it stands for, or none. `계획:` is the plan as you settled it, for the skill to apply; quote the sentences to add.
+One `후보:` line per candidate the question covers, the representative first; one `중복:` line per duplicate it stands for, or none.
+
+One `선택지:` line per way to apply the change the message offers: the plan as you settled it, and each other way it names (a smaller plan, a part alone, the reviewer's `훅 없이:` plan); at most two, since the skill adds `보류` and `기각` and a question holds four. The label is a few Korean words that say what it does (`훅까지 고침`, `지침만 고침`, `(1)만 적용`), never only `적용`. The description says in a line what it changes and what it leaves. Put the one you recommend first, its label ending in `(추천)`, and give the reason in the message's `참고`. A change with one way has one `선택지:` line.
+
+One `계획: <label>` per `선택지:`, with the same label, for the skill to apply; quote the sentences to add.
 
 The message is in Korean, for someone who has not read the retro or the code:
 
