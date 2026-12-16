@@ -118,6 +118,9 @@ describe("the ego path's pieces", () => {
       expect(bad({ viewport })).toContain("`e2e.apps.admin.viewport` must be a screen size in whole pixels")
     }
     expect(readConfig(JSON.stringify({ qa: ["t"], e2e: { ...E2E, apps: { admin: { ...APPS.admin, viewport: { width: 1280, height: 720 } } } } })).e2e?.apps.admin?.viewport).toEqual({ width: 1280, height: 720 })
+    expect(bad({ viewport: { width: 390, height: 844, mobile: true } })).toBeUndefined()
+    expect(bad({ viewport: { width: 390, height: 844, mobile: "yes" } })).toContain("`e2e.apps.admin.viewport` must be a screen size in whole pixels")
+    expect(readConfig(JSON.stringify({ qa: ["t"], e2e: { ...E2E, apps: { admin: { ...APPS.admin, viewport: { width: 390, height: 844, mobile: true } } } } })).e2e?.apps.admin?.viewport).toEqual({ width: 390, height: 844, mobile: true })
   })
 
   test("each check maps to its account's profile, else the app's; what is missing is named", () => {
@@ -298,6 +301,15 @@ describe("running checks in ego", () => {
     await spawn($, DRIVER)
     expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":1280,"height":720,"phone":false}')
     expect(spawned.find(s => s.type === DRIVER)!.prompt).toContain("- Screen size: 1280×720, as the config sets for this app")
+  })
+
+  test("an app whose config names a mobile viewport runs at that size as a phone, touch on, with no phone frame in 1-mockup.html", async ($, on) => {
+    const files = filesWith({ ...E2E, apps: { admin: { ...APPS.admin, viewport: { width: 390, height: 844, mobile: true } } } })
+    world(on, files, () => undefined, RUN, host(files, []))
+    await toEgo($)
+    await spawn($, DRIVER)
+    expect(files[`${folderOf("detail")}/harness.mjs`]).toContain('"viewport":{"width":390,"height":844,"phone":true}')
+    expect(spawned.find(s => s.type === DRIVER)!.prompt).toContain("- Screen size: 390×844, a phone with touch.")
   })
 
   test("with no phone frame for the app, the harness leaves the window's size", async ($, on) => {

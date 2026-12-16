@@ -418,8 +418,8 @@ export function checkConfig(text: string): string | undefined {
         }
         const vp = app.viewport as Record<string, unknown> | undefined
         const px = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n > 0
-        if (vp !== undefined && (!vp || typeof vp !== "object" || Array.isArray(vp) || !px(vp.width) || !px(vp.height))) {
-          return `\`e2e.apps.${name}.viewport\` must be a screen size in whole pixels, \`{"width": 1280, "height": 720}\``
+        if (vp !== undefined && (!vp || typeof vp !== "object" || Array.isArray(vp) || !px(vp.width) || !px(vp.height) || (vp.mobile !== undefined && typeof vp.mobile !== "boolean"))) {
+          return `\`e2e.apps.${name}.viewport\` must be a screen size in whole pixels, \`{"width": 1280, "height": 720}\`, with \`"mobile": true\` for a phone`
         }
       }
     } else if (unnamed(e2e.url).length > 0) return noPort("`e2e.url`", unnamed(e2e.url))

@@ -9,12 +9,12 @@ import { checkConfig } from "./parse.ts"
 // person reads too, so no password. On the ego path, profile, the ego
 // profile the app's checks run in, and profiles, the profile of each
 // account a check's `- 계정:` names, both by profile name. viewport, the
-// screen size the ego checks set on every page of a desktop app, so its
-// screenshots come out at that size. An Android app (platform "android")
+// screen size the ego checks set on every page of the app, so its
+// screenshots come out at that size; with mobile, as a phone with touch. An Android app (platform "android")
 // has no url: build, the command that builds the app and installs it on
 // the emulator, avd, the emulator (Android Virtual Device) it runs in, and
 // package, the installed app's package name (its applicationId).
-export type App = { url?: string; platform?: "android"; build?: string; avd?: string; package?: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number } }
+export type App = { url?: string; platform?: "android"; build?: string; avd?: string; package?: string; login?: string; note?: string; profile?: string; profiles?: Record<string, string>; viewport?: { width: number; height: number; mobile?: boolean } }
 
 // whether an app is an Android app, tested on an emulator, not in a browser.
 export const isAndroid = (app: App | undefined) => app?.platform === "android"
@@ -64,7 +64,7 @@ function appsOf(e2e: Record<string, unknown>): Record<string, App> | undefined {
           ...(text(app.note) ? { note: text(app.note) } : {}),
           ...(text(app.profile) ? { profile: text(app.profile) } : {}),
           ...(profiles && Object.keys(profiles).length > 0 ? { profiles } : {}),
-          ...(vp && typeof vp.width === "number" && typeof vp.height === "number" ? { viewport: { width: vp.width, height: vp.height } } : {}),
+          ...(vp && typeof vp.width === "number" && typeof vp.height === "number" ? { viewport: { width: vp.width, height: vp.height, ...(vp.mobile === true ? { mobile: true } : {}) } } : {}),
         }
       }
     }

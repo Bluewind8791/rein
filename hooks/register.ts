@@ -4660,7 +4660,7 @@ type Viewport = { width: number; height: number; phone: boolean }
 // for it (390 wide, 844 high). None for any other app: the ego window's size.
 async function viewportOf($: EngineInterface, run: Run, dir: string, app: string, e2e: E2e): Promise<Viewport | undefined> {
   const set = e2e.apps[app]?.viewport
-  if (set) return { ...set, phone: false }
+  if (set) return { width: set.width, height: set.height, phone: set.mobile === true }
   const html = `${dir}/1-mockup.html`
   if (!(await $.fs.exists(html))) return undefined
   const widths = phoneWidths(await $.fs.read(html))
