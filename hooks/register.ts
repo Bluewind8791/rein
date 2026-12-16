@@ -2702,7 +2702,7 @@ async function park($: EngineInterface, input: Record<string, unknown>): Promise
   // 폐기 removes the worktrees, and Windows keeps a folder the session is in.
   if (answer === DROP) {
     const root = await sessionRoot($)
-    const inside = (now.trees ?? []).find(t => !t.landed && (same(root, t.path) || under(root, t.path)))
+    const inside = (now.trees ?? []).find(t => same(root, t.path) || under(root, t.path))
     if (inside) return { deny: `D146: this session is in the run's worktree ${inside.path}, which 폐기 removes, and a folder the session is in cannot be removed (on Windows). Call ExitWorktree with action "keep" first, then call park again with the same answer. Nothing changed.` }
   }
   const event = { ev: "park", stage: now.stage, answer, said: saidOf(input), reason: clip(reason) }
@@ -2715,7 +2715,12 @@ async function park($: EngineInterface, input: Record<string, unknown>): Promise
   // a dropped run's worktrees go; a deferred or completed one keeps them.
   const kept = (now.trees ?? []).filter(t => !t.landed)
   const removed: string[] = []
-  if (to === "drop") for (const t of kept) removed.push(...(await removeTree($, t)))
+  // a worktree already landed stays until every repository is in, and a
+  // dropped run never gets there.
+  if (to === "drop") {
+    for (const t of kept) removed.push(...(await removeTree($, t)))
+    for (const t of (now.trees ?? []).filter(t => t.landed)) if (await $.fs.exists(t.path)) removed.push(...(await removeTree($, t)))
+  }
   const treeNote = kept.length === 0 ? ""
     : to === "drop"
       ? ` Its worktrees and branch ${treeBranch(now.runId)} were removed.${removed.length > 0 ? ` Removing them did not finish: ${removed.join("; ")}.` : ""}`
@@ -3999,7 +4004,7 @@ async function landings($: EngineInterface, run: Run): Promise<{ landings: Landi
 async function landTrees($: EngineInterface, run: Run, dir: string, text: string, answer: string | undefined): Promise<ToolCallResult> {
   // land removes the worktree, and Windows keeps a folder the session is in.
   const root = await sessionRoot($)
-  const inside = openTrees(run).find(t => same(root, t.path) || under(root, t.path))
+  const inside = (run.trees ?? []).find(t => same(root, t.path) || under(root, t.path))
   if (inside) return { deny: `this session is in the run's worktree ${inside.path}, which land removes once the commit is in, and a folder the session is in cannot be removed (on Windows). Call ExitWorktree with action "keep" first, then call advance again. Nothing was asked or committed.` }
   const planned = await landings($, run)
   if ("problem" in planned) {
@@ -4085,14 +4090,21 @@ async function landTrees($: EngineInterface, run: Run, dir: string, text: string
     await setTree(t.path, { landed: true })
     landed.push(t)
     await trace($, run, { ev: "land", stage: "land", repo: t.repo, into: l.into, commit: landedAt || commit, ...(l.pick ? {} : { moved: true }) })
-    cleanup.push(...(await removeTree($, t)))
     // the frame shows each commit as it is in the main tree, and where the
-    // worktree is when it could not be removed.
-    const removed = !(await $.fs.exists(t.path))
-    const done: LandResult = { repo: t.repo, branch: l.into, commit: landedAt, removed, ...(removed ? {} : { folder: t.path }) }
+    // worktree is while it stays.
+    const done: LandResult = { repo: t.repo, branch: l.into, commit: landedAt, removed: false, folder: t.path }
     land = { ...land, result: [...(land.result ?? []).filter(x => !same(x.repo, t.repo)), done] }
     await writeLand($, dir, land)
   }
+  // the worktrees go only once every repository is in: a land stopped
+  // halfway may go back to review, which runs on all of them.
+  for (const t of (await getRun($))?.trees ?? run.trees ?? []) {
+    if (!t.landed || !(await $.fs.exists(t.path))) continue
+    cleanup.push(...(await removeTree($, t)))
+    const removed = !(await $.fs.exists(t.path))
+    land = { ...land, result: (land.result ?? []).map(x => (same(x.repo, t.repo) ? { repo: x.repo, branch: x.branch, commit: x.commit, removed, ...(removed ? {} : { folder: t.path }) } : x)) }
+  }
+  await writeLand($, dir, land)
   await trace($, run, { ev: "exit", stage: "land", pass: true, ...(cleanup.length > 0 ? { cleanup } : {}) })
   return finishRun($, (await getRun($)) ?? run, cleanup)
 }

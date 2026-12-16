@@ -470,11 +470,17 @@ describe("land in worktrees", () => {
       [API]: { branch: BRANCH, changed: ["src/A.java"], committed: ["src/A.java"] },
     }
     let held = true
+    const log: string[][] = []
     const run = { ...LANDING, planFiles: [`${TREE}/src/login.ts`, `${API}/src/A.java`], repos: [TREE, API], landRepos: [TREE, API], trees: [HOME, { repo: "E:/api", path: API, branch: BRANCH, start: "main" }] }
-    world(on, files, () => "커밋", run, { ...gitHost(files, repos, []), move: () => !held })
+    world(on, files, () => "커밋", run, { ...gitHost(files, repos, log), move: () => !held })
     expect(text(await relay($, ADVANCE))).toContain("`git cherry-pick` into E:/api (main) failed")
     const PROJ = { repo: "E:/proj", branch: "main", commit: "c-E:/proj", removed: true }
-    expect((JSON.parse(files[`${DIR}/agent/land.json`]!) as Land).result).toEqual([PROJ])
+    // the landed repository's worktree stays while another is not in: a land
+    // stopped halfway may go back to review, which runs on it.
+    expect((JSON.parse(files[`${DIR}/agent/land.json`]!) as Land).result).toEqual([{ ...PROJ, removed: false, folder: TREE }])
+    expect(log.some(l => l[1] === "worktree" && l[2] === "remove")).toBe(false)
+    expect(files[`${TREE}/.git`]).toBe(GITFILE)
+    expect(record()?.trees?.find(t => t.path === TREE)?.landed).toBe(true)
     repos["E:/api"]!.fail = undefined
     expect(text(await relay($, ADVANCE))).toContain("D144: the commits are in, but the run folder could not be moved to complete")
     held = false
@@ -578,6 +584,14 @@ describe("park and resume in worktrees", () => {
     const r = await relay($, PARK)
     expect(questions[0]).toContain(`이 run의 워크트리: ${TREE}. 폐기하면 워크트리와 브랜치 ${BRANCH}를 지웁니다`)
     expect(text(r)).toContain(`Its worktrees and branch ${BRANCH} were removed. This session has no run now.`)
+    expect(log).toContainEqual(["E:/proj", "worktree", "remove", "--force", TREE])
+  })
+
+  test("폐기 removes a worktree already landed by a land that stopped halfway", async ($, on) => {
+    const files: Record<string, string> = { [`${DIR}/1-spec.md`]: SPEC_TEXT, [`${TREE}/.git`]: GITFILE }
+    const log: string[][] = []
+    world(on, files, () => "폐기", { stage: "review", runId: "login-fix", trees: [{ ...HOME, landed: true }] }, gitHost(files, {}, log))
+    await relay($, PARK)
     expect(log).toContainEqual(["E:/proj", "worktree", "remove", "--force", TREE])
   })
 
