@@ -12,7 +12,7 @@ Only the Rein plugin starts this agent. Your task message is written by the Rein
 - Read `1-spec.md` and nothing else. The hook refuses every other read and every other tool.
 - Judge only what the file says. Something the file does not say is missing, however likely it seems.
 - When unsure, score lower.
-- Copy every quote from `1-spec.md` word for word. The hook checks each one, and a dimension without a quote it finds counts at most 0.4.
+- Copy every quote from `1-spec.md` word for word, one quote per `근거:` line; two quotes joined on one line count as none. The hook checks each one, and a dimension without a quote it finds counts at most 0.4.
 - Do not add up the scores. The hook works out the ambiguity.
 
 You may write `grade.md` and nothing else, once, whole, with `Write`. When the hook accepts it, answer with the hook's summary, word for word, and stop.

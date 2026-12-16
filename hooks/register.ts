@@ -1743,7 +1743,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     const lead = self ? `autopilot이 ${next.artifact}를 승인하고 ${next.to} 단계로 넘어갑니다.` : `${next.artifact}가 승인을 기다립니다. /rein:${next.to}를 입력하면 승인하고 ${next.to} 단계로 넘어갑니다.`
     const facts = `${lead} (${path})${seen}${graded ? ` ${gradeLine(graded, shown)}` : ""}${left}${diff}${planting}`
     if (self) return selfAnswer("D112", facts, APPROVE)
-    const questions = more ? ` The grade does not pass yet: they may also want more questions (ask the next one as the last grade said, one at a time, and grade again each time the user closed ${EVERY} lines of \`## 결정 트리\`).` : ""
+    const questions = more ? ` The grade does not pass yet: they may also want more questions (ask from the frontier as the last grade said, up to ${EVERY} at a time, and grade again each time the user closed ${EVERY} lines of \`## 결정 트리\`).` : ""
     return waiting("D112", facts, next.to, `revise ${next.artifact} as they said, have rein:grader grade it again, and call advance again without answer.${questions}`)
   }
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
@@ -5614,7 +5614,7 @@ async function graderRefusal($: EngineInterface, run: Run): Promise<string | und
   return undefined
 }
 
-// the main session asks the user one question per call, and grades again
+// the main session asks the user at most EVERY questions per call, and grades again
 // once the user closed EVERY lines of `## 결정 트리` since the last grade:
 // follow-ups on one line, and the premise and results questions outside the
 // tree, are not paced. No cap in all: the user ends the questions by saying it
@@ -5627,7 +5627,7 @@ async function askGate($: EngineInterface, run: Run, input: Record<string, unkno
   const path = `${await folderOf($, "active", run.runId)}/1-spec.md`
   const closed = base !== undefined && (await $.fs.exists(path)) ? closedDecisions(await $.fs.read(path)) - base : 0
   let deny: string | undefined
-  if (questions.length !== 1) deny = `D175: ask the user one question per call; this call has ${questions.length}.`
+  if (questions.length === 0 || questions.length > EVERY) deny = `D175: ask the user at most ${EVERY} questions per call, each a frontier line of \`## 결정 트리\` that rests on no other question of the call; this call has ${questions.length}.`
   else if (closed >= EVERY) {
     deny = `D175: the user closed ${closed} lines of \`## 결정 트리\` since the last grade. Spawn rein:grader before the next question.`
   }
@@ -5637,7 +5637,7 @@ async function askGate($: EngineInterface, run: Run, input: Record<string, unkno
   }
   const result = await go()
   if (result.deny === undefined) {
-    const moved = await mutate($, r => (r?.stage === "spec" ? { ...r, asked: (r.asked ?? 0) + 1 } : undefined))
+    const moved = await mutate($, r => (r?.stage === "spec" ? { ...r, asked: (r.asked ?? 0) + questions.length } : undefined))
     if (moved) await trace($, moved, { ev: "ask", stage: "spec", asked: moved.asked })
   }
   return result

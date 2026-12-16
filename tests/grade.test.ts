@@ -175,14 +175,14 @@ describe("the grader (D175)", () => {
     expect(await $.tool.call(as({ tool: "Write", file_path: GRADE, content: gradeMd() }))).toEqual(refused("D175: only the rein:grader"))
   })
 
-  test("a failing grade says what to do next: facts by reading, one question on the weakest asked dimension", async ($, on) => {
+  test("a failing grade says what to do next: facts by reading, questions from the frontier on the weakest asked dimension", async ($, on) => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
     world(on, files)
     const r = await grade($, scored([0.8, 0.5, 0.3, 0.6, 0.9]))
     const said = context(r)
     expect(said).toContain("ambiguity 0.38")
     expect(said).toContain("Fill these facts by reading the code, never by asking: 현행 동작: 현행 동작의 빈칸.")
-    expect(said).toContain("ask the user one question from the tree's frontier")
+    expect(said).toContain("ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call")
     expect(said).toContain("The gap, 경계 조건: 경계 조건의 빈칸")
     expect(said).toContain("Grade again once the user closed 3 lines of `## 결정 트리`")
     expect(said).not.toContain("of 12")
@@ -194,16 +194,20 @@ describe("the grader (D175)", () => {
 })
 
 describe("the user's questions in spec (D175)", () => {
-  test("one per call; a grade again once the user closed three lines of ## 결정 트리, however many questions that took", async ($, on) => {
+  test("up to three per call; a grade again once the user closed three lines of ## 결정 트리, however many questions that took", async ($, on) => {
     const line = (n: number, status: string) => `- Q${n} 결정 ${n} — 선행: 없음 — 위치: 요구사항 — ${status}`
     const tree = (...statuses: string[]) => `${SPEC_TEXT}\n## 결정 트리\n\n${statuses.map((s, i) => line(i + 1, s)).join("\n")}\n`
     const files: Record<string, string> = { [SPEC]: tree("열림", "열림", "열림", "열림") }
     let dismiss = false
     world(on, files, () => (dismiss ? undefined : "예"))
-    expect(await $.tool.call(question(2))).toEqual(refused("D175: ask the user one question per call; this call has 2."))
+    expect(await $.tool.call(question(4))).toEqual(refused("D175: ask the user at most 3 questions per call"))
+    expect(await $.tool.call(question(0))).toEqual(refused("D175: ask the user at most 3 questions per call"))
     dismiss = true
     await $.tool.call(question())
     dismiss = false
+    expect(await $.tool.call(question(2))).toEqual(expect.objectContaining({ text: "예" }))
+    expect(record().asked).toBe(2)
+    store.set("runs:proj/login-fix", { ...record(), asked: 0 })
     // follow-ups on one line that stays open are not paced.
     for (let i = 0; i < 5; i++) expect(await $.tool.call(question())).toEqual(expect.objectContaining({ text: "예" }))
     expect(record().asked).toBe(5)
