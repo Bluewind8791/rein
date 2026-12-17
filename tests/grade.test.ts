@@ -296,6 +296,14 @@ describe("approval with the grade (D175)", () => {
     expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
   })
 
+  test("a grade that passes with lines still 열림 has the user told so, how many are left and that 「충분」 puts them off", async ($, on) => {
+    world(on, { [SPEC]: `${SPEC_TEXT}\n## 결정 트리\n\n- Q1 상태 조건의 기본값 — 선행: 없음 — 위치: 요구사항 — 열림\n- Q2 표의 첫 정렬 — 선행: 없음 — 위치: 요구사항 — 열림\n` })
+    const said = JSON.stringify(await grade($))
+    expect(said).toContain("tell the user the grade passes, 2 decision(s) are left, and 「충분」 puts the rest off to `## 미해결 질문`")
+    expect(said).toContain("up to three lines in one call when none rests on another")
+    expect(said).not.toContain("one at a time")
+  })
+
   test("an undecided ## 범위 row fails the grade under the threshold: the summary and the question say so", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT.replace("| 권한·설정 | 제외 (닿지 않음) |", "| 권한·설정 | [?] |") }, q => (questions.push(q), undefined))
