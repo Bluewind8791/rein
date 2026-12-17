@@ -566,8 +566,10 @@
     fit()
   })()
   // a to-be's unchanged parts faded, in the frame and opened alone: a white veil at half over
-  // the to-be, with holes where the parts marked changed and the pins are. Not on a new screen
-  // (p.muted 현행 없음: all of it is new), nor on one with no part marked changed.
+  // the to-be and the app's shell around it (its top and left menus, outside the .canvas), with
+  // holes where the parts marked changed and the pins are. A new screen (p.muted 현행 없음) with
+  // no part marked changed is new as a whole: only its shell fades. Any other screen with no part
+  // marked changed is left as it is.
   // render-mockup.js removes the veil before it shoots a screen; drawn again, it stays removed.
   var reinFade = (function () {
     var NS = "http://www.w3.org/2000/svg"
@@ -588,8 +590,9 @@
       if (!layer.isConnected) return
       layer.textContent = ""
       ;[].forEach.call(document.querySelectorAll(".screen .after .canvas"), function (c, i) {
-        if (c.closest(".screen").querySelector(":scope > p.muted") || !c.querySelector(".changed")) return
-        var r = c.getBoundingClientRect()
+        var marked = c.querySelector(".changed"), area = c.closest(".rein-shell-fit") || c
+        if (!marked && (area === c || !c.closest(".screen").querySelector(":scope > p.muted"))) return
+        var r = area.getBoundingClientRect()
         if (!r.width || !r.height) return
         var svg = document.createElementNS(NS, "svg"), mask = document.createElementNS(NS, "mask")
         svg.setAttribute("width", r.width)
@@ -600,7 +603,7 @@
         mask.setAttribute("maskUnits", "userSpaceOnUse")
         box(mask, 0, 0, r.width, r.height, "#fff")
         // a hole takes in the changed part's dashed outline (2px, 2px out)
-        ;[].forEach.call(c.querySelectorAll(".changed, .pins"), function (h) {
+        ;[].forEach.call(marked ? c.querySelectorAll(".changed, .pins") : [c], function (h) {
           var b = h.getBoundingClientRect()
           if (b.width || b.height) box(mask, b.left - r.left - 4, b.top - r.top - 4, b.width + 8, b.height + 8, "#000")
         })
