@@ -190,6 +190,7 @@ export function checkerTask(dir: string, shots: Record<string, string>, last?: R
     "- the background behind a part showing through where the part should have its own (dark blocks between buttons, a dark band)",
     "- a box far taller or wider than what it holds, or a gap no app would leave",
     "Not broken: the colors, fonts and sample data, where the screen puts its parts, and a part drawn as a labeled box in place of an icon or image (the mockup draws no icons or images). Whether the screen matches a planning document is not yours to judge.",
+    `Then read the \`## 요구사항\` section of ${dir}/1-spec.md, and nothing else of it: a line whose status is \`포함\` or \`변경: …\` and that says how a part of a screen looks or sits (its width, its place, its kind, such as tabs or buttons) is what that screen must show. When the picture does not show it, that screen is 깨짐: name the line and what the picture shows instead.`,
     ...Object.entries(meant ?? {}).filter(([id]) => ids.includes(id)).flatMap(([id, looks]) => looks.map(l => `Not broken on #${id}, 1-spec.md asks for it: ${l}`)),
     ...(last
       ? [

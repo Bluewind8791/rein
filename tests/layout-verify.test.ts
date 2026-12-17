@@ -255,6 +255,8 @@ describe("spec's breakage check", () => {
     const task = spawned.at(-1)!.prompt ?? ""
     expect(task).toContain(`- #dash0101: ${DIR}/agent/layout/mockup/dash0101.png\n- #flow: ${DIR}/agent/layout/mockup/flow.png`)
     expect(task).toContain("the background behind a part showing through")
+    expect(task).toContain(`Then read the \`## 요구사항\` section of ${DIR}/1-spec.md, and nothing else of it: a line whose status is \`포함\` or \`변경: …\` and that says how a part of a screen looks or sits`)
+    expect(task).toContain("When the picture does not show it, that screen is 깨짐: name the line and what the picture shows instead.")
     expect(task).not.toContain("진전")
     expect(task).not.toContain("the user said a lot")
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ background: false }))
