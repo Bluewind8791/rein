@@ -4576,7 +4576,8 @@ async function spawnDriver($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     const guide = `${c.dir}/agent/evidence/${EGO_GUIDE}`
     prompt = android
       ? adbDriverTask(e2e, plan, check, folder, roundLimitMs(check, now), await lastRound($, folder))
-      : driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder), viewport)
+      : driverTask(e2e, plan, check, folder, (await $.fs.exists(guide)) ? guide : undefined, roundLimitMs(check, now), await lastRound($, folder), viewport,
+        (claimed.e2e?.checks ?? []).filter(x => x.name !== check.name && x.app === check.app && x.ego?.driven !== undefined).map(x => `${c.dir}/${checkFolder(x)}`))
   } catch (err) {
     await release()
     throw err

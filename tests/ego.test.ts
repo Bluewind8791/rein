@@ -236,6 +236,15 @@ describe("the ego path's pieces", () => {
     expect(judge).toContain("only after reading every round's log")
   })
 
+  test("a driver is pointed at the rounds of the app's checks already driven to done(), when there are any", () => {
+    const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
+    const k = { name: "detail", minutes: 30, spent: 0 }
+    const told = driverTask(e2e, CHECKS[0] as Check, k, "f", undefined, 1000, undefined, undefined, ["D/agent/evidence/mobile/1", "D/agent/evidence/list/2"])
+    expect(told).toContain("Other checks of this app already reached their pages; their rounds are in D/agent/evidence/mobile/1, D/agent/evidence/list/2. Before your first round, read the last rounds of one that goes the same way (the same page or menus) and start from its steps: they show what the app puts in the way, such as a notice to close.")
+    expect(driverTask(e2e, CHECKS[0] as Check, k, "f", undefined, 1000, undefined, undefined, [])).not.toContain("Other checks of this app")
+    expect(driverTask(e2e, CHECKS[0] as Check, k, "f", undefined, 1000)).not.toContain("Other checks of this app")
+  })
+
   test("a dialog is handled in the round that opens it", () => {
     const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
     const drive = driverTask(e2e, CHECKS[0] as Check, { name: "detail", minutes: 30, spent: 0 }, "f", undefined, 1000)

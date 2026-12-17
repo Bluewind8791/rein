@@ -309,7 +309,9 @@ export function onlyLayoutFailed(k: CheckRun): boolean {
 // the task the hook gives the rein:ego-driver it spawns for check k: the
 // check as the design gives it, the app's url, login and note, the round form the
 // hook accepts, the harness and what each of its functions records.
-export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, guide: string | undefined, limitMs: number, last?: string, viewport?: { width: number; height: number; phone: boolean }): string {
+// siblings: the evidence folders of the app's other checks already driven
+// to done(), whose rounds show the way to their pages.
+export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, guide: string | undefined, limitMs: number, last?: string, viewport?: { width: number; height: number; phone: boolean }, siblings?: string[]): string {
   const app = e2e.apps[check.app]
   const url = app?.url ?? "(not in config e2e.apps)"
   return [
@@ -332,6 +334,7 @@ export function driverTask(e2e: E2e, check: Check, k: CheckRun, folder: string, 
     `- Evidence folder: ${folder}`,
     `- Time limit: ${k.minutes} minutes in all, counted by the hook; the time the space is handed to the user does not count`,
     ...(last ? ["", `An earlier driver of this check stopped after round-${last}.mjs; its rounds and their logs are in the folder. Start at round-${String(Number(last) + 1).padStart(2, "0")}.mjs.`] : []),
+    ...(siblings?.length ? ["", `Other checks of this app already reached their pages; their rounds are in ${siblings.join(", ")}. Before your first round, read the last rounds of one that goes the same way (the same page or menus) and start from its steps: they show what the app puts in the way, such as a notice to close.`] : []),
     ...(k.ego?.returned ? ["", `The judge found evidence missing: ${k.ego.returned}. Collect only that, then call done() again.`] : []),
     "",
     "How you work, round by round:",
