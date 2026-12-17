@@ -7,8 +7,9 @@
 //   {"shots":[{"id","png","boxes"}],"missing":[<id>]}  exit 0
 //   {"error":"<why>"}                                  exit 2
 // For each id it shows only that `.screen`, hides its notes and removes the
-// pins, label chips and comment pins (remarks, not the screen; the page is
-// opened directly, so the template's frame mode stays off), clips the union
+// pins, label chips, comment pins and the veil over the unchanged parts
+// (remarks, not the screen; the page is opened directly, so the template's
+// frame mode stays off), clips the union
 // of its `.after` blocks, and writes <out>/<id>.png and <out>/<id>.boxes.txt: one line per
 // element of the to-be (tag.class "text" x,y w×h, relative to the to-be), the
 // measurement the sketcher reads when the picture keeps coming out different.
@@ -90,7 +91,7 @@ const MEASURE = id => `(() => {
   if (!screen) return null
   for (const s of document.querySelectorAll(".screen")) s.style.display = s === screen ? "" : "none"
   for (const n of screen.querySelectorAll(".note")) n.style.display = "none"
-  for (const n of document.querySelectorAll(".pins, .lchips, .qlist, .cpins, #rein-cpins")) n.remove()
+  for (const n of document.querySelectorAll(".pins, .lchips, .qlist, .cpins, #rein-cpins, #rein-fade")) n.remove()
   for (const n of document.querySelectorAll(".rein-pick")) n.classList.remove("rein-pick")
   const afters = [...screen.querySelectorAll(".after")]
   if (afters.length === 0) return null

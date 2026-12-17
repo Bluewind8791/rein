@@ -129,6 +129,11 @@
     margin-bottom: 8px; background: var(--head); color: var(--muted); }
   .after > .tag { background: var(--after-line); color: #fff; }
   .changed { outline: 2px dashed var(--after-line); outline-offset: 2px; }
+  /* the veil over a to-be's unchanged parts (the script draws it): white at half, holes where
+     the parts marked changed and the pins are */
+  #rein-fade { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+  #rein-fade svg { position: absolute; overflow: visible; }
+  .swatch.faded { background: #fff; opacity: .5; border-color: var(--muted); }
   .muted { color: var(--muted); }
   /* the screen itself: the service's own look, the same in light and dark */
   .canvas { color-scheme: light; overflow-x: auto; background: #fff; color: #222; border: 1px solid #ccc; }
@@ -226,6 +231,7 @@
       <span><span class="pins inline"><span class="pin open"></span></span>미해결 질문 · 현행 미확인</span>
       <span><span class="pins inline"><span class="pin rule"></span></span>1-spec.md가 정한 규칙</span>
       <span><span class="swatch changed"></span>점선 = 바뀌는 곳</span>
+      <span><span class="swatch faded"></span>옅은 곳 = 바뀌지 않는 곳</span>
       <span class="muted">핀에 마우스를 올리거나 누르면 내용이 보입니다.</span>
     </div>
   </div>
@@ -510,6 +516,7 @@
         root.classList.add("rein-show-" + (HIDE[d.show] ? d.show : "both"))
         fit()
         place()
+        reinFade()
       } else if (d.rein === "comment-mode") {
         commenting = !!d.on
         root.classList.toggle("rein-commenting", commenting)
@@ -557,6 +564,60 @@
     addEventListener("load", function () { fit(); place() })
     if (window.ResizeObserver) new ResizeObserver(place).observe(document.body)
     fit()
+  })()
+  // a to-be's unchanged parts faded, in the frame and opened alone: a white veil at half over
+  // the to-be, with holes where the parts marked changed and the pins are. Not on a new screen
+  // (p.muted 현행 없음: all of it is new), nor on one with no part marked changed.
+  // render-mockup.js removes the veil before it shoots a screen; drawn again, it stays removed.
+  var reinFade = (function () {
+    var NS = "http://www.w3.org/2000/svg"
+    var layer = document.createElement("div")
+    layer.id = "rein-fade"
+    document.body.appendChild(layer)
+    function box(parent, x, y, w, h, fill) {
+      var r = document.createElementNS(NS, "rect")
+      r.setAttribute("x", x)
+      r.setAttribute("y", y)
+      r.setAttribute("width", w)
+      r.setAttribute("height", h)
+      r.setAttribute("fill", fill)
+      parent.appendChild(r)
+      return r
+    }
+    function draw() {
+      if (!layer.isConnected) return
+      layer.textContent = ""
+      ;[].forEach.call(document.querySelectorAll(".screen .after .canvas"), function (c, i) {
+        if (c.closest(".screen").querySelector(":scope > p.muted") || !c.querySelector(".changed")) return
+        var r = c.getBoundingClientRect()
+        if (!r.width || !r.height) return
+        var svg = document.createElementNS(NS, "svg"), mask = document.createElementNS(NS, "mask")
+        svg.setAttribute("width", r.width)
+        svg.setAttribute("height", r.height)
+        svg.style.left = r.left + scrollX + "px"
+        svg.style.top = r.top + scrollY + "px"
+        mask.id = "rein-fade-" + i
+        mask.setAttribute("maskUnits", "userSpaceOnUse")
+        box(mask, 0, 0, r.width, r.height, "#fff")
+        // a hole takes in the changed part's dashed outline (2px, 2px out)
+        ;[].forEach.call(c.querySelectorAll(".changed, .pins"), function (h) {
+          var b = h.getBoundingClientRect()
+          if (b.width || b.height) box(mask, b.left - r.left - 4, b.top - r.top - 4, b.width + 8, b.height + 8, "#000")
+        })
+        svg.appendChild(mask)
+        var veil = box(svg, 0, 0, r.width, r.height, "#fff")
+        veil.setAttribute("fill-opacity", ".5")
+        veil.setAttribute("mask", "url(#" + mask.id + ")")
+        layer.appendChild(svg)
+      })
+    }
+    addEventListener("load", draw)
+    addEventListener("resize", draw)
+    // a screen wider than its box scrolls inside it, and its parts move under the veil
+    addEventListener("scroll", function (e) { if (e.target !== document) draw() }, true)
+    if (window.ResizeObserver) new ResizeObserver(draw).observe(document.body)
+    draw()
+    return draw
   })()
 </script>
 </body>
