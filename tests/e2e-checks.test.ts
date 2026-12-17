@@ -373,6 +373,47 @@ describe("agent/plan.md changed after build passed: told once, and goto takes it
     expect(ran.some(r => r.argv.includes("npm test"))).toBe(false)
   })
 
+  test("goto qa-integration from a failed check's halt, its wording fixed, runs it again in ego at once; the pass that kept its wording stays", async ($, on) => {
+    const section = (todo: string) => `\n## e2e 확인\n\n### detail\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: /member/detail에서 본다\n- 기대: 우수회원\n- 저장: 없음\n\n### mobile\n- 제목: m\n- 구분: 변경\n- 앱: mobile\n- 페이지: 회원\n- 경로: 회원\n- 할 일: ${todo}\n- 기대: 우수회원으로 표시\n- 저장: 없음\n`
+    const plan = (todo: string) => `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n${section(todo)}${COVER}`
+    const [OLD, NEW] = ["/member에서 회원유형을 본다", "/member에서 회원을 열고 회원유형을 본다"]
+    const checks = (parseChecks(section(OLD)) as { checks: object[] }).checks
+    const files: Record<string, string> = { ...filesWith(), ...repo, [PLAN]: plan(OLD) }
+    world(on, files, undefined, { ...RUN, checks, frozen: { spec: SPEC_TEXT, plan: plan(OLD) }, sealed: {} }, host(files))
+    await toEgo($)
+    await passCheck($, "detail")
+    await driveCheck($, "mobile", "실패")
+    expect(await status($)).toContain("halt: D173")
+    const tests = () => ran.filter(r => r.argv.includes("npm test")).length
+    const before = tests()
+    files[PLAN] = plan(NEW)
+    const r = await $.tool.call(goto("qa-integration"))
+    expect(context(r)).toContain("with 1 check to run")
+    expect(record()).toMatchObject({ stage: "qa-integration", frozen: { plan: plan(NEW) }, e2e: { path: "ego" } })
+    const s = await status($)
+    expect(s).toContain("e2e check detail: 판정: 통과")
+    expect(s).toContain("e2e check mobile: waiting for a rein:ego-driver")
+    expect(tests()).toBe(before)
+    const list = files[`${DIR}/5-checklist.md`]!
+    expect(list).toContain(NEW)
+    expect(list).not.toContain(OLD)
+    expect(list).toContain("`detail` ([ego 통과](agent/evidence/detail/1/judge.md))")
+  })
+
+  test("goto qa-integration from a failed check's halt runs a passed check again when its wording changed", async ($, on) => {
+    const section = (expect: string) => `\n## e2e 확인\n\n### detail\n- 제목: t\n- 구분: 변경\n- 앱: admin\n- 페이지: 회원상세\n- 경로: 회원 > 회원관리 > 회원상세\n- 할 일: /member/detail에서 본다\n- 기대: ${expect}\n- 저장: 없음\n\n### mobile\n- 제목: m\n- 구분: 변경\n- 앱: mobile\n- 페이지: 회원\n- 경로: 회원\n- 할 일: /member에서 본다\n- 기대: 우수회원으로 표시\n- 저장: 없음\n`
+    const plan = (expect: string) => `## 접근 방법\n\na\n\n## 상세 설계\n\n### src/login.ts\n- 고친다\n- 테스트: tests/login.test.ts\n\n### tests/login.test.ts\n- 본다\n- 테스트: tests/login.test.ts\n${section(expect)}${COVER}`
+    const checks = (parseChecks(section("우수회원")) as { checks: object[] }).checks
+    const files: Record<string, string> = { ...filesWith(), ...repo, [PLAN]: plan("우수회원") }
+    world(on, files, undefined, { ...RUN, checks, frozen: { spec: SPEC_TEXT, plan: plan("우수회원") }, sealed: {} }, host(files))
+    await toEgo($)
+    await passCheck($, "detail")
+    await driveCheck($, "mobile", "실패")
+    files[PLAN] = plan("우수회원만 체크됨")
+    expect(context(await $.tool.call(goto("qa-integration")))).toContain("with 2 checks to run")
+    expect(await status($)).toContain("e2e check detail: waiting for a rein:ego-driver")
+  })
+
   test("goto qa-integration is refused while a check is open; goto elsewhere is not", async ($, on) => {
     const running = { ...at("qa-integration"), e2e: { path: "ego", checks: [{ name: "detail", minutes: 30, spent: 0, app: "admin", runner: "agent-r1", ego: { profile: "Profile 1", space: space("detail"), spentMs: 0 } }, { name: "mobile", minutes: 30, spent: 0, app: "admin", verdict: "통과" }] } }
     world(on, { ...filesWith(), ...repo, [PLAN]: V1 }, undefined, running, host())

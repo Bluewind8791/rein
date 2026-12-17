@@ -1908,8 +1908,9 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   // 1-spec.md as it leaves spec is the text build and later rest on.
   const specPath = `${c.dir}/1-spec.md`
   const spec = run.stage === "spec" && to !== "spec" && (await $.fs.exists(specPath)) ? { frozen: { ...base.frozen, spec: await $.fs.read(specPath) } } : {}
-  // a halted integration qa runs its entry again with what it found.
-  const reenter = to === "qa-integration" && run.stage === "qa-integration" && run.halt !== undefined && !judged
+  // a halted integration qa runs its entry again with what it found, and
+  // with the checks of a design changed since (a check's wording fixed).
+  const reenter = to === "qa-integration" && run.stage === "qa-integration" && run.halt !== undefined
   const cleared: Partial<Run> = {
     worker: undefined, reviewer: undefined, splitter: undefined, prechecked: undefined, reviewGroups: undefined, verifier: undefined, deviated: undefined,
     failFile: undefined, halt: undefined, e2e: undefined, qaVisit: undefined,
@@ -1917,7 +1918,7 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
   }
   const moved = await mutate($, r => {
     if (r?.runId !== run.runId || r.stage !== run.stage) return undefined
-    if (reenter) return { ...r, retries: 0, ...frozen, ...sealed }
+    if (reenter) return { ...(judged ? base : r), retries: 0, ...frozen, ...sealed }
     const next: Run = { ...(judged ? base : r), ...cleared, retries: 0, ...frozen, ...landAt, ...sealed, ...spec, stage: to === "qa-integration" ? "qa" : to }
     // review on the same design keeps its groups, as a build pass does.
     return to === "review" && !judged ? { ...next, reviewGroups: keptGroups({ ...next, reviewGroups: r.reviewGroups }, c.dir) } : next
@@ -1931,7 +1932,7 @@ async function goTo($: EngineInterface, input: Record<string, unknown>): Promise
     if (token === undefined) return { deny: "the hook is running a judgment's commands; call goto again once it is done." }
     try {
       const now = (await getRun($))!
-      const context = await integrationEntry($, await ctxOf($, now), now, configs!, from)
+      const context = await integrationEntry($, await ctxOf($, now), now, configs!, from, false, reenter && judged !== undefined)
       return { result: entryOutcome(await getRun($), false), context: [context] }
     } finally {
       await dropBusy($, token)
@@ -3446,10 +3447,13 @@ const servedFrom = (run: Run, list: string) => {
 // e2e.md afresh (empty on the ego path until a check
 // closes, the hook's ## e2e otherwise), what it held moved to
 // `## 이전 진입` at its end (withHistory), and forgets the last entry's
-// reviewer. A spec with no completion line has nothing to check against:
+// reviewer. Entering again with a design changed since (redesigned), a
+// pass stands only for a check whose task and expectation stayed, and
+// 5-checklist.md is written again with the new checks, what stands ticked.
+// A spec with no completion line has nothing to check against:
 // back to spec, where the person approves it again. The caller holds the
 // busy token.
-async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: Record<string, Config>, from: "qa" | "qa-integration", noE2e = false): Promise<string> {
+async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: Record<string, Config>, from: "qa" | "qa-integration", noE2e = false, redesigned = false): Promise<string> {
   const file = `${c.dir}/agent/e2e.md`
   const repos = run.repos ?? []
   const joined = runE2e(e2eRepos(run), configs)
@@ -3508,11 +3512,24 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
   // box of its expectation checked.
   const before = from === "qa-integration" ? run.e2e : undefined
   const ticked = from === "qa-integration" && (await $.fs.exists(list)) ? await $.fs.read(list) : undefined
-  const byHand = (k: Check): CheckRun | undefined => (ticked !== undefined && handChecked(ticked, k.name)
+  // a check whose task or expectation changed since the last visit takes
+  // nothing from it: no pass, no boxes the person checked.
+  const reworded = (k: Check) => {
+    const was = before?.checks?.find(x => x.name === k.name)
+    return redesigned && (was === undefined || was.todo !== k.todo || was.expect !== k.expect)
+  }
+  const byHand = (k: Check): CheckRun | undefined => (ticked !== undefined && !reworded(k) && handChecked(ticked, k.name)
     ? { name: k.name, minutes: checkMinutes(e2e!, k), spent: 0, todo: k.todo, expect: k.expect, ...(k.account ? { account: k.account } : {}), app: k.app, ...(k.saves ? { saves: true as const } : {}), verdict: "통과", checked: true }
     : undefined)
   const carry = (k: Check) => (ticked === undefined || allChecked(ticked, k.name) ? carriedPass(run, k) : undefined)
-  const kept = (k: Check) => before?.checks?.find(x => x.name === k.name && x.verdict === "통과" && !x.person) ?? carry(k) ?? byHand(k)
+  const kept = (k: Check) => (reworded(k) ? undefined : before?.checks?.find(x => x.name === k.name && x.verdict === "통과" && !x.person)) ?? carry(k) ?? byHand(k)
+
+  if (redesigned && ticked !== undefined) {
+    const why = (held: CheckRun) => (held.checked ? "" : held.ego && held.evidence && !held.carried ? egoTick(held) : carriedTick(held))
+    const fresh = checklist(await titleOf($, "active", run.runId), wanted ? (run.checks ?? []) : [], e2e?.apps ?? {}, run.layouts)
+    const marked = (wanted ? (run.checks ?? []) : []).reduce((t, k) => { const held = kept(k); return held ? tick(t, k.name, why(held)) : t }, fresh)
+    await $.fs.write(list, servedFrom(run, (run.layouts ?? []).filter(l => openLayouts(ticked, [l]).length === 0).reduce((t, l) => tickLayout(t, l.anchor, ""), marked)))
+  }
 
   if (wanted) {
     // each to-be screen whose box is still empty is an ego check of its

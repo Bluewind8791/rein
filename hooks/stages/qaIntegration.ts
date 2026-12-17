@@ -234,13 +234,13 @@ export function openLayouts(text: string | undefined, layouts: Layout[]): string
 }
 
 // 5-checklist.md with the boxes of check `name`'s expectation checked and
-// why at the end of its line, when one of them is still empty; the text as
-// it was otherwise.
+// why at the end of its line (none when why is empty: the person's), when
+// one of them is still empty; the text as it was otherwise.
 export function tick(text: string, name: string, why: string): string {
   const lines = text.split("\n")
   const { at, end } = checkLines(lines, name)
   if (at < 0 || !lines.slice(at + 1, end).some(l => EMPTY_BOX.test(l))) return text
-  lines[at] = lines[at]!.replace(/^(.*?)(\r?)$/, (_, line: string, cr: string) => `${line} (${why})${cr}`)
+  if (why) lines[at] = lines[at]!.replace(/^(.*?)(\r?)$/, (_, line: string, cr: string) => `${line} (${why})${cr}`)
   for (let i = at + 1; i < end; i++) lines[i] = lines[i]!.replace(EMPTY_BOX, "$1[x]")
   return lines.join("\n")
 }

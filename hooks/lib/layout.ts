@@ -276,11 +276,12 @@ export function builtVerifierTask(id: string, look: string, mockup: string | und
   ].join("\n")
 }
 
-// 5-checklist.md with screen id's box checked, why at the end of its line;
-// as it was when the box is not there or already checked.
+// 5-checklist.md with screen id's box checked, why at the end of its line
+// (none when why is empty: the person's); as it was when the box is not
+// there or already checked.
 export function tickLayout(text: string, id: string, why: string): string {
   const esc = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  return text.replace(new RegExp(`^(\\s*[-*+]\\s+)\\[ \\](\\s+\\*\\*배치 ${esc}\\*\\*.*?)(\\r?)$`, "m"), `$1[x]$2 (${why})$3`)
+  return text.replace(new RegExp(`^(\\s*[-*+]\\s+)\\[ \\](\\s+\\*\\*배치 ${esc}\\*\\*.*?)(\\r?)$`, "m"), why ? `$1[x]$2 (${why})$3` : "$1[x]$2$3")
 }
 
 // what the worker reads when only layout checks failed: per screen, the
