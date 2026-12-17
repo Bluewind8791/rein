@@ -56,7 +56,6 @@ let lastRun = null // the run selection the all-runs page was opened from
 // the all-runs page: the state and the project its cards are filtered to, and the groups shown whole
 const rv = { filter: null, project: null, more: new Set() }
 let sideAt = { page: null, req: null } // the PDF page and the 요구사항 row the right tab was opened for
-const sideOff = new Set() // "<project>/<slug>" of runs whose right tab the person closed
 let fav = "done"
 let shown = null // { id, sig } of what the right pane shows
 const openQ = new Set() // "<project>/<slug>" of runs whose open questions are unfolded
@@ -64,7 +63,8 @@ let doc = null // { src, run } of the markdown on screen
 let drawn = null // { run, a, src, plan } of the spec, land or retro view on screen
 let ui = {} // what the person picked in the drawn view: tab, page, row, filter, why
 const folded = { active: false, complete: false, defer: true, drop: true }
-// 1-mockup.html is shown with the planning documents on its right. The
+// 1-mockup.html is shown with its comment panel on its right; a planning
+// document opens beside it only when the person asks for one. The
 // explorer stays open until the person folds it into a rail.
 // mockShow: the part of each screen shown.
 let railFold = false
@@ -419,7 +419,6 @@ function render() {
   $("work").classList.toggle("nocp", mock && cpOff)
   if (run) keepTab(run)
   renderLeft(run, railed)
-  if (mock) autoSide(run)
   renderMain(run)
   renderSide(run)
   renderPanel(run, mock)
@@ -1542,7 +1541,6 @@ function drawSpec(pane, d, keep) {
     return
   }
   ui.rows = []
-  ui.first = null
   const body = SPEC_SHOWN.filter((n) => secs.has(n)).map((n) => {
     const lines = secs.get(n)
     if (n === "범위") return scopeSec(lines, md)
@@ -1553,27 +1551,28 @@ function drawSpec(pane, d, keep) {
   const top = pane.scrollTop
   pane.querySelector(".sdoc").firstChild.innerHTML = body
   if (keep) pane.scrollTop = top
-  if (autoSide(run, ui.first)) {
-    renderSide(run)
-    writeHash()
-  }
 }
 
 // the side tab's width: dragged by the bar beside it, kept in this browser
-// for the next page; the right tab and the planning documents right of
+// for the next page as a share of the whole width, so the tab narrows with
+// the window; the right tab and the planning documents right of
 // 1-mockup.html each keep their own.
 const BRIEF_W = "rein.sideWidth"
 const BRIEF_LW = "rein.leftWidth"
 function dragWidth(grip) {
   const split = grip.parentElement
+  const put = (f, left) => split.style.setProperty(left ? "--bwl" : "--bw", `clamp(260px, ${(f * 100).toFixed(2)}%, 100% - 320px)`)
+  // w in px; returns the share it was kept as
   const set = (w, left) => {
-    const max = split.clientWidth ? Math.max(260, split.clientWidth - 320) : Infinity
-    w = Math.round(Math.min(Math.max(w, 260), max))
-    split.style.setProperty(left ? "--bwl" : "--bw", `${w}px`)
-    return w
+    const all = split.clientWidth
+    const f = Math.min(Math.max(w, 260), Math.max(260, all - 320)) / all
+    put(f, left)
+    return f
   }
-  try { const w = Number(localStorage.getItem(BRIEF_W)); if (w) set(w, false) } catch {}
-  try { const w = Number(localStorage.getItem(BRIEF_LW)); if (w) set(w, true) } catch {}
+  // a share below 1; a width kept in px by an older frame is dropped
+  for (const [key, left] of [[BRIEF_W, false], [BRIEF_LW, true]]) {
+    try { const f = Number(localStorage.getItem(key)); if (f > 0 && f < 1) put(f, left) } catch {}
+  }
   grip.addEventListener("pointerdown", (e) => {
     e.preventDefault()
     grip.setPointerCapture(e.pointerId)
@@ -1691,7 +1690,6 @@ function briefSec(run, lines, docs, title) {
     const rows = g.items.filter((x) => x.req !== undefined)
     // the tab of the brief/ file this group reads, when it has exactly one
     const doc = g.srcs.length === 1 && g.srcs[0].brief ? docs.find((x) => x.id === "brief/" + g.srcs[0].brief || x.show.name === "brief/" + g.srcs[0].brief) : null
-    if (doc && !ui.first) ui.first = doc.id
     const names = g.srcs.map((s) => `<span class="nm" title="${esc(s.path)}">${esc(s.name)}</span><span class="rel">${s.note ? `(${esc(s.note)})` : ""}</span>`).join("")
     const cnt = `${rows.length}줄${rows.some((x) => x.status === "변경") ? ` · 변경 ${rows.filter((x) => x.status === "변경").length}` : ""}${rows.some((x) => x.q) ? ` · [?] ${rows.filter((x) => x.q).length}` : ""}`
     // the lines above every 원본 line come from the request itself
@@ -1742,19 +1740,6 @@ function briefDocs(run) {
 
 // ---------- the right tab: one artifact beside the main view ----------
 
-// open the planning document on the right when nothing is there yet and the
-// person has not closed the right tab in this run: key if it is one, else
-// the first document of brief/. True when it opened one.
-function autoSide(run, key) {
-  if (sel.side || sideOff.has(`${run.project}/${run.slug}`)) return false
-  const docs = briefDocs(run)
-  const k = docs.some((d) => d.id === key) ? key : docs.length ? docs[0].id : null
-  if (!k) return false
-  sel.side = k
-  sideAt = { page: null, req: null }
-  return true
-}
-
 function openSide(key, page = null, req = null) {
   sel.side = key
   sideAt = { page, req }
@@ -1764,7 +1749,6 @@ function openSide(key, page = null, req = null) {
 
 function closeSide() {
   sel.side = null
-  sideOff.add(`${sel.project}/${sel.slug}`)
   renderSide(null)
   writeHash()
   if (drawn && ui.row !== null && ui.row !== undefined) {
@@ -2151,10 +2135,13 @@ function pdfLib() {
 // added. Returns { total, pages, close() }
 function openPdf(sec, url, name, col, lab) {
   const box = sec.closest(".pdfv")
-  const st = { total: 0, closed: false, task: null, io: null, pages: [] }
+  const st = { total: 0, closed: false, task: null, io: null, ro: null, pages: [] }
+  let redraw = null
   st.close = () => {
     st.closed = true
+    clearTimeout(redraw)
     if (st.io) st.io.disconnect()
+    if (st.ro) st.ro.disconnect()
     if (st.task) st.task.destroy()
   }
   const own = (vp) => (vp.width * 96) / 72
@@ -2165,9 +2152,11 @@ function openPdf(sec, url, name, col, lab) {
     const css = colFit ? box.clientWidth - 28 : own(vp)
     const v = pg._page.getViewport({ scale: Math.min(4, (css * devicePixelRatio) / vp.width) })
     const c = pg.querySelector("canvas")
+    if (pg._render) pg._render.cancel()
     c.width = Math.floor(v.width)
     c.height = Math.floor(v.height)
-    pg._page.render({ canvasContext: c.getContext("2d"), viewport: v })
+    pg._render = pg._page.render({ canvasContext: c.getContext("2d"), viewport: v })
+    pg._render.promise.catch(() => {})
   }
   ;(async () => {
     try {
@@ -2177,6 +2166,22 @@ function openPdf(sec, url, name, col, lab) {
       const doc = await st.task.promise
       st.total = doc.numPages
       st.io = new IntersectionObserver((es) => { for (const x of es) if (x.isIntersecting) paint(x.target) }, { root: box, rootMargin: "100% 0px" })
+      // a column made wider or narrower draws its pages again at the new
+      // width, once the drag rests, so a wider page is not blurred
+      let w0 = box.clientWidth
+      st.ro = new ResizeObserver(() => {
+        if (!colFit || box.clientWidth === w0) return
+        clearTimeout(redraw)
+        redraw = setTimeout(() => {
+          w0 = box.clientWidth
+          for (const pg of st.pages) {
+            pg._painted = false
+            st.io.unobserve(pg)
+            st.io.observe(pg)
+          }
+        }, 200)
+      })
+      st.ro.observe(box)
       for (let n = 1; n <= doc.numPages; n++) {
         const page = await doc.getPage(n)
         if (st.closed) return

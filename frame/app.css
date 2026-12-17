@@ -492,9 +492,10 @@ button.brow:hover { background: var(--hover-now); }
 .pdfv .lab b, .pzbox .lab b { color: var(--now); font-weight: 600; margin-right: 4px; }
 .pdfv .lab .n { margin-left: auto; font: 11.5px var(--mono); color: var(--mute); }
 .pdfv .empty { padding: 20px 4px; }
-.cdoc .pgc { width: fit-content; max-width: 100%; }
-.cdoc img { display: block; max-width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
-.pdfv.full .pgc, .pdfv.full img { max-width: none; }
+/* 폭 맞춤: each page as wide as the column, narrower or wider; 100%: its own size */
+.cdoc img { display: block; width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.pdfv.full .pgc { width: fit-content; }
+.pdfv.full img { width: auto; }
 .cfiles { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
 .cfiles .dl { margin: 0; }
 .bzt { position: absolute; z-index: 2; right: 14px; bottom: 14px; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 8px var(--shadow); }
