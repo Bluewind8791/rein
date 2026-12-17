@@ -441,7 +441,7 @@ describe("land in worktrees", () => {
     world(on, files, () => "커밋", LANDING, gitHost(files, repos, []))
     const r = await relay($, ADVANCE)
     expect(text(r)).toContain("The run is finished.")
-    expect(context(r)).toContain(`Removing the worktrees did not finish: git dropped the worktree but could not delete the folder ${TREE} (error: failed to delete '${TREE}': Permission denied), and Node could not either: a program may hold it. The user deletes the folder once that program is closed`)
+    expect(context(r)).toContain(`Removing the worktrees did not finish: git dropped the worktree but could not delete the folder ${TREE} (error: failed to delete '${TREE}': Permission denied), and Node could not either: a program still holds it (a build tool's daemon, or an editor or terminal open in it). The user deletes the folder once that program is closed`)
     expect(context(r)).not.toContain("empty folder")
     const land = JSON.parse(files[`${REIN}/complete/login-fix/agent/land.json`] ?? "{}") as Land
     expect(land.result).toEqual([{ repo: "E:/proj", branch: "main", commit: "c-E:/proj", removed: false, folder: TREE }])
@@ -454,7 +454,7 @@ describe("land in worktrees", () => {
     world(on, files, () => "커밋", LANDING, gitHost(files, repos, [], { run: argv => argv[0] === "node" ? { exitCode: 1, stderr: busy } : { exitCode: 0 } }))
     const r = await relay($, ADVANCE)
     expect(text(r)).toContain("The run is finished.")
-    expect(context(r)).toContain(`and Node could not either (Error: EBUSY: resource busy or locked, rmdir '${TREE}/node_modules/.cache'): a program may hold it, often an app started from the worktree. The user deletes the folder once that program is closed`)
+    expect(context(r)).toContain(`and Node could not either (Error: EBUSY: resource busy or locked, rmdir '${TREE}/node_modules/.cache'): a program still holds it (a build tool's daemon, or an editor or terminal open in it). The user deletes the folder once that program is closed`)
     expect(context(r)).not.toContain("[eval]:1")
     const land = JSON.parse(files[`${REIN}/complete/login-fix/agent/land.json`] ?? "{}") as Land
     expect(land.result).toEqual([{ repo: "E:/proj", branch: "main", commit: "c-E:/proj", removed: false, folder: TREE }])

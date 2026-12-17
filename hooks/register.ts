@@ -1144,7 +1144,7 @@ async function hubRunLines($: EngineInterface, runId: unknown): Promise<string> 
 }
 
 // Node removes a folder whole, which $.fs cannot.
-const REMOVE_JS = "require('fs').rmSync(process.env.REIN_TO, { recursive: true, force: true })"
+const REMOVE_JS = "require('fs').rmSync(process.env.REIN_TO, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })"
 
 // one hub run's documents (its md and html files) in
 // ~/.rein/.hub/docs/<project>/<runId>/, the folder replaced.
@@ -4413,8 +4413,8 @@ async function removeTree($: EngineInterface, t: Tree): Promise<string[]> {
       if (await $.fs.exists(t.path)) {
         const said = /\b\w*Error: .*/.exec(node?.stderr ?? "")?.[0].trim().slice(0, 300)
         problems.push(said
-          ? `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either (${said}): a program may hold it, often an app started from the worktree. The user deletes the folder once that program is closed`
-          : `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either: a program may hold it. The user deletes the folder once that program is closed`)
+          ? `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either (${said}): a program still holds it (a build tool's daemon, or an editor or terminal open in it). The user deletes the folder once that program is closed`
+          : `git dropped the worktree but could not delete the folder ${t.path} (${firstLine(removed)}), and Node could not either: a program still holds it (a build tool's daemon, or an editor or terminal open in it). The user deletes the folder once that program is closed`)
       }
     }
   }
