@@ -24,6 +24,7 @@ run 폴더는 `~/.rein/<project>/active/<runId>/`입니다. 프로젝트 룰과 
 
 참조 번호·작업할 브랜치·기획서·캡처가 많은 요청은 프레임의 「새 요청」 페이지에서 씁니다. 「Claude에게 전송」은 `/rein:spec req-N`을 클립보드에 복사하고, 사용자는 그 프로젝트의 세션에 붙여 넣습니다.
 run이 열릴 때 훅이 요청(`~/.rein/<project>/requests/req-N/`)을 run 폴더로 옮깁니다. 요청은 이 PC에서만 쓰고 허브로 올리지 않습니다.
+명령에 요청을 바로 쳐서 연 run도 훅이 그 글을 transcript에서 꺼내 같은 꼴의 `request.md`로 둡니다. 그래서 어느 run이든 처음 요청이 남고, 프레임은 이것과 `brief/`를 단계 앞의 `0 request`로 보여 줍니다.
 
 ## 1-spec.md
 

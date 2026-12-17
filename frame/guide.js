@@ -27,7 +27,7 @@ const Guide = (() => {
       steps: [
         { who: "me", title: "/rein:spec <요청> 입력", sub: "작은 작업이면 /rein:autopilot <요청>", side: [br("프레임 「새 요청」에서 썼다면 「Claude에게 전송」이 복사한 명령을 붙여 넣기")],
           what: "run을 여는 명령입니다. 기획서나 캡처가 많은 요청은 프레임의 「새 요청」 페이지에서 쓰고 전송하면 명령이 복사됩니다. 그 페이지에서 작업할 브랜치도 정할 수 있습니다.",
-          todo: "요청 한 줄을 입력하거나, 복사된 명령을 붙여 넣습니다.", see: "터미널에 run 시작 안내", files: "—" },
+          todo: "요청 한 줄을 입력하거나, 복사된 명령을 붙여 넣습니다.", see: "터미널에 run 시작 안내", files: "request.md" },
         { who: "rein", title: "run 열기", sub: "rein:slug가 이름을 짓고, run 폴더를 만들고, 룰을 지금 상태로 고정", side: [br("저장소가 Rein 설정 전이면 /rein:setup으로 검증 명령을 정한 뒤 다시 엶")],
           what: "slug를 만든 뒤 run을 엽니다. 프로젝트 룰과 공용 룰을 이때 고정하므로, run 도중 룰 파일이 바뀌어도 이 run에는 영향이 없습니다.",
           todo: "setup이 검증 명령을 물으면 확인합니다.", see: "프레임 위에 run 탭이 생기고 상태는 「진행 중」", files: "~/.rein/<project>/active/<slug>/", note: "한 세션은 run 하나만 쥡니다." },

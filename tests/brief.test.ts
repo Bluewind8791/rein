@@ -1,5 +1,5 @@
 import { describe, expect } from "claude-code/testing"
-import { pastedImages, pasteName } from "../hooks/lib/brief.ts"
+import { pastedImages, pasteName, typedRequest } from "../hooks/lib/brief.ts"
 import { clock, DIR, grade, ran, relay, SPEC_TEXT, world, test } from "./world.ts"
 
 // The images the user pastes into the run's main session are kept in the
@@ -83,5 +83,41 @@ describe("pasted images", () => {
     world(on, {}, undefined, null)
     await $.tool.call({ tool: "mcp__rein__open_run", runId: "login-fix" } as never)
     expect(ran.filter(x => x.argv[0] === "node" && x.argv[1] === "-e")).toEqual([])
+  })
+})
+
+describe("typed request", () => {
+  const open = Date.parse("2026-11-13T00:00:00Z")
+  const spec = (args: string) => user(open - 1000, `<command-message>rein:spec</command-message>\n<command-name>/rein:spec</command-name>\n<command-args>${args}</command-args>`)
+
+  test("the words after the command, each [Image #n] in order as the paste it was saved as; an image past the pastes stays as it was", () => {
+    const lines = [
+      user(open - 60_000, [{ type: "text", text: "이전 이야기" }, image("OLD")]),
+      spec("주문 목록에 등급 열 추가\r\n[Image #3]\r\n- 비회원은 빈칸 [Image #4] [Image #5]"),
+      user(open - 1000, [image("AAA"), image("BBB", "image/jpeg"), { type: "text", text: "Base directory for this skill: …" }], { isMeta: true }),
+      user(open + 5000, [{ type: "text", text: "이것도" }, image("CCC")]),
+    ]
+    expect(typedRequest(lines, open)).toBe("주문 목록에 등급 열 추가\n![](brief/paste-1.png)\n- 비회원은 빈칸 ![](brief/paste-2.jpg) [Image #5]")
+  })
+
+  test("a prompt that is not a command is the request as typed; a command with no words, or no prompt before the run, is none", () => {
+    expect(typedRequest([user(open - 1000, [{ type: "text", text: "회원 화면 오류 고쳐 줘" }])], open)).toBe("회원 화면 오류 고쳐 줘")
+    expect(typedRequest([user(open - 1000, "<command-message>rein:spec</command-message>\n<command-name>/rein:spec</command-name>")], open)).toBeUndefined()
+    expect(typedRequest([spec("  ")], open)).toBeUndefined()
+    expect(typedRequest([user(open + 1000, "나중 이야기")], open)).toBeUndefined()
+  })
+
+  test("open_run writes it into request.md as a request from the frame is", async ($, on) => {
+    const files: Record<string, string> = { "C:/Users/u/.claude/projects/E--proj/s1.jsonl": "" }
+    let lines: string[] = []
+    world(on, files, undefined, null, {
+      run: (argv, _cwd, _stdin, env) => {
+        if (argv[0] === "node" && env?.REIN_FILE === "C:/Users/u/.claude/projects/E--proj/s1.jsonl") return { exitCode: 0, stdout: `${lines.join("\n")}\n` }
+        return { exitCode: 0 }
+      },
+    })
+    lines = [user(clock.now() - 1000, `<command-message>rein:spec</command-message>\n<command-name>/rein:spec</command-name>\n<command-args>로그인 오류 고치기</command-args>`)]
+    await $.tool.call({ tool: "mcp__rein__open_run", runId: "login-fix" } as never)
+    expect(files[`${DIR}/request.md`]).toBe('---\n참조: ""\n---\n\n로그인 오류 고치기\n')
   })
 })

@@ -10,7 +10,7 @@ import { checkConfig, parseChecks, parseCover, parseDeviations, parseGrade, pars
 import { climbs, isAbsolute, resolve, same, slash, under, worktreeMain, writeTarget } from "./lib/paths.ts"
 import { sha256Text } from "./lib/hash.ts"
 import { BREAK_VERDICT, breakRedrawLines, builtVerifierTask, checkerTask, GIVE_UP_AT, isLayoutCheck, LAYOUT_FAILS, LAYOUT_PREFIX, LAYOUT_VERIFIER, layoutCheck, layoutFailsText, layoutIdOf, MEASURE_AT, MOCKUP_CHECKER, MOCKUP_SHOTS, parseBreakVerdict, parseLayoutVerdict, redrawLines, SPEC_VERDICT, specVerifierTask, tickLayout, toBeMeant, toBeSources } from "./lib/layout.ts"
-import { pastedImages, pasteName } from "./lib/brief.ts"
+import { pastedImages, pasteName, typedRequest } from "./lib/brief.ts"
 import { TRACE_LIMIT, traceFile, traceInput, utf8Bytes } from "./lib/trace.ts"
 import { buildViewData, buildViewHtml, parseBuildNote, parseDeviationLines, type Changed } from "./lib/buildView.ts"
 import { afterSpec, clearSession, fromPortable, pastSpec, toPortable, type HubInfo, type HubRecord, type HubRun, type HubStatus } from "./lib/sync.ts"
@@ -673,8 +673,10 @@ async function transcriptsOf($: EngineInterface, dir: string): Promise<string[]>
 // it took the run (its trace's load and resume lines), saved in the run
 // folder's brief/ as paste-1.png, paste-2.png, … in paste order (pasteName);
 // a name there already is kept, so saving again adds only later pastes.
-// A failure costs only the copies.
-async function savePastes($: EngineInterface, run: Run): Promise<void> {
+// With typed, also the request the user typed to open the run, in
+// request.md as one written in the frame is (an empty 참조, then the body),
+// so every run keeps its request. A failure costs only the copies.
+async function savePastes($: EngineInterface, run: Run, typed = false): Promise<void> {
   try {
     const dir = await folderOf($, "active", run.runId)
     const since = new Map<string, number>()
@@ -693,6 +695,8 @@ async function savePastes($: EngineInterface, run: Run): Promise<void> {
       const r = await $.process.run(["node", "-e", USER_LINES_JS], { env: { REIN_FILE: path }, timeoutMs: 60_000 })
       if (r.exitCode === 0) transcripts.push({ lines: r.stdout.split(/\r?\n/), since: t })
     }
+    const body = typed && transcripts[0] ? typedRequest(transcripts[0].lines, transcripts[0].since) : undefined
+    if (body !== undefined && !(await $.fs.exists(`${dir}/request.md`))) await $.fs.write(`${dir}/request.md`, `---\n참조: ""\n---\n\n${body}\n`)
     for (const [i, image] of pastedImages(transcripts).entries()) {
       const to = `${dir}/brief/${pasteName(i + 1, image.mediaType)}`
       if (!(await $.fs.exists(to))) await $.process.run(["node", "-e", WRITE_BYTES_JS], { env: { REIN_TO: to, REIN_MTIME: String(image.t) }, stdin: image.data })
@@ -1575,8 +1579,9 @@ async function openRun($: EngineInterface, input: Record<string, unknown>): Prom
     await trace($, run, { ev: "request", id: input.request, ...(took.error !== undefined ? { error: took.error } : {}) })
     fromRequest = took.said
   }
-  // the images pasted with the request the run opened on.
-  await savePastes($, run)
+  // the images pasted with the request the run opened on, and the request
+  // itself when the user typed it.
+  await savePastes($, run, !request)
   const pilot = run.autopilot ? " This is an autopilot run: the spec's questions are asked as usual, but where the user would type /rein:build, run /rein:e2e or approve the commit, the hook's result tells you to pass the answer yourself." : ""
   const opened = `Run opened. runId: ${runId}.${fromRequest}${pilot} Write the spec to ${dir}/1-spec.md, the only file this stage may write; rein:as-is and rein:sketcher draw ${dir}/1-mockup.html beside it when a picture helps (D158).`
   // the deferred runs, so the spec agent can notice the request is one.

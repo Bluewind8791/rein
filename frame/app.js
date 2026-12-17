@@ -4,7 +4,7 @@
 "use strict"
 
 const CHAIN = ["spec", "build", "review", "qa", "e2e", "land"]
-const KO = { spec: "명세", build: "설계·구현", review: "리뷰", qa: "검증", e2e: "통합 확인", land: "반영" }
+const KO = { request: "요청", spec: "명세", build: "설계·구현", review: "리뷰", qa: "검증", e2e: "통합 확인", land: "반영" }
 const STATUS = { run: "진행 중", ask: "질문 대기", halt: "멈춤", done: "완료", defer: "보류", drop: "버림" }
 const TAB_ST = { ask: "질문", halt: "멈춤" }
 // the status card crab's mood (crab.js)
@@ -23,7 +23,10 @@ const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp"])
 // what the server opens on this PC (view.js OPEN)
 const OPENABLE = new Set(["xlsx", "xls", "csv", "sql", "docx", "pptx"])
 // run subfolders and the stage each belongs to
-const SUB_STAGE = { brief: "spec", handoff: "land" }
+const SUB_STAGE = { brief: "request", handoff: "land" }
+// the explorer's rows: the request the run opened on (request.md and the
+// files the user gave, brief/), then the stages
+const TREE = ["request", ...CHAIN]
 // the location hash of the all-runs page
 const RUNS_HASH = "~runs"
 // the location hash of the new-request page, followed by /<project>/<id> of the request shown
@@ -206,6 +209,7 @@ function artifacts(r) {
     if (/^5-checklist\./.test(f.name)) stage = "e2e"
     else if (num) stage = NUM_STAGE[num[1]] || "other"
     else if (twin && LEGACY[base]) stage = LEGACY[base]
+    else if (twin && base === "request") stage = "request"
     else stage = "other"
     const key = twin ? base : f.name
     let a = map.get(key)
@@ -850,10 +854,12 @@ function summary(run) {
 // rail: the explorer folded to its stage marks
 function renderLeft(run, rail = false) {
   if (!run) return setHTML($("left"), `<div class="empty">run이 없습니다</div>`)
+  // the request is there once the run is: done, dated to its opening
+  const toneOf = (s) => (s === "request" ? "done" : run.tones[s] || "wait")
   if (rail) {
-    const marks = CHAIN.map((s, i) => {
-      const tone = run.tones[s] || "wait"
-      const stem = i === CHAIN.length - 1 ? "" : `<div class="stem${tone === "done" ? " done" : ""}"></div>`
+    const marks = TREE.map((s, i) => {
+      const tone = toneOf(s)
+      const stem = i === TREE.length - 1 ? "" : `<div class="stem${tone === "done" ? " done" : ""}"></div>`
       return `<div class="rail" title="${s} · ${KO[s]}"><div class="node ${tone}">${tone === "done" ? "✓" : tone === "bad" ? "!" : ""}</div>${stem}</div>`
     }).join("")
     return setHTML($("left"), `<button type="button" class="rlx" title="타임라인 펼치기">»</button>${marks}`)
@@ -870,14 +876,15 @@ function renderLeft(run, rail = false) {
     return out
   }
   const GLYPH = { done: "✓", now: "●", bad: "!", wait: "○", held: "–" }
-  const steps = CHAIN.map((s, i) => {
-    const tone = run.tones[s] || "wait"
-    const when = tone !== "wait" && run.stages[s] ? fmtDate(run.stages[s]) : ""
+  const steps = TREE.map((s, i) => {
+    const tone = toneOf(s)
+    const at = s === "request" ? run.opened : run.stages[s]
+    const when = tone !== "wait" && at ? fmtDate(at) : ""
     const inner = files(s)
     const open = !!inner && isOpen(s)
     return `<button type="button" class="xg ${tone}" data-stg="${s}" aria-expanded="${open}"${inner ? "" : " disabled"}>` +
       `<span class="tw">${inner ? (open ? "▾" : "▸") : ""}</span><span class="g ${tone}">${GLYPH[tone] || ""}</span>` +
-      `<span class="nm">${i + 1} ${s}</span><span class="sk">${KO[s]}</span><span class="when">${when}</span></button>` + (open ? inner : "")
+      `<span class="nm">${i} ${s}</span><span class="sk">${KO[s]}</span><span class="when">${when}</span></button>` + (open ? inner : "")
   }).join("")
   const others = run.arts.filter((a) => a.stage === "other")
   const otherOpen = others.length && isOpen("other")
