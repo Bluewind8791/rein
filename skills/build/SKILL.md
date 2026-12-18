@@ -23,9 +23,9 @@ The user may type it in this session or in a new one, with the run's slug (its r
 3. Call `mcp__rein__status`. When it does not show `waits for the user: they type` with `/rein:build`, approve nothing: tell the user where the run stands and carry on there with the skill of its stage (the one resume named, if it ran). When it does show it, go on below, whatever skill resume named.
 4. Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in `said`. The hook makes the run's worktrees and the run is now in build: go on with the steps below. If it refuses, tell the user what it says (a missing `.rein/config.json`: invoke the `rein:setup` skill for that repository, then call advance again) and stop.
 
-## What you may write
+## Your writes
 
-Nothing of the change, as a rule: the planner writes `agent/plan.md`, the worker the code, its tests and `agent/deviations.md`, and `<repository root>/.rein/config.json` is written only through the `rein:setup` skill, after the user confirms it. The hook does not refuse your writes or commands. You may fix the environment (a local setting, a helper script, a fixture outside the change): those files are not reviewed and not committed. A file of the design you change yourself is recorded as a change of the run, and the reviewer sees it. `1-spec.md` is approved and frozen: if it changes, the run goes back to spec and the user approves it again.
+The planner writes `agent/plan.md`, and the worker the code, its tests, the handoff files and `agent/deviations.md`. `<repository root>/.rein/config.json` is written only through the `rein:setup` skill, after the user confirms it. The hook does not refuse your writes or commands. A file outside the design (a local setting, a helper script, a fixture outside the change) is not reviewed and not committed. A file of the design you change yourself is recorded as a change of the run, and the reviewer sees it. `1-spec.md` is approved and frozen: if it changes, the run goes back to spec and the user approves it again.
 
 When you are unsure where the run stands (its stage, the frozen rules, the worktrees, a failure to fix), call `mcp__rein__status`. It only reads.
 
@@ -62,7 +62,7 @@ Spawn `rein:worker` in the foreground. Its prompt does not matter: the hook read
 
 Call `mcp__rein__advance` without `answer`.
 
-- When it refuses, it says why: a design it cannot read (continue the planner, then spawn the worker again), a handoff file the worker did not write (spawn the worker again), or `agent/deviations.md` not written in this visit (the worker has not finished).
+- When it refuses, it says why: a design it cannot read (continue the planner, then spawn the worker again), a handoff file the design names that is missing or empty (spawn the worker again), or `agent/deviations.md` not written in this visit (the worker has not finished).
 - When it passes, the run is in review and no one was asked. Tell the user in one line that build passed, with the path of the diff page the result names, if any, and go on with the `rein:review` skill as the result says.
 
 ## Coming back

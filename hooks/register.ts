@@ -3206,7 +3206,7 @@ async function buildGate($: EngineInterface, run: Run): Promise<ToolCallResult> 
     const file = `${c.dir}/handoff/${name}`
     if (!(await $.fs.exists(file)) || (await $.fs.read(file)).trim() === "") unwritten.push(file)
   }
-  if (unwritten.length > 0) return refuse("handoff", `D163: these handoff files agent/plan.md names are missing or empty: ${unwritten.join(", ")}. Have rein:worker write each as \`## 넘길 것\` says, then call advance again.`, planted.made)
+  if (unwritten.length > 0) return refuse("handoff", `D163: these handoff files agent/plan.md names are missing or empty: ${unwritten.join(", ")}. Each holds what its \`## 넘길 것\` item says; rein:worker writes them when spawned again. Then call advance again.`, planted.made)
   const trees = planted.trees ? { trees: planted.trees } : {}
   // what build hands on, sealed; a change past here voids review and later.
   const sealed = await sealOf($, sealFiles(designed({ ...run, ...trees }, j), `${c.dir}/handoff`))
