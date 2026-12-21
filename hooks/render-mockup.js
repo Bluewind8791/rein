@@ -10,7 +10,8 @@
 // pins, label chips, comment pins and the veil over the unchanged parts
 // (remarks, not the screen; the page is opened directly, so the template's
 // frame mode stays off), clips the union
-// of its `.after` blocks, and writes <out>/<id>.png and <out>/<id>.boxes.txt: one line per
+// of its `.after` blocks (a screen that scrolls sideways is widened first, so
+// the shot holds all of it), and writes <out>/<id>.png and <out>/<id>.boxes.txt: one line per
 // element of the to-be (tag.class "text" x,y w×h, relative to the to-be), the
 // measurement the sketcher reads when the picture keeps coming out different.
 const fs = require("fs")
@@ -84,8 +85,9 @@ function client(url) {
   }
 }
 
-// in the page: show only the screen, then measure the union of its `.after`
-// blocks and each element in them.
+// in the page: show only the screen, widen each screen in it that scrolls
+// sideways to its content, then measure the union of its `.after` blocks and
+// each element in them.
 const MEASURE = id => `(() => {
   const screen = document.getElementById(${JSON.stringify(id)})
   if (!screen) return null
@@ -95,6 +97,16 @@ const MEASURE = id => `(() => {
   for (const n of document.querySelectorAll(".rein-pick")) n.classList.remove("rein-pick")
   const afters = [...screen.querySelectorAll(".after")]
   if (afters.length === 0) return null
+  for (const a of afters) {
+    let wide = false
+    for (const c of a.querySelectorAll(".canvas, .rein-shell-fit")) {
+      if (c.scrollWidth <= c.clientWidth) continue
+      c.style.width = c.scrollWidth + "px"
+      c.style.overflow = "visible"
+      wide = true
+    }
+    if (wide) a.style.width = "max-content"
+  }
   const rects = afters.map(a => a.getBoundingClientRect())
   const x = Math.min(...rects.map(r => r.left)) + scrollX, y = Math.min(...rects.map(r => r.top)) + scrollY
   const w = Math.max(...rects.map(r => r.right)) + scrollX - x, h = Math.max(...rects.map(r => r.bottom)) + scrollY - y
