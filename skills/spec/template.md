@@ -32,7 +32,7 @@ slug: <runId>
 
 ## 영향 범위
 
-- `<path>` — <what relies on the code to change, and how>
+- `<path from the session root, with the repository folder when the repository is a folder under it; or absolute>` — <what relies on the code to change, and how>
 
 ## 범위
 
