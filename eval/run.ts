@@ -1,7 +1,11 @@
 // Rein eval runner (issue #6): runs each case's request through
 // /rein:autopilot on a fresh copy of the fixture app, with a user simulator
 // answering the spec's questions, then judges the run by its trace and by
-// the case's hidden acceptance test.
+// the case's hidden acceptance test. A case with followup.json runs through
+// /rein:spec instead, the runner standing in for the user where the run
+// waits: at the first wait after approval (integration qa's, or else the
+// commit's, answered 취소) it adds the file's record to apply in the frame
+// and types /rein:followup (issue #20).
 //
 //   node eval/run.ts [case ...] [--runs N] [--parallel N]
 //
@@ -10,7 +14,7 @@
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 import { parseArgs } from "node:util"
 
@@ -59,6 +63,8 @@ type Outcome = {
   cost: number
   model: string
   stopped: string // why the session ended, when it was not a closed run
+  followup?: string // a followup case: the record's status at the end, or why it was never added
+  respec?: boolean // a followup case: the spec waited for /rein:build again after the record
 }
 
 const envFor = (home: string): Record<string, string | undefined> => ({
@@ -117,6 +123,37 @@ function waitsForLayout(trace: Record<string, unknown>[]): boolean {
   return at >= 0 && (trace[at]!.halt as { rule?: string } | undefined)?.rule === "layout-unchecked" && !trace.slice(at + 1).some(e => e.ev === "stage" || e.ev === "release")
 }
 
+// agent/frame.json: the run's stage and whether it waits for the user (ask)
+function readFrame(dir: string): { stage?: string; state?: string } | undefined {
+  try {
+    return JSON.parse(readFileSync(join(dir, "agent", "frame.json"), "utf8")) as { stage?: string; state?: string }
+  } catch {
+    return undefined
+  }
+}
+
+// a record to apply, added as the user adds it in the frame: through the
+// frame server the hook started for this home
+async function addRecord(home: string, dir: string, fu: { title: string; body: string }): Promise<void> {
+  const server = JSON.parse(readFileSync(join(home, ".rein", "frame", "server.json"), "utf8")) as { port: number }
+  const [state, project] = [basename(join(dir, "..")), basename(join(dir, "..", ".."))]
+  const res = await fetch(`http://127.0.0.1:${server.port}/api/followup`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ project, state, runId: basename(dir), op: "add", kind: "apply", ...fu }),
+  })
+  if (!res.ok) throw new Error(`the frame server refused the record: ${res.status} ${await res.text()}`)
+}
+
+function recordOf(dir: string, title: string): { kind: string; status?: string } | undefined {
+  try {
+    const j = JSON.parse(readFileSync(join(dir, "followup", "records.json"), "utf8")) as { records: { title: string; kind: string; status?: string }[] }
+    return j.records.find(r => r.title === title)
+  } catch {
+    return undefined
+  }
+}
+
 function findRun(home: string): { state: string; dir: string } | undefined {
   const rein = join(home, ".rein")
   if (!existsSync(rein)) return
@@ -146,6 +183,8 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
   git(work, "commit", "-q", "-m", "fixture")
 
   const dir = join(EVAL, "cases", caseName)
+  const fuFile = join(dir, "followup.json")
+  const fu = existsSync(fuFile) ? (JSON.parse(readFileSync(fuFile, "utf8")) as { title: string; body: string }) : undefined
   const request = readFileSync(join(dir, "request.md"), "utf8").trim()
   const intent = readFileSync(join(dir, "intent.md"), "utf8")
   const env = envFor(home)
@@ -161,6 +200,10 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
   const timer = setTimeout(() => abort.abort(), RUN_LIMIT_MS)
 
   let session: string | undefined
+  // a followup case: the record is added at the first wait after approval,
+  // integration qa's or else the commit's (answered 취소, then /rein:followup)
+  let added = false
+  let cancelled = false
   const drive = async (prompt: string) => {
     for await (const m of query({
       prompt,
@@ -177,6 +220,17 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
         canUseTool: async (tool, input) => {
           if (tool !== "AskUserQuestion") return { behavior: "allow", updatedInput: input }
           const qs = (input.questions ?? []) as Question[]
+          // the commit a run that is not autopilot asks about: the runner approves it
+          if (qs.length > 0 && qs.every(q => q.options?.some(o => o.label === "커밋"))) {
+            const run = fu && !added ? findRun(home) : undefined
+            if (run) {
+              await addRecord(home, run.dir, fu!)
+              added = cancelled = true
+            }
+            const answer = run ? "취소" : "커밋"
+            appendFileSync(simLog, JSON.stringify({ questions: qs, runner: answer }) + "\n")
+            return { behavior: "allow", updatedInput: { ...input, answers: Object.fromEntries(qs.map(q => [q.question, answer])) } }
+          }
           const answered = await simulate(intent, qs, env, root, simLog)
           questions += answered.length
           outside += answered.filter(a => !a.inIntent).length
@@ -201,13 +255,46 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
   // types /rein:land, as the run tells them to. Whether the layout really
   // matches is not what the eval judges.
   let layouts = 0
+  let followup: string | undefined
+  let respec: boolean | undefined
   try {
-    await drive(`/rein:autopilot ${request}`)
-    for (let run = findRun(home); run?.state === "active" && waitsForLayout(readTrace(run.dir)) && layouts < 3; run = findRun(home)) {
-      const list = join(run.dir, "5-checklist.md")
-      if (existsSync(list)) writeFileSync(list, readFileSync(list, "utf8").replace(/^(\s*- )\[ \](\s*\*\*배치 )/gm, "$1[x]$2"))
-      layouts++
-      await drive("/rein:land")
+    if (fu) {
+      followup = "기록 넣을 때가 오지 않음"
+      respec = false
+      await drive(`/rein:spec ${request}`)
+      // the runner types what the run waits for, a few times at most
+      for (let turn = 0; turn < 8; turn++) {
+        const run = findRun(home)
+        if (run?.state !== "active") break
+        const frame = readFrame(run.dir)
+        if (cancelled) {
+          cancelled = false
+          await drive(`/rein:followup ${basename(run.dir)}`)
+        } else if (frame?.stage === "spec" && frame.state === "ask") {
+          if (added) respec = true
+          await drive(`/rein:build ${basename(run.dir)}`)
+        } else if (frame?.stage === "qa-integration" && (frame.state === "ask" || waitsForLayout(readTrace(run.dir))) && !added) {
+          await addRecord(home, run.dir, fu)
+          added = true
+          await drive(`/rein:followup ${basename(run.dir)}`)
+        } else if (frame?.stage === "qa-integration" && (frame.state === "ask" || waitsForLayout(readTrace(run.dir)))) {
+          const list = join(run.dir, "5-checklist.md")
+          if (existsSync(list)) writeFileSync(list, readFileSync(list, "utf8").replace(/^(\s*- )\[ \]/gm, "$1[x]"))
+          if (waitsForLayout(readTrace(run.dir))) layouts++
+          await drive(`/rein:land ${basename(run.dir)}`)
+        } else break
+      }
+      const run = findRun(home)
+      const rec = run && recordOf(run.dir, fu.title)
+      if (rec) followup = rec.status ?? rec.kind
+    } else {
+      await drive(`/rein:autopilot ${request}`)
+      for (let run = findRun(home); run?.state === "active" && waitsForLayout(readTrace(run.dir)) && layouts < 3; run = findRun(home)) {
+        const list = join(run.dir, "5-checklist.md")
+        if (existsSync(list)) writeFileSync(list, readFileSync(list, "utf8").replace(/^(\s*- )\[ \](\s*\*\*배치 )/gm, "$1[x]$2"))
+        layouts++
+        await drive("/rein:land")
+      }
     }
   } catch (err) {
     stopped = abort.signal.aborted ? `time limit (${RUN_LIMIT_MS / 60_000} min)` : `error: ${String(err)}`
@@ -249,10 +336,11 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
     cost,
     model,
     stopped: closed ? "" : stopped || (run ? `run left in ${run.state}/` : "no run opened"),
+    ...(fu ? { followup, respec } : {}),
   }
 }
 
-const passed = (o: Outcome) => o.closed && o.halts === 0 && o.errors === 0 && o.commits > 0 && o.accept
+const passed = (o: Outcome) => o.closed && o.halts === 0 && o.errors === 0 && o.commits > 0 && o.accept && (o.followup === undefined || o.followup === "done")
 
 const jobs = cases.flatMap(c => Array.from({ length: runs }, (_, i) => () => runOne(c, i + 1)))
 const outcomes: Outcome[] = []
@@ -278,6 +366,16 @@ const lines = [
   "|---|---|---|---|---|---|---|---|---|---|---|---|",
   ...outcomes.map(o => `| ${o.name} | ${yes(passed(o))} | ${yes(o.closed)} | ${o.halts} | ${o.layouts} | ${o.errors} | ${o.commits} | ${yes(o.accept)} | ${o.questions} (${o.outside}) | ${o.minutes} | ${o.cost.toFixed(2)} | ${o.stopped.replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 120)} |`),
   "",
+  ...(outcomes.some(o => o.followup !== undefined)
+    ? [
+        "추가 기록 case: 승인 뒤 처음 기다릴 때(통합 qa, 없으면 land의 커밋 질문에 「취소」) 반영 필요 기록 하나를 넣고 `/rein:followup`. 기록이 done이어야 통과. 재승인은 기록 뒤에 spec이 `/rein:build`를 다시 기다렸는지(작은 변경이면 ✘가 맞음).",
+        "",
+        "| run | 기록 | 재승인 |",
+        "|---|---|---|",
+        ...outcomes.filter(o => o.followup !== undefined).map(o => `| ${o.name} | ${o.followup} | ${yes(!!o.respec)} |`),
+        "",
+      ]
+    : []),
 ]
 writeFileSync(join(results, "summary.md"), lines.join("\n"))
 console.log(`통과 ${outcomes.filter(passed).length}/${outcomes.length} — ${join(results, "summary.md")}`)
