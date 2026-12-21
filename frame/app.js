@@ -2617,6 +2617,8 @@ async function openEvidence(run, link, title, name) {
       ev.dir = segs.slice(0, -1).join("/")
       ev.attempt = segs[segs.length - 2]
       ev.lines = judgeLines(src)
+      const bad = ev.lines.findIndex((x) => x.verdict === "실패")
+      if (bad >= 0) ev.i = bad
       const v = /^판정\s*[:：]\s*(.+)$/m.exec(src)
       ev.verdict = v ? v[1].trim() : ""
     } else {
