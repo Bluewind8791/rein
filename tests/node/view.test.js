@@ -555,3 +555,159 @@ test("the hub's page moves and deletes nothing", async t => {
   assert.strictEqual(v.view.snapshot().targets, undefined)
   assert.ok(fs.existsSync(path.join(v.root, "shop", "drop", "order0101")))
 })
+
+// a view over a temp root with an active run proj/order0101 in build and a
+// completed one proj/coupon0101, and the 추가 기록 API
+async function followupOn(t, { readOnly = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
+  for (const run of ["active/order0101", "complete/coupon0101"]) {
+    fs.mkdirSync(path.join(root, "proj", run, "agent"), { recursive: true })
+    fs.writeFileSync(path.join(root, "proj", run, "agent", "frame.json"), JSON.stringify({ stage: "build" }))
+  }
+  const view = makeView({ root, readOnly })
+  const server = http.createServer(view.handle)
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  t.after(() => {
+    server.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  const call = (p, body, headers) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST", path: p, headers }, res => {
+        const chunks = []
+        res.on("data", c => chunks.push(c))
+        res.on("end", () => {
+          let j = null
+          try { j = JSON.parse(String(Buffer.concat(chunks))) } catch {}
+          resolve({ code: res.statusCode, body: j })
+        })
+      })
+      req.on("error", reject)
+      req.end(body)
+    })
+  const ACTIVE = { project: "proj", state: "active", runId: "order0101" }
+  const op = (body, run = ACTIVE) => call("/api/followup", JSON.stringify({ ...run, ...body }), { "content-type": "application/json" })
+  const up = (q, bytes, type = "application/octet-stream", run = ACTIVE) =>
+    call(`/api/followup/upload?project=${run.project}&state=${run.state}&runId=${run.runId}&${q}`, bytes, { "content-type": type })
+  const dir = (run = ACTIVE) => path.join(root, run.project, run.state, run.runId, "followup")
+  const listed = (run = ACTIVE) => view.snapshot().projects[0].runs.find(r => r.slug === run.runId).followup
+  return { root, op, up, dir, listed, CLOSED: { project: "proj", state: "complete", runId: "coupon0101" } }
+}
+
+const REC = { title: "회의: 기간 기본값", body: "기본값을 이번 달 1일로", kind: "apply" }
+
+test("a 추가 기록 is added with its number, stage and status, and shown in the run list", async t => {
+  const v = await followupOn(t)
+  const a = await v.op({ op: "add", ...REC })
+  assert.strictEqual(a.code, 200)
+  assert.deepStrictEqual({ ...a.body.record, at: null }, { n: 1, at: null, stage: "build", by: "frame", title: REC.title, body: REC.body, kind: "apply", status: "pending", files: [] })
+  const b = await v.op({ op: "add", title: "통화 메모", body: "다음 run에서", kind: "keep" })
+  assert.strictEqual(b.body.record.n, 2)
+  assert.strictEqual(b.body.record.status, undefined)
+  assert.deepStrictEqual(v.listed().map(r => r.n), [1, 2])
+  assert.deepStrictEqual(fs.readdirSync(v.dir()), ["records.json"])
+})
+
+test("a 추가 기록 is edited and deleted while open, and its number is not given again", async t => {
+  const v = await followupOn(t)
+  await v.op({ op: "add", ...REC })
+  const e = await v.op({ op: "edit", n: 1, ...REC, title: "  회의:\n 기간  ", kind: "keep" })
+  assert.strictEqual(e.body.record.title, "회의: 기간")
+  assert.strictEqual(e.body.record.status, undefined)
+  assert.strictEqual((await v.op({ op: "delete", n: 1 })).code, 200)
+  assert.strictEqual((await v.op({ op: "add", ...REC })).body.record.n, 2)
+  assert.strictEqual((await v.op({ op: "delete", n: 1 })).code, 404)
+})
+
+test("a record to apply is locked once the session took it; a kept one is not", async t => {
+  const v = await followupOn(t)
+  fs.mkdirSync(v.dir())
+  fs.writeFileSync(path.join(v.dir(), "records.json"), JSON.stringify({ next: 3, records: [
+    { n: 1, title: "a", body: "a", kind: "apply", status: "done", note: "1-spec에 반영", files: [] },
+    { n: 2, title: "b", body: "b", kind: "keep", files: [] },
+  ] }))
+  assert.strictEqual((await v.op({ op: "edit", n: 1, ...REC })).code, 409)
+  assert.strictEqual((await v.op({ op: "delete", n: 1 })).code, 409)
+  assert.strictEqual((await v.up("n=1&name=a.txt", "x")).code, 409)
+  assert.strictEqual((await v.op({ op: "edit", n: 2, ...REC, kind: "keep" })).code, 200)
+  assert.strictEqual((await v.op({ op: "delete", n: 2 })).code, 200)
+  assert.deepStrictEqual(v.listed().map(r => [r.n, r.status, r.note]), [[1, "done", "1-spec에 반영"]])
+})
+
+test("a closed run takes only records kept as history", async t => {
+  const v = await followupOn(t)
+  assert.strictEqual((await v.op({ op: "add", ...REC }, v.CLOSED)).code, 409)
+  const k = await v.op({ op: "add", ...REC, kind: "keep" }, v.CLOSED)
+  assert.strictEqual(k.code, 200)
+  assert.strictEqual(k.body.record.stage, "build")
+  assert.strictEqual((await v.op({ op: "edit", n: 1, ...REC }, v.CLOSED)).code, 409)
+})
+
+test("a malformed 추가 기록 is refused", async t => {
+  const v = await followupOn(t)
+  assert.strictEqual((await v.op({ op: "add", ...REC, title: " " })).code, 400)
+  assert.strictEqual((await v.op({ op: "add", ...REC, body: "" })).code, 400)
+  assert.strictEqual((await v.op({ op: "add", ...REC, kind: "later" })).code, 400)
+  assert.strictEqual((await v.op({ op: "add", ...REC, n: 5 })).code, 409)
+  assert.strictEqual((await v.op({ op: "add", ...REC }, { project: "proj", state: "active", runId: "none" })).code, 404)
+  assert.strictEqual((await v.op({ op: "add", ...REC }, { project: "proj", state: "active", runId: ".." })).code, 400)
+  assert.strictEqual((await v.op({ op: "move", n: 1 })).code, 400)
+})
+
+test("an upload before the first save reserves a number, which the save then takes", async t => {
+  const v = await followupOn(t)
+  const img = await v.up("image=1", "png", "image/png")
+  assert.deepStrictEqual([img.body.n, img.body.name], [1, "1-image-1.png"])
+  const f = await v.up("n=1&name=meeting.docx", "doc")
+  assert.strictEqual(f.body.name, "1-meeting.docx")
+  assert.strictEqual((await v.up("n=1&name=meeting.docx", "doc")).code, 409)
+  assert.strictEqual((await v.up("n=1&name=image-3.png", "png")).code, 400)
+  assert.strictEqual((await v.up("n=9&name=a.txt", "x")).code, 409)
+  // a record added meanwhile takes the next number, not the reserved one
+  assert.strictEqual((await v.op({ op: "add", ...REC, kind: "keep" })).body.record.n, 2)
+  const a = await v.op({ op: "add", n: 1, ...REC, body: "본문\n\n![](followup/1-image-1.png)\n\n![](followup/1-image-7.png)" })
+  assert.strictEqual(a.code, 200)
+  assert.strictEqual(a.body.record.body, "본문\n\n![](followup/1-image-1.png)")
+  assert.deepStrictEqual(a.body.record.files, ["1-meeting.docx"])
+  assert.strictEqual((await v.op({ op: "add", n: 1, ...REC })).code, 409)
+})
+
+test("an image the body no longer shows is removed on save, and a file is taken out", async t => {
+  const v = await followupOn(t)
+  await v.up("image=1", "a", "image/png")
+  await v.up("n=1&image=1", "b", "image/png")
+  await v.up("n=1&name=mail.eml", "m")
+  await v.op({ op: "add", n: 1, ...REC, body: "x\n![](followup/1-image-2.png)" })
+  assert.deepStrictEqual(fs.readdirSync(v.dir()).sort(), ["1-image-2.png", "1-mail.eml", "records.json"])
+  assert.strictEqual((await v.op({ op: "unfile", n: 1, name: "1-image-2.png" })).code, 400)
+  const u = await v.op({ op: "unfile", n: 1, name: "1-mail.eml" })
+  assert.deepStrictEqual(u.body.record.files, [])
+  assert.deepStrictEqual(fs.readdirSync(v.dir()).sort(), ["1-image-2.png", "records.json"])
+  await v.op({ op: "delete", n: 1 })
+  assert.deepStrictEqual(fs.readdirSync(v.dir()), ["records.json"])
+})
+
+test("the files of a number reserved and never saved are discarded; a saved record's are not", async t => {
+  const v = await followupOn(t)
+  await v.up("name=a.txt", "x")
+  assert.strictEqual((await v.op({ op: "discard", n: 1 })).code, 200)
+  assert.deepStrictEqual(fs.readdirSync(v.dir()), ["records.json"])
+  await v.op({ op: "add", ...REC })
+  assert.strictEqual((await v.op({ op: "discard", n: 2 })).code, 409)
+  assert.strictEqual((await v.op({ op: "discard", n: 7 })).code, 409)
+})
+
+test("two uploads at once without a number reserve two numbers", async t => {
+  const v = await followupOn(t)
+  const [a, b] = await Promise.all([v.up("image=1", Buffer.alloc(2 * 1024 * 1024, 1), "image/png"), v.up("image=1", "small", "image/png")])
+  assert.deepStrictEqual([a.body.n, b.body.n].sort(), [1, 2])
+})
+
+test("the hub's page shows the 추가 기록 and writes none", async t => {
+  const v = await followupOn(t, { readOnly: true })
+  fs.mkdirSync(v.dir())
+  fs.writeFileSync(path.join(v.dir(), "records.json"), JSON.stringify({ next: 2, records: [{ n: 1, title: "a", body: "a", kind: "keep", files: [] }] }))
+  assert.strictEqual((await v.op({ op: "add", ...REC })).code, 405)
+  assert.strictEqual((await v.up("image=1", "x", "image/png")).code, 405)
+  assert.deepStrictEqual(v.listed().map(r => r.n), [1])
+})

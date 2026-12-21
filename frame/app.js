@@ -31,6 +31,9 @@ const TREE = ["request", ...CHAIN]
 const RUNS_HASH = "~runs"
 // the location hash of the new-request page, followed by /<project>/<id> of the request shown
 const REQ_HASH = "~requests"
+// the key of a run's 추가 기록 (followup/) among its artifacts: a row of the
+// explorer and a page of the main view, with no file of its own
+const FU_KEY = "~followup"
 // the location hash of the 워크플로우 안내 page, followed by /<stage> of the stage shown
 const GUIDE_HASH = "~guide"
 // the location hash of the 설정 page, followed by /<part> of the part shown
@@ -188,6 +191,8 @@ function fmtSize(n) {
 function artifacts(r) {
   const map = new Map()
   for (const f of r.files) {
+    // the 추가 기록's files are shown on its page
+    if (f.name.startsWith("followup/")) continue
     const dot = f.name.lastIndexOf(".")
     const ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : ""
     const base = dot > 0 ? f.name.slice(0, dot) : f.name
@@ -225,6 +230,9 @@ function artifacts(r) {
   // the comments on 1-mockup.html not yet reflected
   const mock = map.get("1-mockup")
   if (mock) mock.cn = (r.comments || []).filter((c) => c && (c.status === "draft" || c.status === "sent")).length
+  // the 추가 기록, on the hub's page only when there are some: it adds none
+  const fus = fuRecords(r)
+  if (!ro || fus.length) map.set(FU_KEY, { key: FU_KEY, stage: "followup", label: "추가 기록", fu: true, n: fus.length, wait: fus.filter(fuWaits).length, mtime: 0 })
   return [...map.values()].sort((a, b) => (a.key < b.key ? -1 : 1))
 }
 
@@ -314,7 +322,7 @@ function closeRtab(id) {
 }
 
 function defaultKey(run) {
-  const real = run.arts.filter((a) => !a.none && !a.sub)
+  const real = run.arts.filter((a) => !a.none && !a.sub && !a.fu)
   const upto = CHAIN.indexOf(run.stageShort)
   let pool = real.filter((a) => a.stage === run.stageShort)
   if (!pool.length) pool = real.filter((a) => CHAIN.indexOf(a.stage) >= 0 && CHAIN.indexOf(a.stage) <= upto)
@@ -341,7 +349,7 @@ function resolve() {
     sel.key = defaultKey(run)
     sel.view = null
   }
-  if (sel.side && !run.arts.some((a) => a.key === sel.side && !a.none)) sel.side = null
+  if (sel.side && !run.arts.some((a) => a.key === sel.side && !a.none && !a.fu)) sel.side = null
   return run
 }
 
@@ -503,6 +511,8 @@ function renderStatus(run) {
     if (live) parts.push(`<span data-from="${from}"></span>`)
     const calls = run.view ? (run.view.pills || []).filter((p) => p.pulse).length : 0
     if (calls) parts.push(`<span>실행 중 ${calls}</span>`)
+    const fw = fuRecords(run).filter(fuWaits).length
+    if (fw) parts.push(`<span class="ask">추가 기록 대기 ${fw}</span>`)
     const opened = Date.parse(run.opened)
     if (!isNaN(opened)) {
       const to = Date.parse(run.closed)
@@ -779,6 +789,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("scroll", () => { if (!$("rmenu").hidden) closeRunMenu() }, true)
 
 function extLabel(a) {
+  if (a.fu) return "followup/"
   if (a.md && a.html) return "md·html"
   return a.html ? "html" : a.md ? "md" : a.ext || "파일"
 }
@@ -883,7 +894,8 @@ function renderLeft(run, rail = false) {
     const open = !!inner && isOpen(s)
     return `<button type="button" class="xg ${tone}" data-stg="${s}" aria-expanded="${open}"${inner ? "" : " disabled"}>` +
       `<span class="tw">${inner ? (open ? "▾" : "▸") : ""}</span><span class="g ${tone}">${GLYPH[tone] || ""}</span>` +
-      `<span class="nm">${i} ${s}</span><span class="sk">${KO[s]}</span><span class="when">${when}</span></button>` + (open ? inner : "")
+      `<span class="nm">${i} ${s}</span><span class="sk">${KO[s]}</span><span class="when">${when}</span></button>` + (open ? inner : "") +
+      (s === "request" ? fuRow(run) : "")
   }).join("")
   const others = run.arts.filter((a) => a.stage === "other")
   const otherOpen = others.length && isOpen("other")
@@ -902,6 +914,7 @@ function renderLeft(run, rail = false) {
 // the ways an artifact can be shown, its default first: the frame's own
 // view of 1-spec.md, 6-land.md or 7-retro.md, the HTML, the raw markdown, the file
 function viewsOf(a) {
+  if (a.fu) return ["fu"]
   const out = []
   if (DRAWN[a.key] && a.md) out.push("draw")
   if (a.html) out.push("html")
@@ -976,7 +989,7 @@ function crumb(run, a, view) {
       (many ? `<button type="button" class="ex" data-etabx="${esc(k)}" aria-label="${esc(x.label)} 닫기">×</button>` : "") + `</div>`
   }).join("")
   let right = ""
-  if (a) {
+  if (a && !a.fu) {
     const views = viewsOf(a)
     for (const v of views) if (v !== view) right += `<button type="button" data-view="${v === views[0] ? "" : v}">${VIEW_LABEL[v]}</button>`
     const f = view === "html" ? a.html : view === "md" || view === "draw" ? a.md : a.file
@@ -1280,6 +1293,7 @@ function renderMain(run) {
     shown = null
     return setHTML(main, crumb(run, null) + `<div class="empty">아직 산출물이 없습니다.</div>`)
   }
+  if (a.fu) return renderFollowup(run, a)
   const views = viewsOf(a)
   const view = views.includes(sel.view) ? sel.view : views[0]
   const file = view === "html" ? a.html : view === "md" || view === "draw" ? a.md : a.file
@@ -2952,26 +2966,27 @@ const rqUrl = (r, name) => `/reqfiles/${[r.project, r.id, name].map(enc).join("/
 // takes the name of one a save removed, and the page shows an image it loaded
 // before under the same URL whatever no-store says: each figure gets its own URL
 let rqFigN = 0
-const rqFig = (r, name) => `<figure contenteditable="false" data-name="${esc(name)}"><img src="${esc(`${rqUrl(r, name)}?v=${++rqFigN}`)}" alt="" draggable="false"><figcaption>${esc(name)}</figcaption><button type="button" class="x" data-qrmfig aria-label="이미지 빼기">×</button></figure>`
+const figHtml = (url, name) => `<figure contenteditable="false" data-name="${esc(name)}"><img src="${esc(`${url}?v=${++rqFigN}`)}" alt="" draggable="false"><figcaption>${esc(name)}</figcaption><button type="button" class="x" data-qrmfig aria-label="이미지 빼기">×</button></figure>`
+const rqFig = (r, name) => figHtml(rqUrl(r, name), name)
 
-// the body as the editor shows it: a line per row, an image where its reference stands
-function bodyHtml(r, body) {
+// the body as the editor shows it: a line per row, an image where its
+// reference (line) stands, drawn by fig (the 추가 기록 form's are in followup/)
+function bodyHtml(r, body, line = RQ_LINE, fig = rqFig) {
   if (!body.trim()) return ""
   return body.split("\n").map((l) => {
-    const m = RQ_LINE.exec(l.trim())
-    return m ? rqFig(r, m[1]) : `<div>${l ? esc(l) : "<br>"}</div>`
+    const m = line.exec(l.trim())
+    return m ? fig(r, m[1]) : `<div>${l ? esc(l) : "<br>"}</div>`
   }).join("")
 }
 
-// the editor as the body: each row a line, each image ![](brief/<name>) on a line of its own
-function editorBody() {
-  const e = $("qed")
+// the editor e as the body: each row a line, each image ![](<dir>/<name>) on a line of its own
+function editorBody(e = $("qed"), dir = "brief") {
   if (!e) return ""
   const BLOCK = /^(DIV|P|LI|H\d|PRE|BLOCKQUOTE)$/
   const text = (n) => {
     if (n.nodeType === 3) return n.nodeValue
     if (n.nodeName === "BR") return "\n"
-    if (n.nodeName === "FIGURE") return `\n![](brief/${n.dataset.name})\n`
+    if (n.nodeName === "FIGURE") return `\n![](${dir}/${n.dataset.name})\n`
     let s = ""
     for (const c of n.childNodes) s += (BLOCK.test(c.nodeName) && s && !s.endsWith("\n") ? "\n" : "") + text(c)
     return s
@@ -2985,7 +3000,7 @@ function editorBody() {
   for (const n of e.childNodes) {
     if (n.nodeName === "FIGURE") {
       flush()
-      lines.push(`![](brief/${n.dataset.name})`)
+      lines.push(`![](${dir}/${n.dataset.name})`)
     } else if (BLOCK.test(n.nodeName)) {
       flush()
       lines.push(text(n).replace(/\n$/, ""))
@@ -3356,13 +3371,7 @@ async function insertImages(files, range) {
   const r = rq
   const e = $("qed")
   if (!r || !r.doc || !e || r.busy) return
-  let at = null
-  let block = range && e.contains(range.startContainer) ? range.startContainer : null
-  if (block === e) at = e.childNodes[range.startOffset] || null
-  else if (block) {
-    while (block.parentNode !== e) block = block.parentNode
-    at = block.nodeName === "DIV" && !block.textContent.trim() && !block.querySelector("figure") ? block : block.nextSibling
-  } else at = null
+  const at = imageSlot(e, range)
   r.up++
   r.ferr = null
   drawBar()
@@ -3376,28 +3385,44 @@ async function insertImages(files, range) {
   }
   r.up--
   if (rq !== r || !$("qed")) return
-  if (at && at.parentNode !== e) at = null
-  for (const n of names) {
-    const t = document.createElement("template")
-    t.innerHTML = rqFig(r, n)
-    e.insertBefore(t.content.firstChild, at)
-  }
   if (names.length) {
-    let after = at && at.nodeName === "DIV" && !at.textContent.trim() && !at.querySelector("figure") ? at : null
-    if (!after) {
-      after = document.createElement("div")
-      after.innerHTML = "<br>"
-      e.insertBefore(after, at)
-    }
-    e.focus()
-    const rg = document.createRange()
-    rg.setStart(after, 0)
-    rg.collapse(true)
-    const s = getSelection()
-    s.removeAllRanges()
-    s.addRange(rg)
+    putFigs(e, at, names.map((n) => rqFig(r, n)))
     syncRequest()
   } else drawBar()
+}
+
+// where images go in the editor e for the caret range: before the node
+// answered (null: at the end), after the line the caret is on; an empty
+// line is taken in their place
+function imageSlot(e, range) {
+  let block = range && e.contains(range.startContainer) ? range.startContainer : null
+  if (block === e) return e.childNodes[range.startOffset] || null
+  if (!block) return null
+  while (block.parentNode !== e) block = block.parentNode
+  return block.nodeName === "DIV" && !block.textContent.trim() && !block.querySelector("figure") ? block : block.nextSibling
+}
+
+// the figures into the editor e before at, with an empty line after them for the caret
+function putFigs(e, at, figs) {
+  if (at && at.parentNode !== e) at = null
+  for (const html of figs) {
+    const t = document.createElement("template")
+    t.innerHTML = html
+    e.insertBefore(t.content.firstChild, at)
+  }
+  let after = at && at.nodeName === "DIV" && !at.textContent.trim() && !at.querySelector("figure") ? at : null
+  if (!after) {
+    after = document.createElement("div")
+    after.innerHTML = "<br>"
+    e.insertBefore(after, at)
+  }
+  e.focus()
+  const rg = document.createRange()
+  rg.setStart(after, 0)
+  rg.collapse(true)
+  const s = getSelection()
+  s.removeAllRanges()
+  s.addRange(rg)
 }
 
 async function addFiles(files) {
@@ -3491,48 +3516,54 @@ $("reqs").addEventListener("change", (e) => {
   }
 })
 
-// a pasted image goes in at the caret; pasted text goes in as text only
-$("reqs").addEventListener("paste", (e) => {
-  if (!e.target.closest || !e.target.closest("#qed")) return
-  e.preventDefault()
-  if (!rq || !rq.doc || rq.busy) return
-  const imgs = [...(e.clipboardData ? e.clipboardData.files : [])].filter((f) => f.type.startsWith("image/"))
-  if (imgs.length) return insertImages(imgs, caretRange())
-  const text = e.clipboardData ? e.clipboardData.getData("text/plain") : ""
-  if (text) document.execCommand("insertText", false, text)
-})
+// paste and drop into a body editor (#<ed>) and its file box (#<box>) under
+// root: an image goes in at the caret, text as text only, a file into the
+// box. h.ready(edit) says whether the form takes files (and, with edit,
+// whether the editor takes them now); h.images(files, range), h.files(files).
+function wireEditor(root, ed, box, h) {
+  root.addEventListener("paste", (e) => {
+    if (!e.target.closest || !e.target.closest(`#${ed}`)) return
+    e.preventDefault()
+    if (!h.ready(true)) return
+    const imgs = [...(e.clipboardData ? e.clipboardData.files : [])].filter((f) => f.type.startsWith("image/"))
+    if (imgs.length) return h.images(imgs, caretRange())
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : ""
+    if (text) document.execCommand("insertText", false, text)
+  })
+  const zone = (e) => (e.target.closest ? e.target.closest(`#${box}, #${ed}`) : null)
+  root.addEventListener("dragover", (e) => {
+    const d = zone(e)
+    if (!d) return
+    e.preventDefault()
+    d.classList.add("over")
+  })
+  root.addEventListener("dragleave", (e) => {
+    const d = zone(e)
+    if (d && !d.contains(e.relatedTarget)) d.classList.remove("over")
+  })
+  root.addEventListener("drop", (e) => {
+    const d = zone(e)
+    if (!d) return
+    e.preventDefault()
+    d.classList.remove("over")
+    if (!h.ready(false)) return
+    if (d.id === box) return h.files([...e.dataTransfer.files])
+    if (!h.ready(true)) return
+    // the drop point becomes the caret, for the image or the text dropped
+    const rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null
+    if (rg) {
+      const s = getSelection()
+      s.removeAllRanges()
+      s.addRange(rg)
+    }
+    const imgs = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"))
+    if (imgs.length) return h.images(imgs, rg)
+    const text = e.dataTransfer.getData("text/plain")
+    if (text && !e.dataTransfer.files.length) document.execCommand("insertText", false, text)
+  })
+}
 
-const dropZone = (e) => (e.target.closest ? e.target.closest("#qdrop, #qed") : null)
-$("reqs").addEventListener("dragover", (e) => {
-  const d = dropZone(e)
-  if (!d) return
-  e.preventDefault()
-  d.classList.add("over")
-})
-$("reqs").addEventListener("dragleave", (e) => {
-  const d = dropZone(e)
-  if (d && !d.contains(e.relatedTarget)) d.classList.remove("over")
-})
-$("reqs").addEventListener("drop", (e) => {
-  const d = dropZone(e)
-  if (!d) return
-  e.preventDefault()
-  d.classList.remove("over")
-  if (!rq || !rq.doc) return
-  if (d.id === "qdrop") return addFiles([...e.dataTransfer.files])
-  if (rq.busy) return
-  // the drop point becomes the caret, for the image or the text dropped
-  const rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null
-  if (rg) {
-    const s = getSelection()
-    s.removeAllRanges()
-    s.addRange(rg)
-  }
-  const imgs = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"))
-  if (imgs.length) return insertImages(imgs, rg)
-  const text = e.dataTransfer.getData("text/plain")
-  if (text && !e.dataTransfer.files.length) document.execCommand("insertText", false, text)
-})
+wireEditor($("reqs"), "qed", "qdrop", { ready: (edit) => !!rq && !!rq.doc && !(edit && rq.busy), images: insertImages, files: addFiles })
 
 // keepalive carries at most 64 KB, and a save or upload in flight may not
 // finish: then the browser asks before the page goes
@@ -3550,6 +3581,371 @@ addEventListener("pagehide", () => {
     fetch("/api/requests", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "save", project: r.project, id: r.id, ref: $("qref") ? $("qref").value : r.doc.ref, branch: $("qbr") ? $("qbr").value : r.doc.branch, body: editorBody() }) })
   } catch {}
 })
+
+// ---------- 추가 기록 (followup/): what reached a run after it opened ----------
+// The page lists a run's records newest first (view.js "추가 기록"); a record
+// is added or changed in a form over the page, whose body is the 새 요청
+// editor's. A record to apply is handed to a session by the command
+// /rein:followup <slug>, copied here.
+
+let fu = null // the form: { project, state, slug, stage, rec (the record changed, or null), n (its number, or one an upload reserved), kind, files, busy, up, err, ferr, q }
+let fuSent = null // { id: "<project>/<slug>", copied } of the run whose command was copied last
+let fuDel = null // "<project>/<slug>/<n>" of the record asked once to be deleted
+
+const fuRecords = (run) => (Array.isArray(run.followup) ? run.followup.filter((x) => x && Number.isInteger(x.n)) : [])
+const fuWaits = (x) => x.kind === "apply" && x.status === "pending"
+const fuOpenRec = (x) => x.kind === "keep" || x.status === "pending"
+const FU_LINE = /^!\[[^\]\n]*\]\(followup\/(\d+-image-\d+\.[a-z]+)\)$/
+const fuFig = (f, name) => figHtml(fileUrl(f, `followup/${name}`), name)
+// a record's file as the person named it: without its "<n>-"
+const fuName = (x, name) => name.slice(String(x.n).length + 1)
+const FU_STATUS = { pending: ["wait", "반영 대기"], done: ["done", "반영됨"], declined: ["no", "반영 안 함"] }
+
+// the explorer's row of the 추가 기록, between the request and spec
+function fuRow(run) {
+  const a = run.arts.find((x) => x.fu)
+  if (!a) return ""
+  return `<button type="button" class="xg fu${sel.key === FU_KEY ? " on" : ""}" data-fu title="followup/"><span class="tw"></span><span class="g${a.wait ? " w" : ""}">◆</span><span class="nm">추가 기록</span>` +
+    (a.wait ? `<span class="fwait" title="반영 대기 ${a.wait}건">대기 ${a.wait}</span>` : "") + `<span class="when">${a.n || ""}</span></button>`
+}
+
+function renderFollowup(run, a) {
+  const main = $("main")
+  const id = [run.project, run.state, run.slug, FU_KEY].join("/")
+  if (!shown || shown.id !== id) {
+    shown = { id, sig: "" }
+    doc = null
+    drawn = null
+    ui = {}
+  }
+  const recs = fuRecords(run).sort((x, y) => y.n - x.n)
+  const wait = recs.filter(fuWaits).length
+  const active = run.state === "active"
+  const head = `<div class="fuhd"><h1>추가 기록 <span class="c">${recs.length}</span></h1><span class="sp"></span>` +
+    (ro ? "" : `<button type="button" class="qbtn" data-fuadd>+ 기록 추가</button>`) +
+    (!ro && active && wait ? `<button type="button" class="qbtn pri" data-fusend>Claude에게 전송 · 대기 ${wait}</button>` : "") + `</div>`
+  const lead = `<p class="fulead">run이 열린 뒤 더한 회의·문의·추가 요청입니다. 「반영 필요」는 전송하면 메인 세션이 1-spec에 반영합니다.` +
+    (active || ro ? "" : " 닫힌 run에는 「보관」 기록만 더합니다.") + `</p>`
+  const sent = fuSent && fuSent.id === runId(run) ? fuSentCard(run) : ""
+  const cards = recs.length ? recs.map((x) => fuCard(run, x)).join("") : `<div class="fuempty">아직 기록이 없습니다.${ro ? "" : " 회의 내용, 문의, 추가 요청을 「+ 기록 추가」로 남기세요."}</div>`
+  setHTML(main, crumb(run, a, "fu") + `<div class="pane"><div class="fupage">${head}${lead}${sent}${cards}</div></div>`)
+}
+
+function fuCard(run, x) {
+  const [cls, label] = x.kind === "keep" ? ["keep", "보관"] : FU_STATUS[x.status] || FU_STATUS.pending
+  const href = linkHref(run)
+  const files = (x.files || []).map((name) => {
+    const [act, how] = fileAct(name)
+    return `<a class="fuatt" href="${fileUrl(run, `followup/${name}`)}" ${act} title="${how}">${esc(fuName(x, name))}</a>`
+  }).join("")
+  const by = x.by === "session" ? " · 세션이 적음" : ""
+  const note = x.note ? `<div class="funote"><b>Rein</b> · ${Md.inline(String(x.note), { href })}${x.doneAt ? ` <span class="t">(${fmtDate(x.doneAt)})</span>` : ""}</div>` : ""
+  const key = `${runId(run)}/${x.n}`
+  const acts = !ro && fuOpenRec(x)
+    ? `<div class="fuacts"><button type="button" data-fuedit="${x.n}">고치기</button><button type="button" class="del${fuDel === key ? " sure" : ""}" data-fudel="${x.n}">${fuDel === key ? "정말 지우기?" : "지우기"}</button></div>`
+    : ""
+  return `<div class="fucard ${cls}"><div class="fuch"><span class="fuchip ${cls}">${label}</span><b class="t">${esc(x.title || "")}</b>` +
+    `<span class="m">#${x.n} · ${fmtDate(x.at)}${x.stage ? ` · ${esc(shortOf(x.stage))} 중` : ""}${by}</span></div>` +
+    `<div class="fubody doc">${Md.render(String(x.body || ""), { href })}</div>` +
+    (files ? `<div class="fufiles">${files}</div>` : "") + note + acts + `</div>`
+}
+
+// the command to paste into a session, after it was copied
+function fuSentCard(run) {
+  const cmd = `/rein:followup ${run.slug}`
+  return `<div class="qsent fusent"><h2>${fuSent.copied ? "✓ 명령을 복사했습니다" : "전송할 명령"}</h2>
+    <div class="qcmd"><code>${esc(cmd)}</code><button type="button" class="qbtn" data-fucopy>복사</button><button type="button" class="qbtn" data-fusentx>닫기</button></div>
+    ${fuSent.copied === false ? `<div class="qerr">클립보드에 넣지 못했습니다. 위 명령을 직접 복사하세요.</div>` : ""}
+    <ol><li>이 run을 맡은 Claude Code 세션(다른 세션도 됨)에 붙여 넣으세요.</li>
+      <li>세션이 반영 대기 기록을 모두 읽고 처리한 뒤, 기록마다 「반영됨」이나 「반영 안 함」과 메모를 남깁니다.</li></ol></div>`
+}
+
+// the command goes to the clipboard on the click, while the browser lets it
+function copyFu(run) {
+  const id = runId(run)
+  fuSent = { id, copied: null }
+  const done = (ok) => {
+    if (!fuSent || fuSent.id !== id) return
+    fuSent.copied = ok
+    render()
+  }
+  try {
+    navigator.clipboard.writeText(`/rein:followup ${run.slug}`).then(() => done(true), () => done(false))
+  } catch {
+    done(false)
+  }
+}
+
+async function postFu(f, body) {
+  let res
+  try {
+    res = await fetch("/api/followup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: f.project, state: f.state, runId: f.slug, ...body }) })
+  } catch {
+    throw new Error("프레임 서버에 닿지 않습니다.")
+  }
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(j.error || `(${res.status})`)
+  return j
+}
+
+// a file into followup/ for the form's record: the first one before a save
+// reserves its number. One at a time, so two cannot reserve two numbers.
+function fuUpload(f, file, image) {
+  const one = async () => {
+    const q = `project=${enc(f.project)}&state=${enc(f.state)}&runId=${enc(f.slug)}${f.n ? `&n=${f.n}` : ""}&${image ? "image=1" : `name=${enc(file.name)}`}`
+    let res
+    try {
+      res = await fetch(`/api/followup/upload?${q}`, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file })
+    } catch {
+      throw new Error("프레임 서버에 닿지 않습니다.")
+    }
+    const j = await res.json().catch(() => ({}))
+    if (Number.isInteger(j.n)) f.n = j.n
+    if (!res.ok) throw new Error(j.error || `(${res.status})`)
+    return j
+  }
+  const p = (f.q || Promise.resolve()).catch(() => {}).then(one)
+  f.q = p
+  return p
+}
+
+// the form over the page: a new record, or rec changed
+function openFu(run, rec = null) {
+  fu = {
+    project: run.project, state: run.state, slug: run.slug, stage: run.stageShort, rec, n: rec ? rec.n : null,
+    kind: rec ? rec.kind : run.state === "active" ? "apply" : "keep", files: rec ? [...(rec.files || [])] : [],
+    busy: false, up: 0, err: null, ferr: null, q: null,
+  }
+  const f = fu
+  const d = $("fudlg")
+  const closed = f.state !== "active"
+  d.innerHTML = `<div class="mbox fubox" role="dialog" aria-modal="true" aria-labelledby="fuh">
+  <div class="fuhd2"><h2 id="fuh">${rec ? `추가 기록 고치기 <span class="mono qid">#${rec.n}</span>` : "추가 기록 쓰기"}</h2><span class="mono hint">${esc(f.slug)} · ${closed ? STATUS[f.state === "complete" ? "done" : f.state] : `${esc(f.stage)} 중`}</span></div>
+  <div class="qf"><label for="futi">제목 <span class="star">*</span></label><input id="futi" maxlength="200" autocomplete="off" placeholder="고객 문의: 조회 기간은 최대 1년" value="${esc(rec ? rec.title : "")}"></div>
+  <div class="qf"><span class="lb">구분</span><div class="fukind" id="fukind"></div></div>
+  <div class="qf"><span class="lb" id="fuedl">본문 <span class="star">*</span></span>
+    <div class="qed fued" id="fued" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fuedl" data-ph="회의에서 정한 것, 문의 내용, 더할 요청을 적어 주세요. 캡처는 그 자리에 Ctrl+V로 붙여 넣습니다.">${rec ? bodyHtml(f, rec.body || "", FU_LINE, fuFig) : ""}</div>
+    <div class="qtools"><span><kbd>Ctrl</kbd>+<kbd>V</kbd> 커서 자리에 이미지 넣기</span><span>이미지 파일을 본문으로 끌어 놓아도 됩니다</span></div></div>
+  <div class="qf"><span class="lb">첨부 파일 <span class="opt">선택 · 회의록, 문의 메일 등</span></span>
+    <div class="qdrop" id="fudrop">
+      <div class="cta"><button type="button" class="pk" data-fupick>파일 고르기</button><span>또는 여기로 끌어 놓기</span><input type="file" id="fufi" multiple hidden></div>
+      <div id="fufiles"></div></div></div>
+  <div class="qbar" id="fubar"></div></div>`
+  d.hidden = false
+  drawFuKind()
+  drawFuFiles()
+  drawFuBar()
+  $("futi").focus()
+}
+
+function drawFuKind() {
+  const f = fu
+  const closed = f.state !== "active"
+  setHTML($("fukind"), `<button type="button" class="fuk${f.kind === "apply" ? " on" : ""}" data-fukind="apply"${closed && !(f.rec && f.rec.kind === "apply") ? " disabled" : ""}><b>반영 필요</b><span>전송하면 메인 세션이 1-spec에 반영합니다</span></button>` +
+    `<button type="button" class="fuk${f.kind === "keep" ? " on" : ""}" data-fukind="keep"><b>보관</b><span>이력으로만 남깁니다. 에이전트는 읽지 않습니다</span></button>` +
+    (closed ? `<span class="hint">닫힌 run에는 「보관」 기록만 더합니다.</span>` : ""))
+}
+
+function drawFuFiles() {
+  const f = fu
+  setHTML($("fufiles"), (f.files.length ? `<div class="files">${f.files.map((name) => {
+    const ext = extOf(name)
+    return `<div class="file"><span class="ic ${EXT_CLS[ext] || (IMAGE.has(ext) ? "img" : "")}">${esc((ext || "file").toUpperCase().slice(0, 4))}</span>` +
+      `<span class="nm">${esc(fuName(f, name))}</span><button type="button" class="x" data-fuunfile="${esc(name)}" aria-label="${esc(fuName(f, name))} 빼기">×</button></div>`
+  }).join("")}</div>` : "") + (f.up ? `<div class="hint">올리는 중…</div>` : "") + (f.ferr ? `<div class="qerr">${esc(f.ferr)}</div>` : ""))
+}
+
+function drawFuBar() {
+  const f = fu
+  const e = $("fued")
+  const ok = $("futi").value.trim() !== "" && editorBody(e, "followup").trim() !== ""
+  const wait = f.busy || f.up > 0
+  // the session is sent only a record to apply, and only in an active run
+  const send = f.kind === "apply" && f.state === "active"
+  const why = f.err ? `<span class="why bad">${esc(f.err)}</span>` : !ok ? `<span class="why">제목과 본문을 쓰면 저장할 수 있습니다.</span>` : `<span class="why"></span>`
+  setHTML($("fubar"), `<button type="button" class="qbtn" data-fucancel${f.busy ? " disabled" : ""}>취소</button><span class="sp"></span>${why}` +
+    `<button type="button" class="qbtn${send ? "" : " pri"}" data-fusave${!ok || wait ? " disabled" : ""}>저장</button>` +
+    (send ? `<button type="button" class="qbtn pri" data-fusave="send"${!ok || wait ? " disabled" : ""}>저장하고 Claude에게 전송</button>` : ""))
+}
+
+function closeFu() {
+  fu = null
+  $("fudlg").hidden = true
+  $("fudlg").innerHTML = ""
+}
+
+// 취소: a number reserved for a record never saved gives its files back
+async function cancelFu() {
+  const f = fu
+  if (!f || f.busy) return
+  closeFu()
+  if (!f.rec && f.n) {
+    await (f.q || Promise.resolve()).catch(() => {})
+    postFu(f, { op: "discard", n: f.n }).catch(() => {})
+  }
+}
+
+async function saveFu(send) {
+  const f = fu
+  if (!f || f.busy || f.up > 0) return
+  const run = findRun(f.project, f.slug)
+  if (send && run) copyFu(run)
+  f.busy = true
+  f.err = null
+  drawFuBar()
+  try {
+    await postFu(f, { op: f.rec ? "edit" : "add", ...(f.n ? { n: f.n } : {}), title: $("futi").value, body: editorBody($("fued"), "followup"), kind: f.kind })
+  } catch (e) {
+    f.busy = false
+    f.err = `저장하지 못했습니다. ${e.message}`
+    if (send) fuSent = null
+    if (fu === f) drawFuBar()
+    return
+  }
+  if (fu === f) closeFu()
+  if (shown) shown.sig = ""
+  load()
+}
+
+async function fuImages(files, range) {
+  const f = fu
+  const e = $("fued")
+  if (!f || !e || f.busy) return
+  const at = imageSlot(e, range)
+  f.up++
+  f.err = null
+  drawFuBar()
+  const names = []
+  for (const file of files) {
+    try {
+      names.push((await fuUpload(f, file, true)).name)
+    } catch (err) {
+      f.err = `이미지를 넣지 못했습니다. ${err.message}`
+    }
+  }
+  f.up--
+  if (fu !== f) return
+  if (names.length) putFigs(e, at, names.map((n) => fuFig(f, n)))
+  drawFuBar()
+}
+
+async function fuFiles(files) {
+  const f = fu
+  if (!f || !files.length) return
+  f.up++
+  f.ferr = null
+  drawFuFiles()
+  drawFuBar()
+  const bad = []
+  for (const file of files) {
+    try {
+      f.files.push((await fuUpload(f, file, false)).name)
+    } catch (e) {
+      bad.push(`${file.name}: ${e.message}`)
+    }
+  }
+  f.up--
+  if (bad.length) f.ferr = `올리지 못한 파일 — ${bad.join(" · ")}`
+  if (fu === f) {
+    drawFuFiles()
+    drawFuBar()
+  }
+}
+
+async function fuUnfile(f, name) {
+  f.ferr = null
+  try {
+    await postFu(f, { op: "unfile", n: f.n, name })
+    f.files = f.files.filter((x) => x !== name)
+  } catch (e) {
+    f.ferr = `빼지 못했습니다. ${e.message}`
+  }
+  if (fu === f) drawFuFiles()
+}
+
+async function deleteFu(run, n) {
+  fuDel = null
+  try {
+    await postFu({ project: run.project, state: run.state, slug: run.slug }, { op: "delete", n })
+  } catch (e) {
+    toast(`지우지 못했습니다. ${e.message}`)
+  }
+  load()
+}
+
+// the page's buttons, in the main view
+function fuClick(e) {
+  const run = findRun(sel.project, sel.slug)
+  if (!run || sel.key !== FU_KEY) return false
+  const t = e.target.closest("button")
+  const del = t && t.dataset.fudel
+  // the two-step delete goes back on a click anywhere else
+  if (fuDel && !(del && fuDel === `${runId(run)}/${del}`)) {
+    fuDel = null
+    render()
+  }
+  if (!t) return false
+  if (t.hasAttribute("data-fuadd")) return openFu(run), true
+  if (t.dataset.fuedit) {
+    const x = fuRecords(run).find((r) => r.n === Number(t.dataset.fuedit))
+    if (x) openFu(run, x)
+    return true
+  }
+  if (del) {
+    const key = `${runId(run)}/${del}`
+    if (fuDel !== key) {
+      fuDel = key
+      render()
+    } else deleteFu(run, Number(del))
+    return true
+  }
+  if (t.hasAttribute("data-fusend") || t.hasAttribute("data-fucopy")) return copyFu(run), render(), true
+  if (t.hasAttribute("data-fusentx")) {
+    fuSent = null
+    render()
+    return true
+  }
+  return false
+}
+
+$("fudlg").addEventListener("click", (e) => {
+  const f = fu
+  const t = e.target.closest("button")
+  if (!f || !t) return
+  if (t.dataset.fukind && !t.disabled) {
+    f.kind = t.dataset.fukind
+    drawFuKind()
+    return drawFuBar()
+  }
+  if (t.hasAttribute("data-qrmfig")) {
+    if (f.busy) return
+    t.closest("figure").remove()
+    return drawFuBar()
+  }
+  if (t.hasAttribute("data-fupick")) return $("fufi").click()
+  if (t.dataset.fuunfile) return fuUnfile(f, t.dataset.fuunfile)
+  if (t.hasAttribute("data-fucancel")) return cancelFu()
+  if (t.hasAttribute("data-fusave")) return saveFu(t.dataset.fusave === "send")
+})
+
+$("fudlg").addEventListener("input", (e) => {
+  if (!fu) return
+  const ed = $("fued")
+  if (e.target === ed && !ed.textContent.trim() && !ed.querySelector("figure")) ed.innerHTML = ""
+  drawFuBar()
+})
+
+$("fudlg").addEventListener("change", (e) => {
+  if (e.target.id !== "fufi") return
+  fuFiles([...e.target.files])
+  e.target.value = ""
+})
+
+$("fudlg").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") cancelFu()
+})
+
+wireEditor($("fudlg"), "fued", "fudrop", { ready: (edit) => !!fu && !(edit && fu.busy), images: fuImages, files: fuFiles })
 
 // ---------- events ----------
 
@@ -3817,6 +4213,11 @@ $("left").addEventListener("click", (e) => {
     if (!openQ.delete(id)) openQ.add(id)
     return render()
   }
+  if (e.target.closest("[data-fu]")) {
+    sel.key = FU_KEY
+    sel.view = null
+    return render()
+  }
   const g = e.target.closest("[data-stg]")
   if (g) {
     stgOpen.set(`${sel.project}/${sel.slug}|${g.dataset.stg}`, g.getAttribute("aria-expanded") !== "true")
@@ -3830,6 +4231,7 @@ $("left").addEventListener("click", (e) => {
 })
 
 $("main").addEventListener("click", (e) => {
+  if (fuClick(e)) return
   const tx = e.target.closest("[data-etabx]")
   if (tx) return closeTab(findRun(sel.project, sel.slug), tx.dataset.etabx)
   const tb = e.target.closest("[data-etab]")

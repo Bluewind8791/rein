@@ -214,7 +214,7 @@ svg.crab { display: block; flex: none; }
 .qf .star { color: var(--bad); }
 .qrow2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .qrow2.qrow3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.reqs .hint { font-size: 12px; color: var(--mute); }
+:is(.reqs, .fubox) .hint { font-size: 12px; color: var(--mute); }
 .qfix, .qf input, .qf select { font: 15px/1.5 var(--mono); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
 .qfix { background: var(--paper2); color: var(--ink2); }
 .qf input:disabled, .qf select:disabled { opacity: .7; }
@@ -225,8 +225,8 @@ svg.crab { display: block; flex: none; }
 .qed figure { position: relative; margin: 8px 0; display: block; width: fit-content; max-width: min(100%, 520px); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--paper2); user-select: none; white-space: normal; }
 .qed figure img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; }
 .qed figure figcaption { font: 11.5px var(--mono); color: var(--mute); padding: 3px 8px; border-top: 1px solid var(--line); }
-.reqs .x { flex: none; width: 26px; height: 26px; border-radius: 6px; color: var(--dim); font-size: 15px; }
-.reqs .x:hover { background: var(--hover); color: var(--bad); }
+:is(.reqs, .fubox) .x { flex: none; width: 26px; height: 26px; border-radius: 6px; color: var(--dim); font-size: 15px; }
+:is(.reqs, .fubox) .x:hover { background: var(--hover); color: var(--bad); }
 .qed figure .x { position: absolute; top: 6px; right: 6px; background: var(--card); border: 1px solid var(--line); }
 .qtools { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--mute); }
 .qtools kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--card); }
@@ -236,12 +236,12 @@ svg.crab { display: block; flex: none; }
 .qdrop .pk { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink2); }
 .qdrop .pk:hover { border-color: var(--nowln); color: var(--now-ink); }
 #qfiles { display: flex; flex-direction: column; gap: 6px; }
-.reqs .files { display: flex; flex-direction: column; gap: 6px; }
-.reqs .file { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-.reqs .file .ic { flex: none; width: 30px; height: 22px; border-radius: 4px; display: grid; place-items: center; font: 600 9.5px var(--mono); color: var(--onacc); background: var(--dim); }
-.reqs .file .ic.pdf { background: var(--bad); } .reqs .file .ic.ppt { background: var(--work); } .reqs .file .ic.xls { background: var(--done); } .reqs .file .ic.img { background: var(--now); }
-.reqs .file .nm { flex: 1; font: 12.5px var(--mono); overflow-wrap: anywhere; }
-.reqs .file .sz { font: 11.5px var(--mono); color: var(--mute); white-space: nowrap; }
+:is(.reqs, .fubox) .files { display: flex; flex-direction: column; gap: 6px; }
+:is(.reqs, .fubox) .file { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+:is(.reqs, .fubox) .file .ic { flex: none; width: 30px; height: 22px; border-radius: 4px; display: grid; place-items: center; font: 600 9.5px var(--mono); color: var(--onacc); background: var(--dim); }
+:is(.reqs, .fubox) .file .ic.pdf { background: var(--bad); } :is(.reqs, .fubox) .file .ic.ppt { background: var(--work); } :is(.reqs, .fubox) .file .ic.xls { background: var(--done); } :is(.reqs, .fubox) .file .ic.img { background: var(--now); }
+:is(.reqs, .fubox) .file .nm { flex: 1; font: 12.5px var(--mono); overflow-wrap: anywhere; }
+:is(.reqs, .fubox) .file .sz { font: 11.5px var(--mono); color: var(--mute); white-space: nowrap; }
 .qbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--line2); }
 .qbar .sp { flex: 1; }
 .qbar .why { font-size: 12px; color: var(--mute); }
@@ -990,3 +990,50 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .rtwhy > button { font-size: 12px; color: var(--mute); }
 .rtwhy > button:hover { color: var(--ink); }
 .rtwt { margin-top: 6px; font-size: 12.5px; line-height: 1.65; color: var(--ink2); display: flex; flex-direction: column; gap: 6px; }
+
+/* 추가 기록 (followup/): its explorer row, its page and its form */
+.xg.fu .g { color: var(--dim); } .xg.fu .g.w { color: var(--work); }
+.xg.fu.on { background: var(--sel); color: var(--selink); font-weight: 600; }
+.fwait { flex: none; font: 600 10.5px/16px var(--sans); padding: 0 7px; border-radius: 8px; background: var(--workbg); color: var(--work-ink); border: 1px solid var(--workln); }
+.fupage { max-width: 900px; padding: 22px 32px 48px; display: flex; flex-direction: column; gap: 14px; }
+.fuhd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fuhd h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.fuhd h1 .c { font: 400 14px var(--mono); color: var(--mute); }
+.fuhd .sp { flex: 1; }
+.fulead { margin: -4px 0 0; color: var(--mute); font-size: 12.5px; }
+.fuempty { padding: 28px 0; color: var(--mute); }
+.fucard { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; }
+.fucard.wait { border-color: var(--workln); }
+.fuch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.fuch .t { font-size: 14px; overflow-wrap: anywhere; }
+.fuch .m { margin-left: auto; font: 11.5px var(--mono); color: var(--mute); white-space: nowrap; }
+.fuchip { flex: none; font-size: 11.5px; font-weight: 600; padding: 1px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper2); color: var(--ink2); }
+.fuchip.wait { background: var(--workbg); color: var(--work-ink); border-color: var(--workln); }
+.fuchip.done { background: var(--donebg); color: var(--done-ink); border-color: var(--doneln); }
+.fuchip.no { background: var(--badbg); color: var(--bad-ink); border-color: transparent; }
+.fubody.doc { padding: 0; gap: 8px; max-width: none; }
+.fubody.doc img { max-height: 360px; width: auto; }
+.fufiles { display: flex; gap: 6px; flex-wrap: wrap; }
+.fuatt { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 5px; background: var(--paper2); border: 1px solid var(--line); font: 11.5px var(--mono); color: var(--ink2); }
+.fuatt:hover { border-color: var(--nowln); color: var(--now-ink); }
+.funote { padding: 8px 10px; border-radius: 6px; background: var(--stbg); border: 1px solid var(--stln); color: var(--stink); font-size: 12.5px; line-height: 1.5; }
+.funote .t { color: var(--mute); font-family: var(--mono); font-size: 11.5px; }
+.fuacts { display: flex; gap: 4px; }
+.fuacts button { font-size: 12px; color: var(--mute); padding: 2px 8px; border-radius: 6px; }
+.fuacts button:hover { background: var(--hover); color: var(--ink); }
+.fuacts button.del:hover { color: var(--bad-ink); }
+.fuacts button.del.sure { background: var(--bad); color: var(--onacc); font-weight: 600; }
+.fusent .qcmd .qbtn { height: 30px; }
+.mbox.fubox { width: min(720px, 100%); padding: 24px 28px 20px; gap: 16px; }
+.fuhd2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.fuhd2 h2 { font-size: 18px; }
+.fuhd2 .qid { font-size: 14px; color: var(--mute); font-weight: 500; }
+.fukind { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.fuk { flex: 1; min-width: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-align: left; color: var(--ink2); }
+.fuk span { font-size: 12px; color: var(--mute); }
+.fuk:hover:not(:disabled) { border-color: var(--nowln); }
+.fuk.on { border-color: var(--now); background: var(--nowbg); color: var(--now-ink); }
+.fuk:disabled { opacity: .45; cursor: default; }
+.fukind .hint { flex-basis: 100%; }
+.fued { min-height: 180px; max-height: 40vh; }
+#futi { font-family: var(--sans); }

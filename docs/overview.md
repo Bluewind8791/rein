@@ -78,6 +78,7 @@ run의 산출물과 진행 상황은 로컬 프레임 페이지(`frame/server.js
 | `~/.claude/plugins/store/rein_*.json` | run 상태 |
 
 run 폴더 바로 아래에는 사람이 읽거나 쓰는 파일만 두고, 만들어지는 단계 번호를 앞에 붙입니다(`1-spec.md`, `1-mockup.html`, `2-build.html`, `5-checklist.md`, `6-land.md`, `7-retro.md`). 에이전트와 훅만 읽는 파일(설계 노트 `plan.md`, 판정 파일, trace 등)은 `agent/`에 모읍니다.
+run이 열린 뒤 들어온 회의·문의·추가 요청은 프레임의 「추가 기록」에서 `followup/`에 남깁니다. 첫 요청을 담은 `request.md`·`brief/`와 나눠 두어, 무엇이 나중에 들어왔는지가 보입니다.
 
 훅의 모든 결정은 `agent/trace.jsonl`에 남습니다 — [verification.md](./verification.md).
 

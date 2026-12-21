@@ -339,8 +339,9 @@ function summary(runDir, load, frame) {
 }
 
 // run subfolders whose files the person reads: planning documents copied at
-// spec, and files handed over at land. Listed as "<folder>/<file>".
-const SUBS = ["brief", "handoff"]
+// spec, files handed over at land, and the 추가 기록 with their files.
+// Listed as "<folder>/<file>".
+const SUBS = ["brief", "handoff", "followup"]
 
 function mtimeOf(p) {
   try { return Math.round(fs.statSync(p).mtimeMs) } catch { return null }
@@ -457,6 +458,26 @@ function imageRefs(body) {
   for (const m of body.matchAll(/!\[[^\]\n]*\]\(brief\/(request-\d+\.[a-z]+)\)/g)) if (!out.includes(m[1])) out.push(m[1])
   return out
 }
+
+// ---------- 추가 기록 (followup/) ----------
+
+// What reaches a run after it opened: a meeting, a question asked, a request
+// added. followup/records.json holds { next, records }; a record is
+// { n, title, body, kind, status, at, stage, by, files, note, doneAt }.
+// kind "apply" is for the session to apply to 1-spec.md (status pending,
+// then done or declined with its note); kind "keep" is kept as history
+// only and has no status. Its files sit beside it as <n>-<name>, the images
+// of its body as <n>-image-<k>.<ext>, the body naming each as
+// ![](followup/<n>-image-<k>.<ext>). A number is never given again.
+const FOLLOWUP = "followup"
+const FU_FILE = path.join(FOLLOWUP, "records.json")
+const FU_TITLE_MAX = 200
+const FU_KINDS = ["apply", "keep"]
+// an image of a body, as its number and k: kept off the names of added files
+const FU_IMAGE = /^(\d+)-image-(\d+)\.([a-z]+)$/
+const recordsOf = j => (j && Array.isArray(j.records) ? j.records : [])
+// a record the page may still change: a kept one always, one to apply until the session took it
+const fuOpen = r => r.kind === "keep" || r.status === "pending"
 
 // a rename tried again while Windows says EPERM or EBUSY (a virus scanner
 // holds a file just written), as writeAtomic does
@@ -611,6 +632,8 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
       land: readJson(path.join(runDir, "agent", "land.json")),
       // the person's comments on 1-mockup.html (agent/comments.json)
       comments: commentsOf(readJson(path.join(runDir, COMMENTS))),
+      // the 추가 기록 (followup/records.json)
+      followup: recordsOf(readJson(path.join(runDir, FU_FILE))),
       files: rootFiles(runDir),
       // when agent/e2e.md last changed: the checklist shows a failed check's
       // evidence from it, and a failure leaves 5-checklist.md as it was
@@ -947,6 +970,154 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
     json(res, 200, { ok: true, name, size: buf.length })
   }
 
+  // the run a 추가 기록 call names, with its records, or { code, error }
+  function fuRun(project, state, runId) {
+    if (![project, state, runId].every(s => typeof s === "string" && NAME_OK(s)) || !STATES.includes(state)) return { code: 400, error: "bad run" }
+    const runDir = path.join(ROOT, project, state, runId)
+    if (!isDir(runDir)) return { code: 404, error: "no run" }
+    const file = path.join(runDir, FU_FILE)
+    let j = {}
+    try { j = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) {
+      // a file that is there but cannot be read is not written over
+      if (e.code !== "ENOENT") return { code: 500, error: "records.json unreadable" }
+    }
+    const list = recordsOf(j)
+    // the next number: past every one given, also one only reserved by an upload
+    const next = Math.max(Number.isInteger(j.next) ? j.next : 1, ...list.map(r => (Number.isInteger(r.n) ? r.n + 1 : 1)))
+    return { runDir, dir: path.join(runDir, FOLLOWUP), file, j, list, next, closed: state !== "active" }
+  }
+
+  // the files of record n in followup/, temp files left out
+  const fuFiles = (dir, n) => listDir(dir).filter(d => d.isFile() && d.name.startsWith(`${n}-`) && !d.name.includes(TMP)).map(d => d.name)
+
+  // a record's body as saved, and its files: an image the body no longer
+  // shows is removed, and a reference to an image that is not there dropped
+  function fuBody(dir, n, body) {
+    const have = fuFiles(dir, n)
+    const ref = new RegExp(`!\\[[^\\]\\n]*\\]\\(followup\\/(${n}-image-\\d+\\.[a-z]+)\\)`, "g")
+    const shown = new Set()
+    const text = body
+      .replace(/\r\n/g, "\n")
+      .replace(ref, (m, name) => (have.includes(name) ? (shown.add(name), `![](followup/${name})`) : ""))
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+    for (const name of have) if (FU_IMAGE.test(name) && !shown.has(name)) fs.rmSync(path.join(dir, name), { force: true })
+    return { text, files: have.filter(name => !FU_IMAGE.test(name)).sort() }
+  }
+
+  // add, edit or delete a 추가 기록; discard the files of a number an upload
+  // reserved for a record never saved; unfile one file of a record
+  async function followup(req, res) {
+    if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
+    let b
+    // REQ_BODY_MAX counts characters, the body bytes: a Korean character is 3
+    try { b = JSON.parse(await readBody(req, REQ_BODY_MAX * 3 + 8 * 1024)) } catch { return json(res, 400, { error: "bad body" }) }
+    const { project, state, runId, op } = b || {}
+    const run = fuRun(project, state, runId)
+    if (run.error) return json(res, run.code, { error: run.error })
+    const { dir, file, j, list, next, closed } = run
+    const k = Number.isInteger(b.n) ? list.findIndex(r => r && r.n === b.n) : -1
+    // a number reserved by an upload and not yet saved
+    const reserved = Number.isInteger(b.n) && b.n >= 1 && b.n < next && k < 0
+    let out = null
+    if (op === "add" || op === "edit") {
+      const title = typeof b.title === "string" ? b.title.replace(/\s+/g, " ").trim() : ""
+      if (!title || title.length > FU_TITLE_MAX) return json(res, 400, { error: "bad title" })
+      if (typeof b.body !== "string" || !b.body.trim() || b.body.length > REQ_BODY_MAX) return json(res, 400, { error: "bad body text" })
+      if (!FU_KINDS.includes(b.kind)) return json(res, 400, { error: "bad kind" })
+      if (op === "add" && b.n !== undefined && !reserved) return json(res, 409, { error: "that number is not one reserved for a new record" })
+      if (op === "edit") {
+        if (k < 0) return json(res, 404, { error: "no record" })
+        if (!fuOpen(list[k])) return json(res, 409, { error: `the record is ${list[k].status}: it is not changed after the session took it` })
+      }
+      const was = op === "edit" ? list[k] : null
+      // a closed run takes nothing more to apply
+      if (b.kind === "apply" && closed && !(was && was.kind === "apply")) return json(res, 409, { error: "a closed run takes only records kept as history" })
+      const n = op === "edit" ? was.n : reserved ? b.n : next
+      const { text, files } = fuBody(dir, n, b.body)
+      if (!text) return json(res, 400, { error: "bad body text" })
+      const base = was || { n, at: new Date().toISOString(), stage: stageOf(run.runDir), by: "frame" }
+      const { status: _, ...rest } = base
+      out = { ...rest, title, body: text, kind: b.kind, ...(b.kind === "apply" ? { status: "pending" } : {}), files }
+      if (was) list[k] = out
+      else {
+        list.push(out)
+        j.next = Math.max(next, n + 1)
+      }
+    } else if (op === "delete") {
+      if (k < 0) return json(res, 404, { error: "no record" })
+      if (!fuOpen(list[k])) return json(res, 409, { error: `the record is ${list[k].status}: it is not deleted after the session took it` })
+      list.splice(k, 1)
+      for (const name of fuFiles(dir, b.n)) fs.rmSync(path.join(dir, name), { force: true })
+    } else if (op === "discard") {
+      if (!reserved) return json(res, 409, { error: "only a number reserved for a record never saved is discarded" })
+      for (const name of fuFiles(dir, b.n)) fs.rmSync(path.join(dir, name), { force: true })
+      return json(res, 200, { ok: true })
+    } else if (op === "unfile") {
+      if (!reserved && !(k >= 0 && fuOpen(list[k]))) return json(res, 409, { error: "the record is not changed" })
+      const name = b.name
+      if (typeof name !== "string" || !NAME_OK(name) || !name.startsWith(`${b.n}-`) || FU_IMAGE.test(name)) return json(res, 400, { error: "bad name" })
+      fs.rmSync(path.join(dir, name), { force: true })
+      if (k >= 0) out = list[k] = { ...list[k], files: (list[k].files || []).filter(x => x !== name) }
+    } else return json(res, 400, { error: "bad op" })
+    await writeAtomic(file, JSON.stringify({ ...j, next: Math.max(next, j.next || 0), records: list }, null, 2) + "\n")
+    json(res, 200, out ? { ok: true, record: out } : { ok: true })
+  }
+
+  // a file into a run's followup/ for record n: an image of the body
+  // (?image=1, named <n>-image-K by the server) or a file the person added
+  // (?name=, kept as <n>-<name>). Without n, a new number is reserved for a
+  // record not yet saved, and answered. One upload per run at a time, as for
+  // a request.
+  function fuUpload(url, req, res) {
+    const q = k => url.searchParams.get(k)
+    const run = fuRun(q("project"), q("state"), q("runId"))
+    if (run.error) return json(res, run.code, { error: run.error })
+    const key = run.dir
+    const p = (uploads.get(key) || Promise.resolve()).then(() => fuUploadOne(url, req, res)).catch(e => {
+      if (!res.headersSent) send(res, 500, "text/plain", String(e && e.message))
+    })
+    uploads.set(key, p)
+    p.then(() => { if (uploads.get(key) === p) uploads.delete(key) })
+    return p
+  }
+
+  async function fuUploadOne(url, req, res) {
+    const q = k => url.searchParams.get(k)
+    // read again: the upload before this one may have reserved a number
+    const run = fuRun(q("project"), q("state"), q("runId"))
+    if (run.error) return json(res, run.code, { error: run.error })
+    const { dir, file, j, list, next } = run
+    let n = null
+    if (q("n") !== null) {
+      n = /^[1-9]\d{0,5}$/.test(q("n")) ? Number(q("n")) : null
+      const rec = list.find(r => r && r.n === n)
+      if (n === null || n >= next || (rec && !fuOpen(rec))) return json(res, 409, { error: "the record is not changed" })
+    }
+    const image = q("image") === "1"
+    const ext = image ? IMAGE_EXT[(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase()] : null
+    const raw = q("name") || ""
+    if (image && !ext) return json(res, 415, { error: "not an image type this takes" })
+    if (!image) {
+      if (!NAME_OK(raw) || raw.length > 200 || raw.includes(TMP) || raw.startsWith(".")) return json(res, 400, { error: "bad name" })
+      if (/^image-\d+\.[^.]+$/i.test(raw)) return json(res, 400, { error: "names like image-1.png are kept for the body's images; rename the file" })
+    }
+    if (n === null) {
+      n = next
+      await writeAtomic(file, JSON.stringify({ ...j, next: n + 1, records: list }, null, 2) + "\n")
+    }
+    let name = `${n}-${raw}`
+    if (image) {
+      const nums = listDir(dir).map(d => FU_IMAGE.exec(d.name.replace(TMP, ""))).filter(m => m && Number(m[1]) === n).map(m => Number(m[2]))
+      name = `${n}-image-${Math.max(0, ...nums) + 1}.${ext}`
+    }
+    if (fs.existsSync(path.join(dir, name))) return json(res, 409, { error: "a file of that name is there already", n })
+    let buf
+    try { buf = await readBuf(req, UPLOAD_MAX) } catch { return json(res, 413, { error: "too large", n }) }
+    await writeAtomic(path.join(dir, name), buf)
+    json(res, 200, { ok: true, n, name, size: buf.length })
+  }
+
   // open a run file the page names by its /files/ URL on this PC
   async function open(req, res) {
     if (!/^application\/json\b/.test(req.headers["content-type"] || "")) return json(res, 415, { error: "json only" })
@@ -1024,6 +1195,11 @@ function makeView({ root, readOnly = false, recordOf = null, debounceMs = DEBOUN
         // a request is written on the PC whose sessions take it
         if (readOnly) return send(res, 405, "text/plain", "read only")
         return await (p === "/api/requests" ? requests(req, res) : upload(url, req, res))
+      }
+      if (req.method === "POST" && (p === "/api/followup" || p === "/api/followup/upload")) {
+        // the hub's page shows the records and writes none
+        if (readOnly) return send(res, 405, "text/plain", "read only")
+        return await (p === "/api/followup" ? followup(req, res) : fuUpload(url, req, res))
       }
       if (req.method === "POST" && p === "/api/run") {
         if (readOnly) return send(res, 405, "text/plain", "read only")
