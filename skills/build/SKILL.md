@@ -76,7 +76,7 @@ From the fifth failure since the spec was approved or the run was last moved wit
 
 ## Judgments that stand on files
 
-`1-spec.md` is frozen once approved, and `agent/plan.md` and the changed files once build passes. If one of them changes after that, the hook tells you once and the run stays where it is. To have the change judged, move the run with `mcp__rein__goto`: `spec` (approved again), `build` (built again), or `review` (the changed files reviewed again).
+`1-spec.md` is frozen once approved, and `agent/plan.md` and the changed files once build passes. If one of them changes after that, the hook tells you once and the run stays where it is. To have the change judged, move the run with `mcp__rein__goto`: `spec` (approved again; a change the user asked for themselves goes as the `rein:land` skill's "When the user asks for a change" says), `build` (built again), or `review` (the changed files reviewed again).
 
 ## Moving the run
 

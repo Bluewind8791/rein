@@ -96,7 +96,7 @@ A box the user checked before integration qa passed counts: the run then goes to
 
 ### When the user found a problem
 
-While the run waits, the user may tell you a screen does not work. Talk it through with them until it is clear what is wrong. Then write it at the end of `5-checklist.md`, under `## 찾은 문제`: each problem with the check it came from, what they did and what they saw. Once they agree it is a problem of the change, call `mcp__rein__advance` with `build로 보냄`. The run goes to `build` with `5-checklist.md` as what to fix, and its planner judges whether the design must change. Invoke the `rein:build` skill. After build, the next work qa writes a fresh checklist.
+While the run waits, the user may tell you a screen does not work. Talk it through with them until it is clear what is wrong. Then write it at the end of `5-checklist.md`, under `## 찾은 문제`: each problem with the check it came from, what they did and what they saw. Once they agree it is a problem of the change, call `mcp__rein__advance` with `build로 보냄`. The run goes to `build` with `5-checklist.md` as what to fix, and its planner judges whether the design must change. Invoke the `rein:build` skill. After build, the next work qa writes a fresh checklist. When what they want differs from `1-spec.md` rather than being a fault of the change, do as the `rein:land` skill's "When the user asks for a change" says instead of `build로 보냄`.
 
 If what they found is the environment or the data, not the code, there is nothing to send: once it is fixed they test again.
 

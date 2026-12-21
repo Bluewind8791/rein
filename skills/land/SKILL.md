@@ -95,6 +95,10 @@ Call `mcp__rein__advance` without `answer`. The hook checks that `6-land.md` exi
 - `The run is finished.`: the run is closed and its folder moved to `complete/`. Tell the user the staging is ready in each repository and give them the absolute path of `6-land.md` there, which the result names: they commit each repository with the message under its heading. If the result names handoff files, tell the user each file and what the design's `## 넘길 것` (`agent/plan.md`) says to do with it: they are not in any commit. Then invoke the `rein:retro` skill, as the result says.
 - `D144`: the run folder could not be moved (on Windows a file in it may be open in another program). Tell the user; once they have closed it, call `mcp__rein__advance` again.
 
+## When the user asks for a change
+
+When the user, seeing the result, asks for a change (a label, a message, a column name), their words are the decision: do not ask them to approve the spec again. If it differs from what `1-spec.md` says, call `mcp__rein__goto` with stage `spec` and their words in `said`, change only the lines it touches (the `## 요구사항` line, ending `변경: <what instead> (사용자, YYYY-MM-DD)`, and the completion line where it names it), then call `mcp__rein__goto` with stage `build` and the same `said`, and give their words to the planner. Otherwise `goto build` alone. Review, qa and integration qa then run on it as usual, and the commit is asked again here. A change that adds, removes or moves a part of a screen is not one of these: the to-be of `1-mockup.html` must be drawn again, so go to `spec` and have it approved again. Offer the user this way beside fixing it outside the run.
+
 ## Moving the run
 
 `mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it.

@@ -51,7 +51,7 @@ const Guide = (() => {
           todo: "없음", see: "통과하면 승인 요청 메시지. 「문서와 다르게 정한 것」과 미해결 질문이 함께 나옴", files: "—" },
         { who: "me", title: "읽고 /rein:build로 승인", sub: "run이 나를 기다림. 새 세션이면 /rein:build <slug>", side: [ring(5, "고칠 곳을 말하면 1-spec.md를 고치고 다시 채점")],
           what: "`/rein:build` 입력이 곧 승인입니다. 에이전트는 스스로 승인할 수 없습니다. 코드를 쓰기 전에 사람이 승인하는 것은 이 spec 하나이고, 승인된 `1-spec.md`는 고정됩니다.",
-          todo: "1-spec.md와 1-mockup.html을 읽고 /rein:build를 입력합니다. 고칠 점은 말로 합니다.", see: "프레임 run 탭에 「질문」 표시", files: "—", note: "승인 뒤 1-spec.md가 바뀌면 다시 승인받습니다." },
+          todo: "1-spec.md와 1-mockup.html을 읽고 /rein:build를 입력합니다. 고칠 점은 말로 합니다.", see: "프레임 run 탭에 「질문」 표시", files: "—", note: "승인 뒤 1-spec.md가 바뀌면 다시 승인받습니다. 결과를 보고 사용자가 직접 바꿔 달라고 한 것은 그 줄만 고쳐 build로 갑니다(화면 배치가 바뀌면 다시 승인)." },
       ],
     },
     {
