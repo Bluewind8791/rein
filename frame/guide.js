@@ -226,6 +226,7 @@ const Guide = (() => {
       `<section class="gcards" aria-label="단계 요약">${cards}</section>` +
       `<section class="gany" aria-label="언제든">` +
       `<div><b>새 세션에서 이어 가기</b><span>기다리는 단계의 명령 뒤에 slug를 붙입니다. <code>/rein:build order-list-filter</code></span></div>` +
+      `<div><b>추가 기록</b><span>run이 열린 뒤 들어온 회의 · 문의 · 추가 요청은 프레임의 「추가 기록」에 남기거나, 세션에 기록해 달라고 말합니다. 반영 필요 기록은 <code>/rein:followup order-list-filter</code>를 입력하면 메인 세션이 spec에 반영합니다. 승인 뒤라면 글자 · 메시지 같은 작은 변경은 그 줄만 고쳐 build로 보내고, 화면 부품이 바뀌면 spec에서 다시 승인받습니다.</span></div>` +
       `<div><b>보류 · 폐기 · 완료</b><span>멈추거나 그만두고 싶다고 말하면 메인 세션이 보류, 폐기, 완료(Rein 밖에서 반영함) 가운데 묻고 run을 정리합니다. 폐기는 워크트리와 브랜치도 지웁니다. 보류한 run은 새 세션에서 이어 갈 수 있습니다.</span></div>` +
       `</section></div>`
   }

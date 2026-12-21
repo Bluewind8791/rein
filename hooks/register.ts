@@ -17,6 +17,7 @@ import { afterSpec, clearSession, fromPortable, pastSpec, toPortable, type HubIn
 import { quoted } from "./lib/quote.ts"
 import { AS_IS, ASIS_FILE, asIsBlocks, joinMockup, type Sample, sampleApps, TOBE_FILE } from "./lib/mockup.ts"
 import { COMMENTS_FILE, commentsJson, handOverText, markOne, parseComments, sendDrafts, unmarked, type Comment } from "./lib/comments.ts"
+import { badName, FOLLOWUP_DIR, FOLLOWUP_FILE, followupsJson, markRecord, parseFollowups, TITLE_MAX, awaiting, type FollowupRecord, type Followups } from "./lib/followup.ts"
 import { KNOWLEDGE_FILE, knowledgeDescription, knowledgeDomains, knowledgeIndex, knowledgePointer, AS_IS_USE, PLAN_USE, STATUS_USE, WORKER_USE, type Knowledge } from "./lib/knowledge.ts"
 import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "./lib/rules.ts"
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
@@ -59,6 +60,7 @@ const PARK = "mcp__rein__park"
 const RESUME = "mcp__rein__resume"
 const GOTO = "mcp__rein__goto"
 const COMMENT = "mcp__rein__comment"
+const FOLLOWUP = "mcp__rein__followup"
 // where a prompt the user typed comes from; absent, the user's own too.
 const USER_ORIGINS = new Set<string>(["composer", "bridge", "sdk"])
 // the main session's AskUserQuestion is open: the frame shows the run as
@@ -126,6 +128,9 @@ const USER_LINES_JS = "const rl = require('readline').createInterface({ input: r
 // $.fs cannot rename either, so Node puts a temp file in place, again a few
 // times while Windows says EPERM or EBUSY (a reader holds the target).
 const RENAME_JS = "const fs = require('fs'); for (let i = 0; ; i++) { try { fs.renameSync(process.env.REIN_FROM, process.env.REIN_TO); break } catch (e) { if (i >= 5 || (e.code !== 'EPERM' && e.code !== 'EBUSY')) { try { fs.unlinkSync(process.env.REIN_FROM) } catch {} console.error(e.message); process.exit(1) } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1)) } }"
+// a file the main session attaches to a 추가 기록, copied as it is into
+// followup/ (never over a file there), up to the frame's upload limit.
+const COPY_JS = "const fs = require('fs'); const s = fs.statSync(process.env.REIN_SRC); if (!s.isFile()) { console.error('it is not a file'); process.exit(1) } if (s.size > 50 * 1024 * 1024) { console.error('it is over 50 MiB'); process.exit(1) } fs.mkdirSync(require('path').dirname(process.env.REIN_DEST), { recursive: true }); fs.copyFileSync(process.env.REIN_SRC, process.env.REIN_DEST, fs.constants.COPYFILE_EXCL)"
 const WRITE_BYTES_JS = "const fs = require('fs'); let b = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => { b += d }); process.stdin.on('end', () => { fs.mkdirSync(require('path').dirname(process.env.REIN_TO), { recursive: true }); fs.writeFileSync(process.env.REIN_TO, Buffer.from(b, 'base64')); const t = new Date(Number(process.env.REIN_MTIME)); fs.utimesSync(process.env.REIN_TO, t, t) })"
 // how each stage moves on, for the advance tool and its refusals.
 const MOVES = "How each stage moves on: spec, by mcp__rein__advance once rein:grader graded 1-spec.md as it is and every comment the user left on 1-mockup.html is marked with mcp__rein__comment: the run then waits for the user, who approves 1-spec.md by typing /rein:build (advance with 승인, D175); build, by advance once rein:worker wrote agent/deviations.md (the hook reads agent/plan.md, and no one is asked); review, by the rein:reviewer's review.md, after advance ran the config's precheck commands when it has any (one failing sends the run back to build) (a failure goes to build, or at the hidden cap stops the run in review for your decision, which advance takes); qa, by advance (the hook runs the qa commands: all pass moves on, once rein:impact wrote impact.md when e2e checks that passed before rest on files changed since, and with checks in the design's ## e2e 확인 the run then waits in qa-integration for the user; after a failure, qa.md reporting a code problem sends the run to build, or at the hidden cap stops it in qa for your decision, which advance takes; once the user fixed the environment advance takes their answer and reruns); qa-integration, while it waits (e2e: wait), by advance with the user's answer only: they tested by 5-checklist.md and checked every box (/rein:land; the run goes to land), want ego to run the checks (/rein:e2e), or found a problem (back to build); once a rein:ego-driver drove each check of the design's ## e2e 확인 and a rein:ego-judge judged it from the evidence (a check handed to the user, by advance with their answer), by the rein:reviewer's completion check in e2e.md (a halt, a failed check, or nothing left to commit, by advance with the decision; a failed completion check halts the run until goto moves it; a layout box of 5-checklist.md left empty halts it until advance takes the user's answer that they compared and checked it, or found a layout that differs); land, by advance once the planned files that changed are staged and 6-land.md is written, which closes the run (the user commits it themselves). In any stage the main session may move the run to any stage with mcp__rein__goto, on its own judgment or the user's. In any stage, to stop, put aside or abandon the run: mcp__rein__park (it says what it takes). Call mcp__rein__status to see where the run stands."
@@ -2626,7 +2631,10 @@ async function status($: EngineInterface, input: Record<string, unknown>): Promi
   const indexFile = `${c.dir}/${KNOWLEDGE_FILE}`
   if (index && (!(await $.fs.exists(indexFile)) || (await $.fs.read(indexFile)) !== `${index}\n`)) await $.fs.write(indexFile, `${index}\n`).catch(() => {})
   const waits = await waitsFor($, shown, c.dir)
-  const text = `${renderRun(shown)}${waits.length > 0 ? `\nwaits for the user: they type ${waits.join(" or ")}` : ""}${extra}\nrun directory: ${c.dir}${index ? `\n${knowledgePointer(known, indexFile)}` : ""}${after}`
+  // the 추가 기록 to apply, never handed over on their own (the user types /rein:followup)
+  const left = awaiting((await readFollowups($, c.dir).catch(() => undefined))?.records ?? []).map(r => `#${r.n}`)
+  const fu = left.length > 0 ? `\n추가 기록 waiting to be applied: ${left.join(", ")} (${c.dir}/${FOLLOWUP_FILE}; the rein:followup skill applies them)` : ""
+  const text = `${renderRun(shown)}${waits.length > 0 ? `\nwaits for the user: they type ${waits.join(" or ")}` : ""}${fu}${extra}\nrun directory: ${c.dir}${index ? `\n${knowledgePointer(known, indexFile)}` : ""}${after}`
   await trace($, run, { ev: "tool", stage: run.stage, tool: STATUS, input, decision: "allow", textLength: text.length, text: clip(text) })
   return { result: text }
 }
@@ -5575,10 +5583,16 @@ async function readComments($: EngineInterface, dir: string): Promise<Comment[]>
 
 async function writeComments($: EngineInterface, dir: string, comments: Comment[]): Promise<void> {
   const path = `${dir}/${COMMENTS_FILE}`
-  const tmp = `${path}.rein-tmp-${Math.random().toString(36).slice(2, 10)}`
   // keep the frame's other keys (its `next` number counter)
   const rest = (await $.fs.exists(path)) ? (JSON.parse(await $.fs.read(path)) as Record<string, unknown>) : {}
-  await $.fs.write(tmp, commentsJson(comments, rest))
+  await replaceFile($, path, commentsJson(comments, rest))
+}
+
+// a file the frame server also writes, put in place whole through a temp
+// file renamed over it.
+async function replaceFile($: EngineInterface, path: string, text: string): Promise<void> {
+  const tmp = `${path}.rein-tmp-${Math.random().toString(36).slice(2, 10)}`
+  await $.fs.write(tmp, text)
   const r = await $.process.run(["node", "-e", RENAME_JS], { env: { REIN_FROM: tmp, REIN_TO: path }, timeoutMs: 10_000 })
   if (r.exitCode !== 0) throw new Error(`${path} could not be replaced: ${r.stderr.trim()}`)
 }
@@ -5634,6 +5648,97 @@ async function markComment($: EngineInterface, input: Record<string, unknown>, a
   await trace($, run, { ev: "comment", stage: "spec", n, status, note: line })
   const left = unmarked(out.comments, "sent")
   return { result: `Marked comment #${n} ${status}.${left.length > 0 ? ` Still to mark: ${left.join(", ")}.` : " Every comment handed to you is marked."}` }
+}
+
+// the run's 추가 기록 (lib/followup.ts). The frame server writes
+// records.json too, as for comments; this session's own changes go one at a time.
+let followupQueue: Promise<unknown> = Promise.resolve()
+function followupJob<T>(job: () => Promise<T>): Promise<T> {
+  const p = followupQueue.then(job)
+  followupQueue = p.catch(() => {})
+  return p
+}
+
+async function readFollowups($: EngineInterface, dir: string): Promise<Followups> {
+  const path = `${dir}/${FOLLOWUP_FILE}`
+  if (!(await $.fs.exists(path))) return { next: 1, records: [], rest: {} }
+  try {
+    return parseFollowups(await $.fs.read(path))
+  } catch (err) {
+    throw new Error(`${path} cannot be read: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+// the main session adds a 추가 기록 the user asked it to record, or marks
+// one to apply done or declined once it took it (the rein:followup skill).
+// In this session's run only, which is open; a closed run takes records in
+// the frame, kept as history.
+async function followup($: EngineInterface, input: Record<string, unknown>, agentId: string | undefined): Promise<ToolCallResult> {
+  if (agentId !== undefined) return { deny: `${FOLLOWUP} is called only by the main session. Report to the main session and stop.` }
+  const run = await getRun($)
+  if (!run) return { deny: "this session has no run open. A run that is closed or put aside takes a 추가 기록 only in the frame, kept as history (보관): tell the user to add it there." }
+  const refuse = async (reason: string): Promise<ToolCallResult> => {
+    await trace($, run, { ev: "tool", stage: run.stage, tool: FOLLOWUP, decision: "deny", reason })
+    return { deny: `${reason} Nothing was written.` }
+  }
+  const dir = (await ctxOf($, run)).dir
+  const at = new Date(await $.clock.now()).toISOString()
+  if (input.op === "add") {
+    const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : ""
+    if (title === "" || title.length > TITLE_MAX) return refuse(`title is one line of up to ${TITLE_MAX} characters.`)
+    const body = typeof input.body === "string" ? input.body.replace(/\r\n/g, "\n").trim() : ""
+    if (body === "") return refuse("body is the record itself, in the user's words where you have them.")
+    const kind = input.kind
+    if (kind !== "apply" && kind !== "keep") return refuse("kind is apply (반영 필요: 1-spec.md takes it) or keep (보관: history the user reads, no agent reads it).")
+    const given = input.files ?? []
+    if (!Array.isArray(given) || !given.every(f => typeof f === "string" && f.trim() !== "")) return refuse("files is a list of paths of the files to attach.")
+    const root = slash(await $.session.root())
+    const sources = (given as string[]).map(f => resolve(slash(f.trim()), root))
+    const names = sources.map(f => f.slice(f.lastIndexOf("/") + 1))
+    const bad = names.map(badName).find(r => r !== undefined)
+    if (bad !== undefined) return refuse(bad)
+    if (new Set(names).size < names.length) return refuse("two of the files have the same name; a record keeps each name once.")
+    const out = await followupJob(async (): Promise<{ n: number } | { reason: string }> => {
+      const f = await readFollowups($, dir)
+      const n = f.next
+      const copied: string[] = []
+      for (const [i, src] of sources.entries()) {
+        const dest = `${dir}/${FOLLOWUP_DIR}/${n}-${names[i]}`
+        const r = await $.process.run(["node", "-e", COPY_JS], { env: { REIN_SRC: src, REIN_DEST: dest }, timeoutMs: 120_000 }).catch(err => ({ exitCode: 1, stderr: String(err) }))
+        if (r.exitCode !== 0) {
+          for (const done of copied) await $.process.run(["node", "-e", REMOVE_JS], { env: { REIN_TO: done }, timeoutMs: 30_000 }).catch(() => {})
+          return { reason: `${src} could not be copied: ${r.stderr.trim()}.` }
+        }
+        copied.push(dest)
+      }
+      const record: FollowupRecord = { n, title, body, kind, ...(kind === "apply" ? { status: "pending" as const } : {}), at, stage: run.stage, by: "session", files: names.map(x => `${n}-${x}`) }
+      await replaceFile($, `${dir}/${FOLLOWUP_FILE}`, followupsJson({ ...f, next: n + 1, records: [...f.records, record] }))
+      return { n }
+    })
+    if ("reason" in out) return refuse(out.reason)
+    await trace($, run, { ev: "followup", stage: run.stage, op: "add", n: out.n, kind, files: names.length })
+    return {
+      result: `Added 추가 기록 #${out.n}${kind === "apply" ? ", to apply. It waits for the rein:followup skill: invoke it when the user asks for it to be applied (they may also type /rein:followup)." : ", kept as history. No agent reads it."} The user sees it in the frame's 추가 기록.`,
+    }
+  }
+  if (input.op === "mark") {
+    const { n, status, note } = input
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) return refuse("n is the record's number (3 for #3).")
+    if (status !== "done" && status !== "declined") return refuse("status is done (applied) or declined (not applied).")
+    const line = typeof note === "string" ? note.trim() : ""
+    if (line === "" || /[\r\n]/.test(line)) return refuse("note is one line the user reads on the record: what changed for done, why not for declined.")
+    const out = await followupJob(async () => {
+      const f = await readFollowups($, dir)
+      const marked = markRecord(f.records, n, status, line, at)
+      if (marked.ok) await replaceFile($, `${dir}/${FOLLOWUP_FILE}`, followupsJson({ ...f, records: marked.records }))
+      return marked
+    })
+    if (!out.ok) return refuse(out.reason)
+    await trace($, run, { ev: "followup", stage: run.stage, op: "mark", n, status, note: line })
+    const left = awaiting(out.records).map(r => `#${r.n}`)
+    return { result: `Marked 추가 기록 #${n} ${status}.${left.length > 0 ? ` Still waiting to be applied: ${left.join(", ")}.` : " None is left waiting."}` }
+  }
+  return refuse("op is add (record what the user asked you to) or mark (a record to apply, once you took it).")
 }
 
 // rein:impact, while work qa waits for its judgment: it runs in the
@@ -5811,6 +5916,7 @@ function ownTool($: EngineInterface, tool: string, input: Record<string, unknown
   if (tool === RESUME) return resume($, input)
   if (tool === GOTO) return goTo($, input)
   if (tool === COMMENT) return markComment($, input, agentId)
+  if (tool === FOLLOWUP) return followup($, input, agentId)
   return undefined
 }
 
@@ -5908,6 +6014,25 @@ export const register: Register = (on) => {
           note: { type: "string", description: "One line the user reads on the card: what changed, or why not." },
         },
         required: ["n", "status", "note"],
+      },
+    })
+    await $.tool.register({
+      name: "followup",
+      description:
+        "Records and marks the 추가 기록 of this session's Rein run: meeting notes, inquiries and requests that came after the run opened, kept in its followup/ folder and shown in the frame. add records what the user asked you to record, with the files they name copied beside it: kind apply (반영 필요) waits until the rein:followup skill applies it to 1-spec.md, kind keep (보관) is history no agent reads. mark marks a record to apply once the rein:followup skill took it: done with one line on what changed, or declined with one line on why not; the user reads the line on the record.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["add", "mark"], description: "add: record something; mark: mark a record to apply." },
+          title: { type: "string", description: "add: the record's title, one line." },
+          body: { type: "string", description: "add: the record itself, in the user's words where you have them (Markdown)." },
+          kind: { type: "string", enum: ["apply", "keep"], description: "add: apply when 1-spec.md must take it, keep when it is history only." },
+          files: { type: "array", items: { type: "string" }, description: "add: absolute paths of files to attach; each is copied into followup/." },
+          n: { type: "integer", description: "mark: the record's number (3 for #3)." },
+          status: { type: "string", enum: ["done", "declined"], description: "mark: done when applied, declined when not." },
+          note: { type: "string", description: "mark: one line the user reads on the record: what changed, or why not." },
+        },
+        required: ["op"],
       },
     })
     // a run this session held before an update renamed the run files
@@ -6157,7 +6282,7 @@ export const register: Register = (on) => {
 
   on("tool.call", async ($, e, next) => {
     const { tool, tool_use_id, consent, agentId, ...input } = e as typeof e & Record<string, unknown>
-    const isOwn = [OPEN_RUN, ADVANCE, STATUS, PARK, RESUME, GOTO, COMMENT].includes(tool as string)
+    const isOwn = [OPEN_RUN, ADVANCE, STATUS, PARK, RESUME, GOTO, COMMENT, FOLLOWUP].includes(tool as string)
     // the run's decisions are the main session's to make.
     if (typeof agentId === "string" && [ADVANCE, PARK, RESUME, GOTO].includes(tool as string)) {
       return { deny: `D146: ${tool as string} is called only by the main session, not by a subagent. Report to the main session and stop.` }

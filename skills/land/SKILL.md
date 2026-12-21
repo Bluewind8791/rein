@@ -99,6 +99,8 @@ Call `mcp__rein__advance` without `answer`. The hook checks that `6-land.md` exi
 
 When the user, seeing the result, asks for a change (a label, a message, a column name), their words are the decision: do not ask them to approve the spec again. If it differs from what `1-spec.md` says, call `mcp__rein__goto` with stage `spec` and their words in `said`, change only the lines it touches (the `## 요구사항` line, ending `변경: <what instead> (사용자, YYYY-MM-DD)`, and the completion line where it names it), then call `mcp__rein__goto` with stage `build` and the same `said`, and give their words to the planner. Otherwise `goto build` alone. Review, qa and integration qa then run on it as usual, and the commit is asked again here. A change that adds, removes or moves a part of a screen is not one of these: the to-be of `1-mockup.html` must be drawn again, so go to `spec` and have it approved again. Offer the user this way beside fixing it outside the run.
 
+A request the user left in the frame as a 추가 기록 to apply (status shows `추가 기록 waiting to be applied:`) goes the same way, through the `rein:followup` skill.
+
 ## Moving the run
 
 `mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it.
