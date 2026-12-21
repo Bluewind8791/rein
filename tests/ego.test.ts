@@ -196,6 +196,7 @@ describe("the ego path's pieces", () => {
     expect(judge).toContain("Add one more part, `레이아웃`")
     expect(judge).toContain("wider than its widest content plus 60px")
     expect(judge).toContain("differ by more than 3px")
+    expect(judge).toContain("a grid that scrolls sideways, its scrollbar on the shot, is not a defect")
     expect(judge).toContain("Judge only what the expected parts say appears or changes on the screen (a new or changed field, button, column, link); an element the task only uses (clicks, fills, uploads into) keeps the size and columns it had before this change, so note its defect in its line without failing it. When the expected parts name nothing on the screen, `레이아웃` is 통과.")
     expect(judge).not.toContain("Judge only the elements the task or the expected parts are about")
     expect(judge).toContain("only about a printed or downloaded file, `레이아웃` is 통과")
