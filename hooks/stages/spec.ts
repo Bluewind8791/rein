@@ -279,7 +279,7 @@ export function gradeSummary(grades: Grade[], specText: string): string {
   const head = `D175: 1-spec.md graded: ambiguity ${grade.ambiguity} (passes at ${THRESHOLD} or less). Scores: ${scores}.`
   if (passes(grade, specText)) {
     const open = undecided(specText)
-    if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림. In the next question's opening line, tell the user the grade passes, ${open.length} decision(s) are left, and 「충분」 puts the rest off to \`## 미해결 질문\`; then ask them from the frontier, up to three lines in one call when none rests on another, before approval; advance refuses until each is decided or put off (미룸).`
+    if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림. Ask them from the frontier, up to three lines in one call when none rests on another, before approval; advance refuses until each is decided or put off (미룸).`
     return `${head} It passes. Tell the user, then call mcp__rein__advance.`
   }
   const facts = grade.dims.filter(d => isFact(d.name) && d.gap)
