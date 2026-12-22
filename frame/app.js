@@ -3665,10 +3665,11 @@ function renderFollowup(run, a) {
   const lead = `<p class="fulead">run이 열린 뒤 더한 회의·문의·추가 요청입니다. 「반영 필요」는 전송하면 메인 세션이 1-spec에 반영합니다.` +
     (active || ro ? "" : " 닫힌 run에는 「보관」 기록만 더합니다.") + `</p>`
   const sent = fuSent && fuSent.id === runId(run) ? fuSentCard(run) : ""
-  const cards = recs.length ? recs.map((x) => fuCard(run, x)).join("") : `<div class="fuempty">아직 기록이 없습니다.${ro ? "" : " 회의 내용, 문의, 추가 요청을 「+ 기록 추가」로 남기세요."}</div>`
+  const cards = recs.length ? `<div class="futl">${recs.map((x) => fuCard(run, x)).join("")}</div>` : `<div class="fuempty">아직 기록이 없습니다.${ro ? "" : " 회의 내용, 문의, 추가 요청을 「+ 기록 추가」로 남기세요."}</div>`
   setHTML(main, crumb(run, a, "fu") + `<div class="pane"><div class="fupage">${head}${lead}${sent}${cards}</div></div>`)
 }
 
+// a record on the timeline: when it was added, its number on the line, its card
 function fuCard(run, x) {
   const [cls, label] = x.kind === "keep" ? ["keep", "보관"] : FU_STATUS[x.status] || FU_STATUS.pending
   const href = linkHref(run)
@@ -3676,16 +3677,17 @@ function fuCard(run, x) {
     const [act, how] = fileAct(name)
     return `<a class="fuatt" href="${fileUrl(run, `followup/${name}`)}" ${act} title="${how}">${esc(fuName(x, name))}</a>`
   }).join("")
-  const by = x.by === "session" ? " · 세션이 적음" : ""
+  const [day, time] = fmtDate(x.at).split(" ")
+  const when = `<b>${day}</b>` + [time, x.stage && `${esc(shortOf(x.stage))} 중`, x.by === "session" && "세션이 적음"].filter(Boolean).map((s) => `<span>${s}</span>`).join("")
   const note = x.note ? `<div class="funote"><b>Rein</b> · ${Md.inline(String(x.note), { href })}${x.doneAt ? ` <span class="t">(${fmtDate(x.doneAt)})</span>` : ""}</div>` : ""
   const key = `${runId(run)}/${x.n}`
   const acts = !ro && fuOpenRec(x)
     ? `<div class="fuacts"><button type="button" data-fuedit="${x.n}">고치기</button><button type="button" class="del${fuDel === key ? " sure" : ""}" data-fudel="${x.n}">${fuDel === key ? "정말 지우기?" : "지우기"}</button></div>`
     : ""
-  return `<div class="fucard ${cls}"><div class="fuch"><span class="fuchip ${cls}">${label}</span><b class="t">${esc(x.title || "")}</b>` +
-    `<span class="m">#${x.n} · ${fmtDate(x.at)}${x.stage ? ` · ${esc(shortOf(x.stage))} 중` : ""}${by}</span></div>` +
+  return `<div class="furec"><div class="fuwhen">${when}</div><div class="fuline"><span class="fun ${cls}">#${x.n}</span></div>` +
+    `<div class="fucard"><div class="fuch"><b class="t">${esc(x.title || "")}</b><span class="fuchip ${cls}">${label}</span></div>` +
     `<div class="fubody doc">${Md.render(String(x.body || ""), { href })}</div>` +
-    (files ? `<div class="fufiles">${files}</div>` : "") + note + acts + `</div>`
+    (files ? `<div class="fufiles">${files}</div>` : "") + note + acts + `</div></div>`
 }
 
 // the command to paste into a session, after it was copied
