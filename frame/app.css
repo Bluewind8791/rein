@@ -1060,7 +1060,6 @@ a.th:hover { text-decoration: none; border-color: var(--now); }
 .fuk:disabled { opacity: .45; cursor: default; }
 .fukind .hint { flex-basis: 100%; }
 .fued { min-height: 180px; max-height: 40vh; }
-#futi { font-family: var(--sans); }
 @media (max-width: 760px) {
   .fupage { padding: 18px 16px 32px; }
   .furec { grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; }

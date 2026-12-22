@@ -134,7 +134,7 @@ function readFrame(dir: string): { stage?: string; state?: string } | undefined 
 
 // a record to apply, added as the user adds it in the frame: through the
 // frame server the hook started for this home
-async function addRecord(home: string, dir: string, fu: { title: string; body: string }): Promise<void> {
+async function addRecord(home: string, dir: string, fu: { body: string }): Promise<void> {
   const server = JSON.parse(readFileSync(join(home, ".rein", "frame", "server.json"), "utf8")) as { port: number }
   const [state, project] = [basename(join(dir, "..")), basename(join(dir, "..", ".."))]
   const res = await fetch(`http://127.0.0.1:${server.port}/api/followup`, {
@@ -145,10 +145,10 @@ async function addRecord(home: string, dir: string, fu: { title: string; body: s
   if (!res.ok) throw new Error(`the frame server refused the record: ${res.status} ${await res.text()}`)
 }
 
-function recordOf(dir: string, title: string): { kind: string; status?: string } | undefined {
+function recordOf(dir: string, body: string): { kind: string; status?: string } | undefined {
   try {
-    const j = JSON.parse(readFileSync(join(dir, "followup", "records.json"), "utf8")) as { records: { title: string; kind: string; status?: string }[] }
-    return j.records.find(r => r.title === title)
+    const j = JSON.parse(readFileSync(join(dir, "followup", "records.json"), "utf8")) as { records: { body: string; kind: string; status?: string }[] }
+    return j.records.find(r => r.body === body)
   } catch {
     return undefined
   }
@@ -184,7 +184,7 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
 
   const dir = join(EVAL, "cases", caseName)
   const fuFile = join(dir, "followup.json")
-  const fu = existsSync(fuFile) ? (JSON.parse(readFileSync(fuFile, "utf8")) as { title: string; body: string }) : undefined
+  const fu = existsSync(fuFile) ? (JSON.parse(readFileSync(fuFile, "utf8")) as { body: string }) : undefined
   const request = readFileSync(join(dir, "request.md"), "utf8").trim()
   const intent = readFileSync(join(dir, "intent.md"), "utf8")
   const env = envFor(home)
@@ -285,7 +285,7 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
         } else break
       }
       const run = findRun(home)
-      const rec = run && recordOf(run.dir, fu.title)
+      const rec = run && recordOf(run.dir, fu.body)
       if (rec) followup = rec.status ?? rec.kind
     } else {
       await drive(`/rein:autopilot ${request}`)

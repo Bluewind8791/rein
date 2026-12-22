@@ -14,7 +14,7 @@ export type FollowupStatus = "pending" | "done" | "declined"
 
 export type FollowupRecord = {
   n: number
-  title: string
+  title: string // "" on a frame's record the frame server has not titled (yet)
   body: string
   kind: FollowupKind
   status?: FollowupStatus // a record to apply only

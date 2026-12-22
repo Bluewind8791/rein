@@ -558,13 +558,13 @@ test("the hub's page moves and deletes nothing", async t => {
 
 // a view over a temp root with an active run proj/order0101 in build and a
 // completed one proj/coupon0101, and the 추가 기록 API
-async function followupOn(t, { readOnly = false } = {}) {
+async function followupOn(t, { readOnly = false, titler = async () => "" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rein-view-"))
   for (const run of ["active/order0101", "complete/coupon0101"]) {
     fs.mkdirSync(path.join(root, "proj", run, "agent"), { recursive: true })
     fs.writeFileSync(path.join(root, "proj", run, "agent", "frame.json"), JSON.stringify({ stage: "build" }))
   }
-  const view = makeView({ root, readOnly })
+  const view = makeView({ root, readOnly, titler })
   const server = http.createServer(view.handle)
   await new Promise(r => server.listen(0, "127.0.0.1", r))
   t.after(() => {
@@ -594,14 +594,21 @@ async function followupOn(t, { readOnly = false } = {}) {
   return { root, op, up, dir, listed, CLOSED: { project: "proj", state: "complete", runId: "coupon0101" } }
 }
 
-const REC = { title: "회의: 기간 기본값", body: "기본값을 이번 달 1일로", kind: "apply" }
+const REC = { body: "기본값을 이번 달 1일로", kind: "apply" }
+
+// a titler answered by hand: asked holds each body it was given, with its answer
+function heldTitler() {
+  const asked = []
+  return { asked, titler: text => new Promise((resolve, reject) => asked.push({ text, resolve, reject })) }
+}
+const settle = () => new Promise(r => setTimeout(r, 20))
 
 test("a 추가 기록 is added with its number, stage and status, and shown in the run list", async t => {
   const v = await followupOn(t)
   const a = await v.op({ op: "add", ...REC })
   assert.strictEqual(a.code, 200)
-  assert.deepStrictEqual({ ...a.body.record, at: null }, { n: 1, at: null, stage: "build", by: "frame", title: REC.title, body: REC.body, kind: "apply", status: "pending", files: [] })
-  const b = await v.op({ op: "add", title: "통화 메모", body: "다음 run에서", kind: "keep" })
+  assert.deepStrictEqual({ ...a.body.record, at: null }, { n: 1, at: null, stage: "build", by: "frame", title: "", body: REC.body, kind: "apply", status: "pending", files: [] })
+  const b = await v.op({ op: "add", body: "다음 run에서", kind: "keep" })
   assert.strictEqual(b.body.record.n, 2)
   assert.strictEqual(b.body.record.status, undefined)
   assert.deepStrictEqual(v.listed().map(r => r.n), [1, 2])
@@ -611,12 +618,57 @@ test("a 추가 기록 is added with its number, stage and status, and shown in t
 test("a 추가 기록 is edited and deleted while open, and its number is not given again", async t => {
   const v = await followupOn(t)
   await v.op({ op: "add", ...REC })
-  const e = await v.op({ op: "edit", n: 1, ...REC, title: "  회의:\n 기간  ", kind: "keep" })
-  assert.strictEqual(e.body.record.title, "회의: 기간")
+  const e = await v.op({ op: "edit", n: 1, ...REC, body: "  기본값을\r\n30일로  ", kind: "keep" })
+  assert.strictEqual(e.body.record.body, "기본값을\n30일로")
   assert.strictEqual(e.body.record.status, undefined)
   assert.strictEqual((await v.op({ op: "delete", n: 1 })).code, 200)
   assert.strictEqual((await v.op({ op: "add", ...REC })).body.record.n, 2)
   assert.strictEqual((await v.op({ op: "delete", n: 1 })).code, 404)
+})
+
+test("a saved record is titled from its body once the model answers, and the save does not wait", async t => {
+  const h = heldTitler()
+  const v = await followupOn(t, h)
+  await v.up("image=1", "png", "image/png")
+  assert.strictEqual((await v.op({ op: "add", n: 1, kind: "keep", body: "기간 문의\n\n![](followup/1-image-1.png)" }, v.CLOSED)).code, 409)
+  assert.strictEqual((await v.op({ op: "add", n: 1, kind: "keep", body: "기간 문의\n\n![](followup/1-image-1.png)" })).body.record.title, "")
+  assert.deepStrictEqual(h.asked.map(a => a.text), ["기간 문의"])
+  await v.op({ op: "add", ...REC })
+  h.asked[0].resolve("  고객 문의:  조회 기간\n설명 한 줄\n")
+  await settle()
+  assert.deepStrictEqual(v.listed().map(r => r.title), ["고객 문의: 조회 기간", ""])
+  // no answer, or one too long for a title, leaves it without one
+  h.asked[1].resolve("가".repeat(201))
+  await settle()
+  assert.strictEqual(v.listed()[1].title, "")
+})
+
+test("an edit titles a record anew only when its body changed or it has no title", async t => {
+  const h = heldTitler()
+  const v = await followupOn(t, h)
+  await v.op({ op: "add", ...REC })
+  // the body changed while the model read the first one: its answer is dropped
+  await v.op({ op: "edit", n: 1, ...REC, body: "기본값을 30일로" })
+  h.asked[0].resolve("1일로")
+  await settle()
+  assert.strictEqual(v.listed()[0].title, "")
+  h.asked[1].resolve("30일로")
+  await settle()
+  assert.strictEqual((await v.op({ op: "edit", n: 1, body: "기본값을 30일로", kind: "keep" })).body.record.title, "30일로")
+  assert.strictEqual(h.asked.length, 2)
+  assert.strictEqual((await v.op({ op: "edit", n: 1, body: "기본값을 7일로", kind: "keep" })).body.record.title, "")
+  h.asked[2].reject(new Error("no claude"))
+  await settle()
+  await v.op({ op: "edit", n: 1, body: "기본값을 7일로", kind: "keep" })
+  assert.strictEqual(h.asked.length, 4)
+  // a record deleted meanwhile stays deleted, and a body of images only is not asked about
+  await v.op({ op: "delete", n: 1 })
+  h.asked[3].resolve("7일로")
+  await settle()
+  assert.deepStrictEqual(v.listed(), [])
+  await v.up("image=1", "png", "image/png")
+  await v.op({ op: "add", n: 2, kind: "keep", body: "![](followup/2-image-1.png)" })
+  assert.strictEqual(h.asked.length, 4)
 })
 
 test("a record to apply is locked once the session took it; a kept one is not", async t => {
@@ -645,7 +697,6 @@ test("a closed run takes only records kept as history", async t => {
 
 test("a malformed 추가 기록 is refused", async t => {
   const v = await followupOn(t)
-  assert.strictEqual((await v.op({ op: "add", ...REC, title: " " })).code, 400)
   assert.strictEqual((await v.op({ op: "add", ...REC, body: "" })).code, 400)
   assert.strictEqual((await v.op({ op: "add", ...REC, kind: "later" })).code, 400)
   assert.strictEqual((await v.op({ op: "add", ...REC, n: 5 })).code, 409)

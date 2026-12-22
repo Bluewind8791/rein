@@ -25,7 +25,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
 
 ## Reading the records
 
-Read `followup/records.json` and take every record with `kind: apply` and `status: pending`. For each, read its `title` and `body`, each image the body shows (`![](followup/<n>-image-<k>.png)`, a path relative to the run folder), and each file in its `files` (in `followup/`). The `stage` is where the run stood when it was added.
+Read `followup/records.json` and take every record with `kind: apply` and `status: pending`. For each, read its `title` and `body`, each image the body shows (`![](followup/<n>-image-<k>.png)`, a path relative to the run folder), and each file in its `files` (in `followup/`). The title of a record added in the frame is a model's, written from the body, and may be empty: the body is what the user said. The `stage` is where the run stood when it was added.
 
 A file that is a new edition of a planning document `1-spec.md` already names on an `원본:` line: copy it into `brief/` under a name of its own (keep the old copy), add an `원본:` block for it in `## 요구사항` as the `rein:spec` skill says, and write the lines its changes bring under it. A planning document the run did not have before is handled the same way. Other files (minutes, mail) are read, not copied.
 

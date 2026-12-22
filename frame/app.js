@@ -3637,6 +3637,12 @@ const FU_LINE = /^!\[[^\]\n]*\]\(followup\/(\d+-image-\d+\.[a-z]+)\)$/
 const fuFig = (f, name) => figHtml(fileUrl(f, `followup/${name}`), name)
 // a record's file as the person named it: without its "<n>-"
 const fuName = (x, name) => name.slice(String(x.n).length + 1)
+// a record's title; the first line of its body until the server has titled it, or when it could not
+const fuTitle = (x) => {
+  if (x.title) return x.title
+  const line = String(x.body || "").split("\n").map((l) => l.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/^[\s#>*-]+/, "").replace(/\*\*/g, "").trim()).find(Boolean) || "이미지"
+  return line.length > 60 ? `${line.slice(0, 60)}…` : line
+}
 const FU_STATUS = { pending: ["wait", "반영 대기"], done: ["done", "반영됨"], declined: ["no", "반영 안 함"] }
 
 // the explorer's row of the 추가 기록, under the request
@@ -3685,7 +3691,7 @@ function fuCard(run, x) {
     ? `<div class="fuacts"><button type="button" data-fuedit="${x.n}">고치기</button><button type="button" class="del${fuDel === key ? " sure" : ""}" data-fudel="${x.n}">${fuDel === key ? "정말 지우기?" : "지우기"}</button></div>`
     : ""
   return `<div class="furec"><div class="fuwhen">${when}</div><div class="fuline"><span class="fun ${cls}">#${x.n}</span></div>` +
-    `<div class="fucard"><div class="fuch"><b class="t">${esc(x.title || "")}</b><span class="fuchip ${cls}">${label}</span></div>` +
+    `<div class="fucard"><div class="fuch"><b class="t">${esc(fuTitle(x))}</b><span class="fuchip ${cls}">${label}</span></div>` +
     `<div class="fubody doc">${Md.render(String(x.body || ""), { href })}</div>` +
     (files ? `<div class="fufiles">${files}</div>` : "") + note + acts + `</div></div>`
 }
@@ -3761,9 +3767,8 @@ function openFu(run, rec = null) {
   const closed = f.state !== "active"
   d.innerHTML = `<div class="mbox fubox" role="dialog" aria-modal="true" aria-labelledby="fuh">
   <div class="fuhd2"><h2 id="fuh">${rec ? `추가 기록 고치기 <span class="mono qid">#${rec.n}</span>` : "추가 기록 쓰기"}</h2><span class="mono hint">${esc(f.slug)} · ${closed ? STATUS[f.state === "complete" ? "done" : f.state] : `${esc(f.stage)} 중`}</span></div>
-  <div class="qf"><label for="futi">제목 <span class="star">*</span></label><input id="futi" maxlength="200" autocomplete="off" placeholder="고객 문의: 조회 기간은 최대 1년" value="${esc(rec ? rec.title : "")}"></div>
   <div class="qf"><span class="lb">구분</span><div class="fukind" id="fukind"></div></div>
-  <div class="qf"><span class="lb" id="fuedl">본문 <span class="star">*</span></span>
+  <div class="qf"><span class="lb" id="fuedl">본문 <span class="star">*</span> <span class="opt">제목은 저장한 뒤 본문을 읽고 자동으로 붙습니다</span></span>
     <div class="qed fued" id="fued" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fuedl" data-ph="회의에서 정한 것, 문의 내용, 더할 요청을 적어 주세요. 캡처는 그 자리에 Ctrl+V로 붙여 넣습니다.">${rec ? bodyHtml(f, rec.body || "", FU_LINE, fuFig) : ""}</div>
     <div class="qtools"><span><kbd>Ctrl</kbd>+<kbd>V</kbd> 커서 자리에 이미지 넣기</span><span>이미지 파일을 본문으로 끌어 놓아도 됩니다</span></div></div>
   <div class="qf"><span class="lb">첨부 파일 <span class="opt">선택 · 회의록, 문의 메일 등</span></span>
@@ -3775,14 +3780,14 @@ function openFu(run, rec = null) {
   drawFuKind()
   drawFuFiles()
   drawFuBar()
-  $("futi").focus()
+  $("fued").focus()
 }
 
 function drawFuKind() {
   const f = fu
   const closed = f.state !== "active"
   setHTML($("fukind"), `<button type="button" class="fuk${f.kind === "apply" ? " on" : ""}" data-fukind="apply"${closed && !(f.rec && f.rec.kind === "apply") ? " disabled" : ""}><b>반영 필요</b><span>전송하면 메인 세션이 1-spec에 반영합니다</span></button>` +
-    `<button type="button" class="fuk${f.kind === "keep" ? " on" : ""}" data-fukind="keep"><b>보관</b><span>이력으로만 남깁니다. 에이전트는 읽지 않습니다</span></button>` +
+    `<button type="button" class="fuk${f.kind === "keep" ? " on" : ""}" data-fukind="keep"><b>보관</b><span>이력으로만 남깁니다. run의 에이전트는 읽지 않습니다</span></button>` +
     (closed ? `<span class="hint">닫힌 run에는 「보관」 기록만 더합니다.</span>` : ""))
 }
 
@@ -3798,11 +3803,11 @@ function drawFuFiles() {
 function drawFuBar() {
   const f = fu
   const e = $("fued")
-  const ok = $("futi").value.trim() !== "" && editorBody(e, "followup").trim() !== ""
+  const ok = editorBody(e, "followup").trim() !== ""
   const wait = f.busy || f.up > 0
   // the session is sent only a record to apply, and only in an active run
   const send = f.kind === "apply" && f.state === "active"
-  const why = f.err ? `<span class="why bad">${esc(f.err)}</span>` : !ok ? `<span class="why">제목과 본문을 쓰면 저장할 수 있습니다.</span>` : `<span class="why"></span>`
+  const why = f.err ? `<span class="why bad">${esc(f.err)}</span>` : !ok ? `<span class="why">본문을 쓰면 저장할 수 있습니다.</span>` : `<span class="why"></span>`
   setHTML($("fubar"), `<button type="button" class="qbtn" data-fucancel${f.busy ? " disabled" : ""}>취소</button><span class="sp"></span>${why}` +
     `<button type="button" class="qbtn${send ? "" : " pri"}" data-fusave${!ok || wait ? " disabled" : ""}>저장</button>` +
     (send ? `<button type="button" class="qbtn pri" data-fusave="send"${!ok || wait ? " disabled" : ""}>저장하고 Claude에게 전송</button>` : ""))
@@ -3834,7 +3839,7 @@ async function saveFu(send) {
   f.err = null
   drawFuBar()
   try {
-    await postFu(f, { op: f.rec ? "edit" : "add", ...(f.n ? { n: f.n } : {}), title: $("futi").value, body: editorBody($("fued"), "followup"), kind: f.kind })
+    await postFu(f, { op: f.rec ? "edit" : "add", ...(f.n ? { n: f.n } : {}), body: editorBody($("fued"), "followup"), kind: f.kind })
   } catch (e) {
     f.busy = false
     f.err = `저장하지 못했습니다. ${e.message}`
