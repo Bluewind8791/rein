@@ -3531,10 +3531,32 @@ $("reqs").addEventListener("change", (e) => {
   }
 })
 
+// the text nodes of a pasted html, each with whether it is bold there: the
+// nearest font-weight set inline decides, before the <b> or <strong> around it
+function boldRuns(html) {
+  const bold = (el) => {
+    for (; el; el = el.parentElement) {
+      const w = el.style ? el.style.fontWeight : ""
+      if (w) return /^bold/.test(w) || Number(w) >= 600
+      if (/^(B|STRONG)$/.test(el.nodeName)) return true
+    }
+    return false
+  }
+  const d = new DOMParser().parseFromString(html, "text/html")
+  const walk = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT)
+  const runs = []
+  while (walk.nextNode()) {
+    const el = walk.currentNode.parentElement
+    if (!/^(STYLE|SCRIPT)$/.test(el.nodeName)) runs.push({ s: walk.currentNode.nodeValue, bold: bold(el) })
+  }
+  return runs
+}
+
 // paste and drop into a body editor (#<ed>) and its file box (#<box>) under
-// root: an image goes in at the caret, text as text only, a file into the
-// box. h.ready(edit) says whether the form takes files (and, with edit,
-// whether the editor takes them now); h.images(files, range), h.files(files).
+// root: an image goes in at the caret, text as text only (pasted bold as
+// **bold**), a file into the box. h.ready(edit) says whether the form takes
+// files (and, with edit, whether the editor takes them now);
+// h.images(files, range), h.files(files).
 function wireEditor(root, ed, box, h) {
   root.addEventListener("paste", (e) => {
     if (!e.target.closest || !e.target.closest(`#${ed}`)) return
@@ -3543,7 +3565,8 @@ function wireEditor(root, ed, box, h) {
     const imgs = [...(e.clipboardData ? e.clipboardData.files : [])].filter((f) => f.type.startsWith("image/"))
     if (imgs.length) return h.images(imgs, caretRange())
     const text = e.clipboardData ? e.clipboardData.getData("text/plain") : ""
-    if (text) document.execCommand("insertText", false, text)
+    const html = text ? e.clipboardData.getData("text/html") : ""
+    if (text) document.execCommand("insertText", false, html ? Md.bold(text, boldRuns(html)) : text)
   })
   const zone = (e) => (e.target.closest ? e.target.closest(`#${box}, #${ed}`) : null)
   root.addEventListener("dragover", (e) => {

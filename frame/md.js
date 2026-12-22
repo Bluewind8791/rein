@@ -9,6 +9,8 @@
 //   ctx.checkable    -> true when checkboxes can be clicked
 //   ctx.item(text, lines) -> optional; for a list item without its own
 //                       checkbox, [text, html] to show text and html after it
+// Md.bold(text, runs) -> text with ** around what is bold in runs, the same
+//                       text in pieces ({ s, bold }), whose spaces may differ
 // Each checkbox carries data-line, its 1-based line number in src.
 const Md = (() => {
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }
@@ -219,5 +221,40 @@ const Md = (() => {
     return t ? t[0] + head + body.slice(t[0].length) : head + body
   }
 
-  return { render, esc, inline }
+  function bold(text, runs) {
+    const at = [] // where each character that is not a space stands in text
+    for (let i = 0; i < text.length; i++) if (/\S/.test(text[i])) at.push(i)
+    const solid = at.map((i) => text[i]).join("")
+    const on = new Set()
+    let from = 0
+    for (const r of runs) {
+      const s = r.s.replace(/\s+/g, "")
+      const k = s ? solid.indexOf(s, from) : -1
+      if (k < 0) continue
+      from = k + s.length
+      if (r.bold) for (let i = k; i < from; i++) on.add(at[i])
+    }
+    let pos = 0
+    return text.split("\n").map((line) => {
+      const start = pos
+      pos += line.length + 1
+      if (line.includes("**")) return line // marked in the text itself
+      let out = ""
+      let open = false
+      let gap = "" // spaces after a bold character: inside the bold only when more follows
+      for (let i = 0; i < line.length; i++) {
+        if (/\s/.test(line[i])) { gap += line[i]; continue }
+        const b = on.has(start + i)
+        if (open && !b) out += "**"
+        out += gap
+        if (!open && b) out += "**"
+        out += line[i]
+        open = b
+        gap = ""
+      }
+      return out + (open ? "**" : "") + gap
+    }).join("\n")
+  }
+
+  return { render, esc, inline, bold }
 })()
