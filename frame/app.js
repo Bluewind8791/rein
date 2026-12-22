@@ -10,8 +10,8 @@ const TAB_ST = { ask: "질문", halt: "멈춤" }
 // the status card crab's mood (crab.js)
 const CRAB = { run: "stab", ask: "angry", halt: "scowl", done: "happy", defer: "content", drop: "content" }
 const CARD = { run: "", ask: "ask", halt: "halt", done: "done", defer: "held", drop: "held" }
-// files every run is expected to write, shown dimmed until they exist
-const EXPECTED = { "1-spec": "spec", "2-build": "build", "5-checklist": "e2e", "6-land": "land" }
+// what the explorer calls a stage's file, before its name
+const DOC_KO = { request: "요청", "1-mockup": "목업", "1-spec": "명세", "2-plan": "설계", "2-build": "구현 diff", "5-checklist": "체크리스트", "6-land": "반영", "7-retro": "회고" }
 // a run from before build has 2-plan and 3-dev files: both are build's now
 const NUM_STAGE = { 1: "spec", 2: "build", 3: "build", 4: "review", 5: "qa", 6: "land", 7: "land" }
 // runs opened before the numbered names kept these at the root
@@ -62,6 +62,8 @@ let sideAt = { page: null, req: null } // the PDF page and the 요구사항 row 
 let fav = "done"
 let shown = null // { id, sig } of what the right pane shows
 const openQ = new Set() // "<project>/<slug>" of runs whose open questions are unfolded
+const openSum = new Set() // "<project>/<slug>" of runs whose goal, slug and reference are unfolded
+let xtab = "stages" // the explorer's tab: "stages" | "files" | "repos"
 let doc = null // { src, run } of the markdown on screen
 let drawn = null // { run, a, src, plan } of the spec, land or retro view on screen
 let ui = {} // what the person picked in the drawn view: tab, page, row, filter, why
@@ -94,8 +96,6 @@ const rtabs = (() => {
 })()
 const saveRtabs = () => lsSet("rein.rtabs", JSON.stringify(rtabs))
 let cpOff = lsGet("rein.cpoff") === "1"
-// "<project>/<slug>|<stage>" -> whether the person unfolded (true) or folded (false) that stage in the explorer
-const stgOpen = new Map()
 
 // ---------- location hash: #<project>/<slug>/<artifact>[/md][&r=<artifact on the right>] ----------
 // the all-runs page: #~runs (RUNS_HASH); the new-request page: #~requests[/<project>/<id>] (REQ_HASH);
@@ -224,9 +224,6 @@ function artifacts(r) {
     else { a.file = f; a.ext = ext }
     a.mtime = Math.max(a.mtime, f.mtime)
   }
-  if (r.state === "active") {
-    for (const [key, stage] of Object.entries(EXPECTED)) if (!map.has(key)) map.set(key, { key, stage, label: key, none: true, mtime: 0 })
-  }
   // the comments on 1-mockup.html not yet reflected
   const mock = map.get("1-mockup")
   if (mock) mock.cn = (r.comments || []).filter((c) => c && (c.status === "draft" || c.status === "sent")).length
@@ -322,7 +319,7 @@ function closeRtab(id) {
 }
 
 function defaultKey(run) {
-  const real = run.arts.filter((a) => !a.none && !a.sub && !a.fu)
+  const real = run.arts.filter((a) => !a.sub && !a.fu)
   const upto = CHAIN.indexOf(run.stageShort)
   let pool = real.filter((a) => a.stage === run.stageShort)
   if (!pool.length) pool = real.filter((a) => CHAIN.indexOf(a.stage) >= 0 && CHAIN.indexOf(a.stage) <= upto)
@@ -345,11 +342,11 @@ function resolve() {
   }
   sel.project = run.project
   sel.slug = run.slug
-  if (!sel.key || !run.arts.some((a) => a.key === sel.key && !a.none)) {
+  if (!sel.key || !run.arts.some((a) => a.key === sel.key)) {
     sel.key = defaultKey(run)
     sel.view = null
   }
-  if (sel.side && !run.arts.some((a) => a.key === sel.side && !a.none && !a.fu)) sel.side = null
+  if (sel.side && !run.arts.some((a) => a.key === sel.side && !a.fu)) sel.side = null
   return run
 }
 
@@ -450,6 +447,17 @@ const ICON = {
   comment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`,
   restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>`,
+}
+
+// the explorer's icons: what kind of file a row is, and its groups
+const FILE_ICON = {
+  doc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>`,
+  pic: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M3 16l5-5 5 5 3-3 5 4"/></svg>`,
+  sheet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M4 9h16M4 14.5h16M10 4v16"/></svg>`,
+  code: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>`,
+  brief: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>`,
+  handoff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 20h16"/></svg>`,
+  other: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z"/></svg>`,
 }
 
 // the run tabs, with the 새 요청 page's tab among them, and the icon rail:
@@ -794,10 +802,23 @@ function extLabel(a) {
   return a.html ? "html" : a.md ? "md" : a.ext || "파일"
 }
 
+const SHEET = new Set(["xlsx", "xls", "csv"])
+const CODE = new Set(["sql", "js", "ts", "json", "xml", "sh", "ps1"])
+
+function iconOf(a) {
+  if (a.key === "1-mockup" || IMAGE.has(a.ext)) return FILE_ICON.pic
+  if (a.key === "2-build" || CODE.has(a.ext)) return FILE_ICON.code
+  return SHEET.has(a.ext) ? FILE_ICON.sheet : FILE_ICON.doc
+}
+
+// a stage's file is named in Korean first, any other by its file name
 function artRow(a) {
-  if (a.none) return `<div class="art none"><span class="nm">${esc(a.label)}</span><span class="ext">아직 없음</span></div>`
-  const on = (a.key === sel.key ? " on" : "") + (a.sub ? " sub" : "")
-  return `<button class="art${on}" type="button" data-key="${esc(a.key)}" title="${esc(a.key)}"><span class="nm">${esc(a.label)}</span>${a.cn ? `<span class="cn" title="반영되지 않은 코멘트 ${a.cn}개">${a.cn}</span>` : ""}<span class="ext">${extLabel(a)}</span></button>`
+  const ko = a.sub ? "" : DOC_KO[a.key]
+  const ext = a.file ? a.ext : extLabel(a)
+  const name = a.stage === "other" && !a.sub && ext ? `${a.label}.${ext}` : a.label
+  return `<button class="art${a.key === sel.key ? " on" : ""}" type="button" data-key="${esc(a.key)}" title="${esc(a.key)}">${iconOf(a)}` +
+    (ko ? `<span class="ko">${ko}</span>` : "") + `<span class="nm">${esc(name)}</span>` +
+    (a.cn ? `<span class="cn" title="반영되지 않은 코멘트 ${a.cn}개">${a.cn}</span>` : "") + `</button>`
 }
 
 function statusCard(run) {
@@ -813,8 +834,9 @@ function statusCard(run) {
   }
   const s = run.summary
   const title = s && s.title ? Md.inline(s.title, { href: linkHref(run) }) : esc(run.slug)
-  return `<div class="scard">${Crab.svg(CRAB[run.status], 48)}` +
-    `<div class="shd"><b class="rtitle">${title}</b><div class="stage ${CARD[run.status]}">${what}</div></div>${summary(run)}</div>`
+  return `<div class="scard">${Crab.svg(CRAB[run.status], 36)}` +
+    `<div class="shd"><b class="rtitle"${s && s.title ? ` title="${esc(s.title)}"` : ""}>${title}</b><div class="stage ${CARD[run.status]}">${what}</div></div>` +
+    `<button type="button" class="rlx fold" data-fold-rail title="탐색기 접기">«</button>${summary(run)}</div>`
 }
 
 // a link in a run file, relative to dir of the run folder ("" or "agent/")
@@ -827,8 +849,8 @@ const linkHref = (run, dir = "") => (u) => {
   return fileUrl(run, dir + name) + (k < 0 ? "" : u.slice(k))
 }
 
-// goal, reference and open questions under the card's title;
-// a line whose data is missing is left out
+// under the card's title: the goal, slug and reference, folded until the
+// person opens them, and the open questions; what is missing is left out
 function summary(run) {
   const s = run.summary
   if (!s) return ""
@@ -839,9 +861,9 @@ function summary(run) {
   const rows = []
   if (s.title) rows.push(["slug", esc(run.slug), "slug"])
   if (s.ref) rows.push(["참조", md(s.ref), ""])
+  const id = `${run.project}/${run.slug}`
   let chip = ""
   if (s.questions.length) {
-    const id = `${run.project}/${run.slug}`
     const open = openQ.has(id)
     chip = `<button class="chip q" type="button" data-sumq="${esc(id)}" aria-expanded="${open}">미해결 ${s.questions.length} · 가정 ${s.assumed} ${open ? "▴" : "▾"}</button>`
     if (open) {
@@ -853,9 +875,15 @@ function summary(run) {
       chip += `<div class="qbox"><div class="qa">${qs}</div>${rest}</div>`
     }
   }
+  const names = [...(s.goal ? ["목표"] : []), ...rows.map(([k]) => k)]
+  const open = openSum.has(id)
+  const more = names.length
+    ? `<button type="button" class="smore" data-sum="${esc(id)}" aria-expanded="${open}"><span class="tw">${open ? "▾" : "▸"}</span>${names.join(" · ")}</button>`
+    : ""
   const parts = [
-    s.goal ? `<p class="goal">${md(s.goal)}</p>` : "",
-    rows.length ? `<div class="sumrow">${rows.map(([k, v, c]) => `<span class="k">${k}</span><span${c ? ` class="${c}"` : ""}>${v}</span>`).join("")}</div>` : "",
+    more,
+    open && s.goal ? `<p class="goal">${md(s.goal)}</p>` : "",
+    open && rows.length ? `<div class="sumrow">${rows.map(([k, v, c]) => `<span class="k">${k}</span><span${c ? ` class="${c}"` : ""}>${v}</span>`).join("")}</div>` : "",
     chip,
   ].join("")
   return parts ? `<div class="sum">${parts}</div>` : ""
@@ -874,41 +902,28 @@ function renderLeft(run, rail = false) {
     }).join("")
     return setHTML($("left"), `<button type="button" class="rlx" title="타임라인 펼치기">»</button>${marks}`)
   }
-  // the stage tree: every stage is unfolded until the person folds it
-  const id = `${run.project}/${run.slug}`
-  const isOpen = (s) => stgOpen.get(`${id}|${s}`) !== false
-  const files = (s) => {
-    let out = run.arts.filter((a) => a.stage === s && !a.sub).map(artRow).join("")
-    for (const sub of Object.keys(SUB_STAGE)) {
-      const in_ = run.arts.filter((a) => a.stage === s && a.sub === sub)
-      if (in_.length) out += `<div class="subh"><span>${sub}/</span><span class="ext">${in_.length}</span></div>` + in_.map(artRow).join("")
-    }
-    return out
-  }
-  const GLYPH = { done: "✓", now: "●", bad: "!", wait: "○", held: "–" }
-  const steps = TREE.map((s, i) => {
+  const steps = TREE.map((s) => {
     const tone = toneOf(s)
     const at = s === "request" ? run.opened : run.stages[s]
     const when = tone !== "wait" && at ? fmtDate(at) : ""
-    const inner = files(s)
-    const open = !!inner && isOpen(s)
-    return `<button type="button" class="xg ${tone}" data-stg="${s}" aria-expanded="${open}"${inner ? "" : " disabled"}>` +
-      `<span class="tw">${inner ? (open ? "▾" : "▸") : ""}</span><span class="g ${tone}">${GLYPH[tone] || ""}</span>` +
-      `<span class="nm">${i} ${s}</span><span class="sk">${KO[s]}</span><span class="when">${when}</span></button>` + (open ? inner : "") +
-      (s === "request" ? fuRow(run) : "")
+    const docs = run.arts.filter((a) => a.stage === s && !a.sub).map(artRow).join("") + (s === "request" ? fuRow(run) : "")
+    return `<div class="tst ${tone}"><span class="dot"></span><div class="tbd"><div class="tnm"><span>${KO[s]}</span><span class="en">${s}</span>` +
+      `<span class="when" title="${when}">${when.split(" ")[0]}</span></div>${docs}</div></div>`
   }).join("")
-  const others = run.arts.filter((a) => a.stage === "other")
-  const otherOpen = others.length && isOpen("other")
-  const other = others.length
-    ? `<button type="button" class="xg" data-stg="other" aria-expanded="${!!otherOpen}"><span class="tw">${otherOpen ? "▾" : "▸"}</span><span class="g"></span><span class="nm">그 밖의 파일</span><span class="when">${others.length}</span></button>` + (otherOpen ? others.map(artRow).join("") : "")
-    : ""
+  // the files that are no stage's document, by where they came from
+  const groups = [["brief", "받은 자료", "brief/"], ["handoff", "넘길 파일", "handoff/"], ["other", "그 밖의 파일", ""]]
+    .map(([k, name, dir]) => [k, name, dir, run.arts.filter((a) => (k === "other" ? a.stage === "other" : a.sub === k))])
+    .filter((g) => g[3].length)
+  const files = groups.map(([k, name, dir, arts]) => `<div class="fgh">${FILE_ICON[k]}<span>${name}</span><span class="en">${dir}</span></div>${arts.map(artRow).join("")}`).join("")
   const trees = (run.summary && run.summary.trees) || []
-  const repos = trees.length
-    ? `<div class="xh">저장소 ${trees.length}</div>` + trees.map((t) => `<div class="repo" title="${esc([t.repo, t.base, t.branch].filter(Boolean).join(" · "))}">` +
-      `<span>${esc(t.repo || "")}</span><span class="b">${esc(t.branch || t.base || "")}</span></div>`).join("")
-    : ""
-  setHTML($("left"), `<div class="xh">RUN<button type="button" class="rlx fold" data-fold-rail title="탐색기 접기">«</button></div>` + statusCard(run) +
-    `<div class="xh">산출물</div>` + steps + other + repos)
+  const repos = trees.map((t) => `<div class="repo" title="${esc([t.repo, t.base, t.branch].filter(Boolean).join(" · "))}">` +
+    `<span>${esc(t.repo || "")}</span><span class="b">${esc(t.branch || t.base || "")}</span></div>`).join("")
+  // a tab with nothing in it is left out
+  const tabs = [["stages", "단계", 0, steps], ["files", "파일", groups.reduce((n, g) => n + g[3].length, 0), files], ["repos", "저장소", trees.length, repos]].filter((t) => t[3])
+  const cur = tabs.find((t) => t[0] === xtab) || tabs[0]
+  setHTML($("left"), statusCard(run) +
+    `<div class="xtabs">${tabs.map(([k, name, n]) => `<button type="button" data-xtab="${k}" aria-pressed="${k === cur[0]}">${name}${n ? ` <span>${n}</span>` : ""}</button>`).join("")}</div>` +
+    `<div class="xpane ${cur[0]}">${cur[3]}</div>`)
 }
 
 // the ways an artifact can be shown, its default first: the frame's own
@@ -929,7 +944,7 @@ const VIEW_LABEL = { draw: "화면 보기", html: "HTML 보기", md: "원본 md"
 
 const tabKeys = (run) => {
   const id = `${run.project}/${run.slug}`
-  const keys = (etabs.get(id) || []).filter((k) => run.arts.some((a) => a.key === k && !a.none))
+  const keys = (etabs.get(id) || []).filter((k) => run.arts.some((a) => a.key === k))
   etabs.set(id, keys)
   return keys
 }
@@ -1288,7 +1303,7 @@ function renderMain(run) {
     shown = null
     return setHTML(main, `<div class="empty">아직 run이 없습니다. Claude Code에서 /rein:spec 으로 시작하세요.</div>`)
   }
-  const a = run.arts.find((x) => x.key === sel.key && !x.none)
+  const a = run.arts.find((x) => x.key === sel.key)
   if (!a) {
     shown = null
     return setHTML(main, crumb(run, null) + `<div class="empty">아직 산출물이 없습니다.</div>`)
@@ -1787,7 +1802,7 @@ function sideDoc(run, a) {
 
 function renderSide(run) {
   const aside = $("side")
-  const a = run && sel.side ? run.arts.find((x) => x.key === sel.side && !x.none) : null
+  const a = run && sel.side ? run.arts.find((x) => x.key === sel.side) : null
   $("work").classList.toggle("one", !a)
   aside.hidden = $("grip").hidden = !a
   if (!a) {
@@ -3601,12 +3616,12 @@ const fuFig = (f, name) => figHtml(fileUrl(f, `followup/${name}`), name)
 const fuName = (x, name) => name.slice(String(x.n).length + 1)
 const FU_STATUS = { pending: ["wait", "반영 대기"], done: ["done", "반영됨"], declined: ["no", "반영 안 함"] }
 
-// the explorer's row of the 추가 기록, between the request and spec
+// the explorer's row of the 추가 기록, under the request
 function fuRow(run) {
   const a = run.arts.find((x) => x.fu)
   if (!a) return ""
-  return `<button type="button" class="xg fu${sel.key === FU_KEY ? " on" : ""}" data-fu title="followup/"><span class="tw"></span><span class="g${a.wait ? " w" : ""}">◆</span><span class="nm">추가 기록</span>` +
-    (a.wait ? `<span class="fwait" title="반영 대기 ${a.wait}건">대기 ${a.wait}</span>` : "") + `<span class="when">${a.n || ""}</span></button>`
+  return `<button type="button" class="art fu${sel.key === FU_KEY ? " on" : ""}${a.wait ? " w" : ""}" data-fu title="followup/">${ICON.comment}<span class="ko">추가 기록</span>` +
+    (a.wait ? `<span class="fwait" title="반영 대기 ${a.wait}건">대기 ${a.wait}</span>` : "") + `<span class="ext">${a.n || ""}</span></button>`
 }
 
 function renderFollowup(run, a) {
@@ -4218,9 +4233,15 @@ $("left").addEventListener("click", (e) => {
     sel.view = null
     return render()
   }
-  const g = e.target.closest("[data-stg]")
-  if (g) {
-    stgOpen.set(`${sel.project}/${sel.slug}|${g.dataset.stg}`, g.getAttribute("aria-expanded") !== "true")
+  const m = e.target.closest("[data-sum]")
+  if (m) {
+    const id = m.dataset.sum
+    if (!openSum.delete(id)) openSum.add(id)
+    return render()
+  }
+  const x = e.target.closest("[data-xtab]")
+  if (x) {
+    xtab = x.dataset.xtab
     return render()
   }
   const a = e.target.closest(".art[data-key]")
