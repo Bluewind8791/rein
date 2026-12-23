@@ -6,7 +6,7 @@ import { normalizeRun } from "../hooks/lib/state.ts"
 import { backToBuild, gitWrite, holdRoute, toBuild, workerTask } from "../hooks/stages/build.ts"
 import { built, COVER, DIR, gitSub, grade, PLAN_FILE, ran, REIN, relay, SPEC_TEXT, spawned, store, world, test } from "./world.ts"
 
-// The build stage: entered from spec's approval with the run's worktrees,
+// The build stage: entered from spec's approval, no worktree made yet,
 // rein:planner writing agent/plan.md, rein:worker writing the code from it
 // under build's light rules, agent/deviations.md, and advance taking the run
 // to review with no one asked. Every later failure comes back here.
@@ -63,10 +63,13 @@ const ok = expect.objectContaining({ result: "ok" })
 describe("entering build", () => {
   // the session root's repository and the one 1-spec.md's 영향 범위 names.
   const spec = SPEC_TEXT.replace("## 영향 범위\n\n없음\n", "## 영향 범위\n\n- `E:/proj/api/a.ts` — 같이 바뀐다\n")
+  // a design that changes both.
+  const BOTH = PLAN.replace(COVER, `\n### api/a.ts\n- 같이 바꾼다\n- 테스트 면제: 예시\n${COVER}`)
   const repos = (files: Record<string, string>) => ({ ...files, "E:/proj/.git/HEAD": "", "E:/proj/.rein/config.json": QA, "E:/proj/api/.git/HEAD": "", "E:/proj/api/.rein/config.json": QA })
 
-  test("approving 1-spec.md moves the run to build, with a worktree of the session root's repository and of each the spec names", async ($, on) => {
+  test("approving 1-spec.md moves the run to build and makes no worktree: the question names the repositories the design may change, none needing a config yet", async ($, on) => {
     const files: Record<string, string> = repos({})
+    delete files["E:/proj/api/.rein/config.json"]
     const questions: string[] = []
     // each main tree on its own branch: the question names them, since land commits into them.
     const branch = (cwd: string | undefined) => (cwd === "E:/proj/api" ? "main" : "dev/feature-x")
@@ -76,23 +79,30 @@ describe("entering build", () => {
     await grade($)
     const r = await relay($, ADVANCE)
     expect(questions[0]).toContain("1-spec.md가 승인을 기다립니다. /rein:build를 입력하면 승인하고 build 단계로 넘어갑니다.")
-    expect(questions[0]).toContain("승인하면 이 저장소마다 run의 워크트리(.claude/worktrees/login-fix)를 만들고 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: E:/proj (dev/feature-x), E:/proj/api (main)")
+    expect(questions[0]).toContain("승인하면 설계를 먼저 하고, 설계가 고치는 저장소에만 run의 워크트리(.claude/worktrees/login-fix)를 만들어 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다. 설계가 고칠 수 있는 저장소: E:/proj (dev/feature-x), E:/proj/api (main)")
     expect(r).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
     expect(context(r)).toContain("The run is now in the build stage. Invoke the rein:build skill: spawn rein:planner to write agent/plan.md, then rein:worker to write the code (D176)")
-    const adds = ran.filter(x => gitSub(x.argv) === "worktree").map(x => x.cwd)
-    expect(adds).toEqual(["E:/proj", "E:/proj/api"])
-    expect(record()).toEqual(expect.objectContaining({ stage: "build", retries: 0, frozen: { spec } }))
-    expect((record()!.trees as { repo: string }[]).map(t => t.repo)).toEqual(["E:/proj", "E:/proj/api"])
+    expect(ran.some(x => gitSub(x.argv) === "worktree")).toBe(false)
+    expect(record()).toEqual(expect.objectContaining({ stage: "build", retries: 0, frozen: { spec }, trees: [] }))
+    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"stage","from":"spec","to":"build","answer":"승인"`)
+  })
+
+  test("the worker's spawn makes a worktree of the repository the design changes alone, not of the session root's or another the spec names", async ($, on) => {
+    const files: Record<string, string> = repos({ [`${DIR}/1-spec.md`]: spec, [PLAN_FILE]: PLAN.replaceAll("src/login.ts", "api/src/login.ts").replaceAll("tests/login.test.ts", "api/tests/login.test.ts") })
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [], frozen: { spec } }, { run: argv => (gitSub(argv) === "symbolic-ref" ? { exitCode: 0, stdout: "main\n" } : { exitCode: 0 }) })
+    await $.agent.spawn(SPAWN_WORKER)
+    expect(spawned).toHaveLength(1)
+    expect(ran.filter(x => gitSub(x.argv) === "worktree").map(x => x.cwd)).toEqual(["E:/proj/api"])
+    expect((record()!.trees as { repo: string }[]).map(t => t.repo)).toEqual(["E:/proj/api"])
     expect(files["E:/proj/api/.claude/worktrees/login-fix/.rein/config.json"]).toBe(QA)
-    expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"stage","from":"spec","to":"build","answer":"승인","worktrees":[`)
   })
 
   test("a config with ports gives each worktree its own, none another run holds; status shows them", async ($, on) => {
     const PORTS = JSON.stringify({ qa: ["npm test"], ports: { web: 3000, api: 8080 } })
-    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": PORTS }
+    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": PORTS, [PLAN_FILE]: BOTH }
     const held: number[][] = []
     const other = { v: 2, stage: "qa", runId: "other", rules: [], writes: [], retries: 0, trees: [{ repo: "D:/shop", path: "D:/shop/.claude/worktrees/other", branch: "rein/other", start: "main", ports: { web: 3001 } }] }
-    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, {
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [] }, {
       store: { "runs:shop/other": other },
       run: (argv, _cwd, _stdin, env) => {
         if (gitSub(argv) === "symbolic-ref") return { exitCode: 0, stdout: "main\n" }
@@ -103,32 +113,22 @@ describe("entering build", () => {
         return { exitCode: 0, stdout: JSON.stringify({ ports: { web: 3002, api: 8081 }, missing: [] }) }
       },
     })
-    await grade($)
-    expect(await relay($, ADVANCE)).toEqual(expect.objectContaining({ result: "Approved. The run is now in the build stage." }))
+    await $.agent.spawn(SPAWN_WORKER)
     expect(held).toEqual([[3001]])
     const trees = record()!.trees as { repo: string; ports?: Record<string, number> }[]
     expect(trees.map(t => [t.repo, t.ports])).toEqual([["E:/proj", { web: 3002, api: 8081 }], ["E:/proj/api", undefined]])
     expect(await status($)).toContain("(E:/proj, branch rein/login-fix, from main, ports web 3002, api 8081)")
   })
 
-  test("with no free port for a name the approval stops, and no worktree is made", async ($, on) => {
-    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"], ports: { web: 3000 } }) }
-    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] }, {
+  test("with no free port for a name the worker is not spawned, and no worktree is made", async ($, on) => {
+    const files: Record<string, string> = { ...repos({ [`${DIR}/1-spec.md`]: spec }), "E:/proj/.rein/config.json": JSON.stringify({ qa: ["npm test"], ports: { web: 3000 } }), [PLAN_FILE]: BOTH }
+    world(on, files, undefined, { stage: "build", runId: "login-fix", trees: [] }, {
       run: (_argv, _cwd, _stdin, env) => (env?.REIN_PORTS === undefined ? { exitCode: 0 } : { exitCode: 0, stdout: JSON.stringify({ ports: {}, missing: ["web"] }) }),
     })
-    await grade($)
-    expect(await relay($, ADVANCE)).toEqual(denied("no free port for `web` (3001 to 3100) of E:/proj/.rein/config.json's `ports`"))
-    expect(record()?.stage).toBe("spec")
+    expect(await $.agent.spawn(SPAWN_WORKER)).toEqual(denied("no free port for `web` (3001 to 3100) of E:/proj/.rein/config.json's `ports`"))
+    expect(spawned).toHaveLength(0)
+    expect(record()?.trees).toEqual([])
     expect(ran.some(x => gitSub(x.argv) === "worktree")).toBe(false)
-  })
-
-  test("a repository the run works in without a usable config holds the approval (D50)", async ($, on) => {
-    const files: Record<string, string> = repos({ [`${DIR}/1-spec.md`]: spec })
-    delete files["E:/proj/api/.rein/config.json"]
-    world(on, files, () => "승인", { stage: "spec", runId: "login-fix", trees: [] })
-    await grade($)
-    expect(await relay($, ADVANCE)).toEqual(denied("D50: build works in each repository the run touches, and these repositories have no usable .rein/config.json: E:/proj/api/.rein/config.json (it does not exist). Invoke the rein:setup skill"))
-    expect(record()?.stage).toBe("spec")
   })
 
   test("an autopilot run approves 1-spec.md itself", async ($, on) => {
@@ -156,6 +156,29 @@ describe("the planner", () => {
     expect(task).toContain("orders")
     expect(task).not.toContain("came back from a failure")
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"spawn","stage":"build","agent":"rein:planner"`)
+  })
+
+  test("with no worktree yet it is told the commit each repository's would be made from, and how to read it", async ($, on) => {
+    const spec = SPEC_TEXT.replace("## 영향 범위\n\n없음\n", "## 영향 범위\n\n- `api/a.ts` — 같이 바뀐다\n- `web/a.ts` — 같이 바뀐다\n- `app/a.ts` — 같이 바뀐다\n").replace(/^---\n/, "---\n브랜치: \"develop\"\n")
+    const files: Record<string, string> = { ...REPO, [`${DIR}/1-spec.md`]: spec, "E:/proj/api/.git/HEAD": "", "E:/proj/web/.git/HEAD": "", "E:/proj/app/.git/HEAD": "" }
+    // the session root's main tree is on develop, api's is not, only origin has web's, app has none.
+    world(on, files, undefined, { ...BUILD_RUN, worker: undefined, planFiles: undefined, trees: [], frozen: { spec } }, {
+      run: (argv, cwd) => {
+        if (gitSub(argv) === "symbolic-ref") return { exitCode: 0, stdout: cwd === "E:/proj" ? "develop\n" : "main\n" }
+        const ref = argv.find(a => a.startsWith("refs/"))
+        if (ref?.startsWith("refs/heads/")) return { exitCode: cwd === "E:/proj" || cwd === "E:/proj/api" ? 0 : 1 }
+        if (ref?.startsWith("refs/remotes/")) return { exitCode: cwd === "E:/proj/web" ? 0 : 1 }
+        return { exitCode: 0 }
+      },
+    })
+    await $.agent.spawn(SPAWN_PLANNER())
+    const task = spawned[0]!.prompt!
+    expect(task).toContain("the hook makes one for each repository your `## 상세 설계` has a file in, and only for those")
+    expect(task).toContain("  - E:/proj: develop, which its main working tree is on: read the files there")
+    expect(task).toContain("  - E:/proj/api: develop, which its main working tree is not on: read with `git -C E:/proj/api show develop:<path>`")
+    expect(task).toContain("  - E:/proj/web: origin/develop, which its main working tree is not on")
+    expect(task).toContain("  - E:/proj/app: HEAD, which its main working tree is on")
+    expect(ran.some(x => gitSub(x.argv) === "worktree" || gitSub(x.argv) === "branch")).toBe(false)
   })
 
   test("on a retry it gets the failure first and answers whether the design changes", async ($, on) => {

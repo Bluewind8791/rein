@@ -21,7 +21,7 @@ The user may type it in this session or in a new one, with the run's slug (its r
    - No run open: status lists the resumable runs of this project, each with the skills it `waits for`. A slug: that run, whatever it waits for. No slug: the runs that wait for `/rein:build`. One: that run. Several: ask the user with `AskUserQuestion` which, one option per run (its runId and title). None: tell the user no run waits for `/rein:build`, show them the resumable runs, and stop.
 2. When the run is not this session's, call `mcp__rein__resume` with its runId, `answer` set to `이어서 진행` and the user's command in `said`. Typing the skill is their answer: do not ask them to confirm. If the result says another session held the run, tell the user. If resume refuses, tell the user what it says and stop.
 3. Call `mcp__rein__status`. When it does not show `waits for the user: they type` with `/rein:build`, approve nothing: tell the user where the run stands and carry on there with the skill of its stage (the one resume named, if it ran). When it does show it, go on below, whatever skill resume named.
-4. Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in `said`. The hook makes the run's worktrees and the run is now in build: go on with the steps below. If it refuses, tell the user what it says (a missing `.rein/config.json`: invoke the `rein:setup` skill for that repository, then call advance again) and stop.
+4. Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in `said`. The run is now in build: go on with the steps below. If it refuses, tell the user what it says and stop.
 
 ## Your writes
 
@@ -35,7 +35,7 @@ When you are unsure where the run stands (its stage, the frozen rules, the workt
 
 Call `mcp__rein__status`. When it shows `failFile`, the run came back from a failure: see Coming back, below.
 
-Spawn `rein:planner` in the foreground. Its prompt is yours to write, and it is all the planner learns of this conversation besides `1-spec.md`: put in it what the user said after `1-spec.md` was approved that bears on the design, in their words, and nothing else. With nothing to add, the prompt is `첫 호출`. The hook adds the rest to it: the spec's path, where to write, the worktrees, the rules and the domain knowledge. Keep the planner's agent ID. It writes `agent/plan.md` and answers:
+Spawn `rein:planner` in the foreground. Its prompt is yours to write, and it is all the planner learns of this conversation besides `1-spec.md`: put in it what the user said after `1-spec.md` was approved that bears on the design, in their words, and nothing else. With nothing to add, the prompt is `첫 호출`. The hook adds the rest to it: the spec's path, where to write, where to read the code, the rules and the domain knowledge. Keep the planner's agent ID. It writes `agent/plan.md` and answers:
 
 ```
 설계: <path>
@@ -53,9 +53,9 @@ Then continue the same planner with `SendMessage`: the user's answers, or that t
 
 ### 3. Worker
 
-Spawn `rein:worker` in the foreground. Its prompt does not matter: the hook reads `agent/plan.md` and writes the worker's whole task (the design's files, the worktrees, the screens to build, the handoff files, the failure to fix on a retry) and records it.
+Spawn `rein:worker` in the foreground. Its prompt does not matter: the hook reads `agent/plan.md`, makes the run's worktree of each repository the design changes, and writes the worker's whole task (the design's files, the worktrees, the screens to build, the handoff files, the failure to fix on a retry) and records it.
 
-- When the hook refuses the spawn, it says what it cannot read in `agent/plan.md`. A missing or unusable `.rein/config.json` is yours: invoke `rein:setup` for it. Anything else: continue the planner with the refusal (step 2), then spawn the worker again.
+- When the hook refuses the spawn, it says what it cannot read in `agent/plan.md`. A missing or unusable `.rein/config.json` is yours: invoke `rein:setup` for it. A worktree git could not make is the user's: tell them what it says, and spawn the worker again once they fixed it. Anything else: continue the planner with the refusal (step 2), then spawn the worker again.
 - When the worker returns, call `mcp__rein__status`. `agent/deviations.md: written` means it finished: go on to step 4. When it stopped instead and reported that a repository the run has no worktree of must change, continue the planner with that, so the design names its files (the hook makes the worktree when you spawn the worker again). When it reported that the spec's completion line itself is wrong, tell the user and call `mcp__rein__goto` with stage `spec`. When it simply stopped early, spawn `rein:worker` again; the new one replaces it.
 
 ### 4. Build passes

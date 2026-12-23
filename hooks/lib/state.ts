@@ -44,7 +44,7 @@ export type Run = {
   owner?: string // the session that holds the run while it is active
   uid?: string // a random id open_run makes; a takeover on another PC keeps it, so the hub tells it from another PC's run of the same slug. Absent: a run from before
   claimed?: string // when this PC last took the run up from the hub (ISO time, just before its claim); a lost entry of ~/.rein/.hub/status.json found before it is from before the takeover
-  trees?: Tree[] // the run's worktrees ([] while no repository is named, when the session root is no repository); absent: a run opened before worktrees, which works in the main tree and whose land only stages
+  trees?: Tree[] // the run's worktrees ([] until the design names a repository to change); absent: a run opened before worktrees, which works in the main tree and whose land only stages
   rules: Rule[]
   planFiles?: string[] // resolved: the files of agent/plan.md's `## 상세 설계` when the worker was spawned, and once build passes every file written in build too
   repos?: string[] // nearest .git ancestor of each of planFiles

@@ -78,12 +78,16 @@ export function buildEntry(run: Run): string {
   return `${head} The run came back from a failure (D61): ${run.failFile}. Spawn rein:planner first: it answers \`설계 수정: 없음\` or revises agent/plan.md; then spawn rein:worker, which fixes the failure.`
 }
 
+// a repository the design may change that has no worktree yet: ref, the
+// commit its worktree would be made from; here, its main working tree is on it.
+export type PlanBase = { repo: string; ref: string; here: boolean }
+
 // what the hook adds to the main session's prompt for a rein:planner: the
 // spec, where the code is, the rules, the failure on a retry, and the old
 // 2-plan.md of a run an earlier version designed. The planner reads
 // 1-spec.md alone of the run's talk; what the user said after it is the main
 // session's to put in its prompt.
-export function plannerNote(run: Run, dir: string, oldPlan?: string): string {
+export function plannerNote(run: Run, dir: string, bases: PlanBase[], oldPlan?: string): string {
   const lines = [
     "The hook:",
     `- Spec: ${dir}/1-spec.md. Read it whole; with what the prompt above adds, it is the whole requirement.`,
@@ -91,6 +95,11 @@ export function plannerNote(run: Run, dir: string, oldPlan?: string): string {
   ]
   const trees = treeTable(run.trees ?? [])
   if (trees) lines.push(`- The code:${trees}`)
+  if (bases.length > 0) {
+    lines.push("- These repositories have no worktree of the run yet. When the worker starts, the hook makes one for each repository your `## 상세 설계` has a file in, and only for those, from the commit named here. Design to the code as it is in that commit: the main working tree may hold uncommitted changes the worktree will not have.")
+    lines.push(...bases.map(b => `  - ${b.repo}: ${b.ref}${b.here ? ", which its main working tree is on: read the files there" : `, which its main working tree is not on: read with \`git -C ${b.repo} show ${b.ref}:<path>\` and search with \`git -C ${b.repo} grep -n <pattern> ${b.ref}\`, never the files there`}`))
+    if (bases.some(b => b.here)) lines.push("  - Where you read the main working tree, run `git -C <repository> status --short` first: read a file it lists with `git -C <repository> show HEAD:<path>` instead, and leave out one it marks `??`.")
+  }
   if (run.rules.length > 0) {
     lines.push("- Project rules frozen for this run (D115). Read each rule whose paths globs match a file of your design, globs relative to the session root (for a shared rule, relative to the repository the file is in), and design to it (D118):")
     lines.push(...run.rules.map(r => `  - ${r.path} (${r.shared ? "shared, every repository of the run; " : ""}${r.paths === null ? "no paths: list, always applies" : `paths: ${r.paths.join(", ")}`})`))

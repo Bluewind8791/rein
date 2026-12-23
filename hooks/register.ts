@@ -23,7 +23,7 @@ import { applicableRules, freezeRule, ruleFile, ruleHash, sharedRulesOf } from "
 import { frameStatus, type Land, type LandFile, type LandRepo, type LandResult } from "./lib/pane.ts"
 import { hasPrecheck, normalizeRun, portsText, precheckRepos, reinHome, renderRun, withContext, type CheckRun, type Ctx, type E2eState, type EgoCheck, type Rule, type Run, type Seal, type Stage, type StageSpec, type Tree, type SketchCheck, type BreakCheck } from "./lib/state.ts"
 import { inTree, landMessages, treeBranch, treeOwner, treePath, treeTable, WORKTREES } from "./lib/trees.ts"
-import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
+import { backToBuild, build, buildEntry, DEVIATIONS_FILE, devDiff, devFails, devRound, outside, PLAN_FILE, type PlanBase, plannerNote, repoCandidates, toBuild, workerTask } from "./stages/build.ts"
 import { filesOf, landFiles, nameStatus, numstat, stagedPaths, stagingProblem, statusEntries, statusPaths } from "./stages/land.ts"
 import { backendsHint, commandReport, failedRun, failureOf, OUTPUT_FILE, outputLog, rerunQuestion, type CommandResult } from "./stages/qa.ts"
 import { driverReads, driverRow, egoSection, folderOf as checkFolder, judgeOf, judgeRow, NO_DATA_WORDS, settleEgo, progressSection, allChecked, carriedPass, carriedTick, egoTick, checklist, doubtful, IMPACT_DIFF, IMPACT_FILE, impactRow, impactTask, parseImpact, completionLine, completionTask, E2E_MANUAL, E2E_NONE, E2E_SKIPPED, e2eSection, entryOutcome, handChecked, judgeIntegration, keptPasses, openLayouts, qaIntegration, remember, tick, unchecked, withHistory } from "./stages/qaIntegration.ts"
@@ -1735,15 +1735,10 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   // writes an assumption for each instead of asking.
   const open = run.stage === "spec" ? openQuestions(shown) : []
   const left = open.length > 0 ? `\n\n열어 둔 질문 ${open.length}개 — 이대로 승인하면 build의 planner가 각각의 가정을 설계의 결정 사항에 적고 설계합니다:\n${quoted(open.join("\n"))}` : ""
-  // build starts in a worktree of the session root's repository and of each
-  // the spec's `## 영향 범위` names, each with a usable config.
+  // the repositories the design may change. Which of them it does is not
+  // known until it is written, so no worktree is made here (spawnWorker).
   const c = await ctxOf($, run)
-  const repos = await entryRepos($, c)
-  const configs = await repoConfigs($, repos)
-  if ("bare" in configs) {
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D50", reason: configs.bare })
-    return { deny: `D50: build works in each repository the run touches, and ${configs.bare}. Invoke the rein:setup skill for each (it asks the user before it writes), then call advance again.` }
-  }
+  const repos = await specRepos($, c)
   const unplanted = run.trees ? repos.filter(r => !run.trees!.some(t => same(t.path, r) || same(t.repo, r))) : []
   // the branch `브랜치:` names, where a repository has it; a name no
   // repository has (a typo, say) stops here rather than fall back to HEAD.
@@ -1762,7 +1757,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
     if (found[i] === "origin") return `${r} (${base}, origin/${base}에서 로컬 브랜치를 만듦)`
     return base === undefined ? `${r} (${now})` : `${r} (${now}, ${base} 없음, 지금 HEAD에서)`
   }))
-  const planting = unplanted.length > 0 ? `\n\n승인하면 이 저장소마다 run의 워크트리(.claude/worktrees/${run.runId})를 만들고 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다: ${onBranch.join(", ")}` : ""
+  const planting = unplanted.length > 0 ? `\n\n승인하면 설계를 먼저 하고, 설계가 고치는 저장소에만 run의 워크트리(.claude/worktrees/${run.runId})를 만들어 그 안에서 작업합니다. 괄호 안의 브랜치에서 시작하고, land의 커밋도 그 브랜치로 들어갑니다. 커밋 안 된 변경은 들어가지 않습니다. 설계가 고칠 수 있는 저장소: ${onBranch.join(", ")}` : ""
   const self = run.autopilot === true
   if (answer === undefined) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", rule: "D112", reason: "no answer" })
@@ -1776,11 +1771,6 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   if (answer !== APPROVE) return offLabel("D112", answer, [APPROVE])
   // the text the person approved, put back if a command rewrites it.
   const approved = await $.fs.read(path)
-  const planted = await plantTrees($, run, repos, configs.texts, base)
-  if ("problem" in planted) {
-    await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: planted.problem })
-    return { deny: `the run's git worktree could not be made, so the run stays in spec: ${planted.problem}. Tell the user (a branch ${treeBranch(run.runId)} or a folder of that name left from before is theirs to remove); then call advance again with the same answer.` }
-  }
   // a repository outside the session root brings its project's rules.
   const outer = repos.filter(r => outside(r, c.root) && !(run.outside ?? []).some(o => same(o, r)))
   const rules: Rule[] = []
@@ -1788,13 +1778,10 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const moved = await mutate($, r => {
     if (r?.stage !== run.stage) return undefined
     const kept = [...(r.outside ?? []), ...outer.filter(o => !(r.outside ?? []).some(x => same(x, o)))]
-    return { ...r, stage: next.to, waits: undefined, retries: 0, failFile: undefined, frozen: { ...r.frozen, spec: approved }, ...(planted.trees ? { trees: planted.trees } : {}), outside: kept.length > 0 ? kept : r.outside, rules: [...r.rules, ...rules.filter(t => !r.rules.some(x => x.name === t.name))] }
+    return { ...r, stage: next.to, waits: undefined, retries: 0, failFile: undefined, frozen: { ...r.frozen, spec: approved }, outside: kept.length > 0 ? kept : r.outside, rules: [...r.rules, ...rules.filter(t => !r.rules.some(x => x.name === t.name))] }
   })
-  if (!moved) {
-    for (const t of planted.made) await removeTree($, t)
-    return { deny: `D112: the run left ${run.stage} while the question was open; nothing was moved.` }
-  }
-  await trace($, run, { ev: "stage", from: run.stage, to: next.to, answer, ...(planted.made.length > 0 ? { worktrees: planted.made.map(t => t.path) } : {}) })
+  if (!moved) return { deny: `D112: the run left ${run.stage} while the question was open; nothing was moved.` }
+  await trace($, run, { ev: "stage", from: run.stage, to: next.to, answer })
   // the images pasted later in the spec talk join the brief, and go with it.
   if (run.stage === "spec") await savePastes($, moved)
   // an approved spec is let go when another PC holds the run.
@@ -1802,13 +1789,14 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const lost = hub && (await heldBy($, hub, moved, true))
   if (lost) return { result: `Approved, but ${await loseToPc($, moved, lost)}` }
   await writeInfo($, moved, "active", "spec")
-  return { result: `Approved. The run is now in the ${next.to} stage.`, context: [`${next.entry(moved)}${setupLine(planted.setup)}`] }
+  return { result: `Approved. The run is now in the ${next.to} stage.`, context: [next.entry(moved)] }
 }
 
-// the repositories build starts in: the session root's (the nearest .git,
-// its own or above it) and those of the paths 1-spec.md's `## 영향 범위`
-// names, none under ~/.rein. A path in no repository adds none.
-async function entryRepos($: EngineInterface, c: Ctx): Promise<string[]> {
+// the repositories the design may change: the session root's (the nearest
+// .git, its own or above it) and those of the paths 1-spec.md's `## 영향 범위`
+// names, none under ~/.rein. A path in no repository adds none. `## 영향 범위`
+// lists what depends on the change, so the design leaves some of them alone.
+async function specRepos($: EngineInterface, c: Ctx): Promise<string[]> {
   const rein = reinHome(c.dir)
   const repos: string[] = []
   const add = async (path: string) => {
@@ -4474,13 +4462,14 @@ async function sessionRoot($: EngineInterface): Promise<string> {
   return resolve(raw, raw)
 }
 
-// the run's worktree of each repository that has none yet (the session
-// root's own too), each from the branch of the approved spec's 브랜치: where
+// the run's worktree of each repository the design names that has none yet
+// (the session root's own too), each from the branch of the approved spec's 브랜치: where
 // the repository has it, else from its HEAD. Each worktree gets the config the
 // person approves (the main tree's, which may differ from HEAD's), then its
 // worktree.setup. A run from before worktrees makes none.
-async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: Record<string, string>, base = specBranch(run.frozen?.spec ?? "")): Promise<{ trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
+async function plantTrees($: EngineInterface, run: Run, repos: string[], texts: Record<string, string>): Promise<{ trees?: Tree[]; made: Tree[]; setup: string[] } | { problem: string }> {
   if (run.trees === undefined) return { made: [], setup: [] }
+  const base = specBranch(run.frozen?.spec ?? "")
   const made: Tree[] = []
   for (const repo of repos) {
     if ([...run.trees, ...made].some(t => same(t.path, repo) || same(t.repo, repo))) continue
@@ -5852,13 +5841,30 @@ async function spawnSplitReview($: EngineInterface, run: Run, e: AgentSpawnInput
   return result
 }
 
+// where the planner reads the code of the repositories it may change that
+// have no worktree yet: the commit plantTrees would make each from, and
+// whether the main working tree is on it.
+async function planBases($: EngineInterface, c: Ctx): Promise<PlanBase[]> {
+  const trees = c.run.trees
+  if (trees === undefined) return []
+  const base = specBranch(c.run.frozen?.spec ?? "")
+  const out: PlanBase[] = []
+  for (const repo of await specRepos($, c)) {
+    if (trees.some(t => same(t.path, repo) || same(t.repo, repo))) continue
+    const where = base === undefined ? undefined : await baseIn($, repo, base)
+    if (where === undefined) out.push({ repo, ref: "HEAD", here: true })
+    else out.push({ repo, ref: where === "origin" ? `origin/${base}` : base!, here: where === "local" && (await branchOf($, repo)) === base })
+  }
+  return out
+}
+
 // the planner in build: the main session's prompt (what the user said
 // after 1-spec.md) with the hook's note after it, and the domain knowledge.
 // It is the main session's own helper: nothing it writes is judged.
 async function spawnPlanner($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
   const c = await ctxOf($, run)
   const old = !(await $.fs.exists(`${c.dir}/${PLAN_FILE}`)) && (await $.fs.exists(`${c.dir}/2-plan.md`)) ? `${c.dir}/2-plan.md` : undefined
-  const note = plannerNote(run, c.dir, old)
+  const note = plannerNote(run, c.dir, await planBases($, c), old)
   const prompt = await withKnowledge($, e.prompt?.trim() ? `${e.prompt.trim()}\n\n${note}` : note, PLAN_USE, run)
   const result = await next({ ...e, prompt })
   if (result.deny === undefined && result.agentId !== undefined) await trace($, run, { ev: "spawn", stage: "build", agent: "rein:planner", agentId: result.agentId, ...(run.failFile ? { failFile: run.failFile } : {}) })

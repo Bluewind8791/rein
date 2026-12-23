@@ -7,9 +7,9 @@ description: Rein의 함수 훅이 로드되지 않았으면 원인(Claude Code 
 
 Prepare the commands `qa` runs in one repository. They belong to the repository, not to a run, so the file stays in the repository. Rein neither commits it nor ignores it; committing it is the repository's choice, and when it is committed the spec's approval compares it with `HEAD`.
 
-This works outside a run and in any stage of one: the hook does not refuse the main session's writes. The spec's approval puts the file into the run's worktree. Each stage reads the config as it is then.
+This works outside a run and in any stage of one: the hook does not refuse the main session's writes. When the hook makes a run's worktree of the repository, it puts the file there. Each stage reads the config as it is then.
 
-The spec's approval and the build stage accept the file only when it is a JSON object whose `qa` is a non-empty array of commands.
+The build stage accepts the file only when it is a JSON object whose `qa` is a non-empty array of commands.
 
 ## 0. Function hooks
 
