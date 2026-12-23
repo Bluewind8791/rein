@@ -175,6 +175,20 @@ describe("the seal of what build handed on (D176)", () => {
     expect(await look()).toContain(`these files changed after build passed: ${SRC}, ${OTHER}`)
   })
 
+  test("in qa, a change to handoff files alone may be a query's result; one with a code file may not", async ($, on) => {
+    const HANDOFF = `${DIR}/handoff/01.sql`
+    const files: Record<string, string> = { [SPEC]: SPEC_TEXT, [PLAN]: FROZEN_PLAN, [SRC]: "x", [HANDOFF]: "select 1;" }
+    world(on, files, undefined, { ...QA_RUN, stage: "qa-integration", writes: [], sealed: { [HANDOFF]: "stale" } })
+    const alone = context(await $.tool.call(bash))
+    expect(alone).toContain(`these files changed after build passed: ${HANDOFF}`)
+    expect(alone).toContain("no goto is needed")
+    store.set("runs:proj/login-fix", { ...record(), sealed: { [SRC]: "stale", [HANDOFF]: "stale" } })
+    const both = context(await $.tool.call(bash))
+    expect(both).toContain(`these files changed after build passed: ${SRC}, ${HANDOFF}`)
+    expect(both).toContain("mcp__rein__goto with stage review")
+    expect(both).not.toContain("no goto is needed")
+  })
+
   test("a file off the design is the main session's environment and moves nothing", async ($, on) => {
     world(on, { ...REPO, [SPEC]: SPEC_TEXT, [PLAN]: FROZEN_PLAN, [SRC]: "x" }, undefined, BUILD_RUN)
     await $.tool.call(deviations)

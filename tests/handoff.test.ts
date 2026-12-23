@@ -86,5 +86,7 @@ describe("handoff files", () => {
   test("review reads them, out of the commit", () => {
     const run = { ...BUILD_RUN, stage: "review" } as never
     expect(reviewTask(run, "E:/proj", DIR, PLAN_FILE)).toContain(`Handoff files (D163), outside every repository, for the person to apply: ${HANDOFF}.`)
+    expect(reviewTask(run, "E:/proj", DIR, PLAN_FILE)).toContain("A statement in it that only reads data")
+    expect(reviewTask(run, "E:/proj", DIR, PLAN_FILE)).toContain("A statement that changes data or schema keeps every listed rule.")
   })
 })

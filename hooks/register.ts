@@ -5068,7 +5068,10 @@ async function drifted($: EngineInterface): Promise<string[]> {
   const sealed = run.sealed
   if (sealed && SEALED.has(run.stage) && !run.finished) {
     const { changed } = await broken($, sealed)
-    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${sealed[p]}`).join(" ")}`, line: `these files changed after build passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.` })
+    // a handoff query's result written in, or a query fixed after the person ran it, needs no review.
+    const handoffOnly = (run.stage === "qa" || run.stage === "qa-integration") && changed.every(p => p.startsWith(`${c.dir}/handoff/`))
+    const mayGoOn = handoffOnly ? " When all you did was write in what the user found out (the result of a query they ran), or change a query that only reads and that they have run since, no goto is needed: go on; the completion check, when it runs, reads the files as they are now." : ""
+    if (changed.length > 0) found.push({ key: `sealed ${changed.map(p => `${p} ${sealed[p]}`).join(" ")}`, line: `these files changed after build passed: ${changed.join(", ")}. What review and later judged rests on them as they were. The run stays in ${run.stage}; mcp__rein__goto with stage review has them reviewed again.${mayGoOn}` })
   }
   const keyed = await Promise.all(found.map(async f => ({ ...f, key: await sha256Text(f.key) })))
   const fresh = keyed.filter(f => !(run.told ?? []).includes(f.key))
