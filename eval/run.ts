@@ -174,7 +174,8 @@ async function runOne(caseName: string, n: number): Promise<Outcome> {
   const root = join(scratch, name)
   const home = join(root, "home")
   const work = join(root, "shop-admin")
-  mkdirSync(home, { recursive: true })
+  // Chrome, which renders the mockup for its checks, does not start in a home without this folder.
+  mkdirSync(join(home, "AppData", "Local"), { recursive: true })
   cpSync(join(EVAL, "fixture"), work, { recursive: true })
   git(work, "init", "-q")
   git(work, "config", "user.name", "Rein Eval")
