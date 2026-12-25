@@ -5317,6 +5317,7 @@ async function checkSketch($: EngineInterface, dir: string, html: string, hash: 
   const rendered = await renderMockup($, `${dir}/1-mockup.html`, `${dir}/${MOCKUP_SHOTS}`, ids)
   const shotsOf = (list: string[]) => ("shots" in rendered ? Object.fromEntries(list.filter(id => rendered.shots[id] !== undefined).map(id => [id, `${MOCKUP_SHOTS}/${id}.png`])) : {})
   const whyOf = (list: string[]) => {
+    if (list.length === 0) return undefined
     if ("error" in rendered) return rendered.error
     const none = list.filter(id => rendered.missing.includes(id))
     return none.length > 0 ? `the to-be of ${none.map(m => `#${m}`).join(", ")} rendered nothing` : undefined

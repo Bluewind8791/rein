@@ -270,6 +270,14 @@ describe("spec's breakage check", () => {
     expect(await status($)).toContain("breakage check of 1-mockup.html: ok")
   })
 
+  test("without a browser, a drawing with no planning-document picture says why it is not looked at", async ($, on) => {
+    const none: Host = { run: argv => (argv[1]?.endsWith("hooks/render-mockup.js") ? { exitCode: 2, stdout: JSON.stringify({ error: "no Chrome or Edge found" }) + "\n" } : { exitCode: 0 }) }
+    world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, undefined, undefined, none)
+    const said = context(await sketch($, TO_BE("")))
+    expect(said).toContain("The hook could not render the to-be to look at it for breakage (no Chrome or Edge found). Tell the user in one line, and go on.")
+    expect(said).not.toContain("Nor is it")
+  })
+
   test("a broken drawing goes back to the sketcher with what is broken, measured from the first, and stops at the fifth", async ($, on) => {
     const questions: string[] = []
     world(on, { [SPEC]: SPEC_TEXT, [ASIS]: AS_IS_HTML }, q => (questions.push(q), undefined), undefined, renders)
