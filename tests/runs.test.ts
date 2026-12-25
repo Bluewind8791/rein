@@ -289,6 +289,47 @@ describe("resume", () => {
   })
 })
 
+// the skills typed to an open run (/rein:build, land, e2e, followup) ask
+// status which run they are for.
+describe("status with typed", () => {
+  const typed = async ($: { tool: { call: (e: never) => Promise<unknown> } }, skill: string, runId?: string) =>
+    ((await $.tool.call({ tool: "mcp__rein__status", typed: skill, ...(runId === undefined ? {} : { runId }) } as never)) as { result: string }).result
+  const waiting = (runId: string) => ({ ...OLD, runId, stage: "qa-integration", status: "defer", e2e: { path: "wait", written: "x" } })
+
+  test("this session's run: go on when it waits for the skill, approve nothing when it does not", async ($, on) => {
+    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => undefined, { stage: "qa-integration", runId: "login-fix", e2e: { path: "wait", written: "x" } })
+    expect(await typed($, "land")).toMatch(/^This is the run, and it waits for \/rein:land: go on with the rein:land skill/)
+    expect(await typed($, "e2e", "login-fix")).toMatch(/^This is the run, and it waits for \/rein:e2e: go on with the rein:e2e skill/)
+    const build = await typed($, "build")
+    expect(build).toMatch(/^This is the run, but it does not wait for \/rein:build: approve nothing\..* carry on there with the rein:qa skill\./)
+    expect(build).toContain("stage: qa-integration")
+    expect(await typed($, "followup")).toMatch(/^This is the run, but no 추가 기록 waits to be applied\./)
+  })
+
+  test("another run's slug: the open run is put aside or dropped first", async ($, on) => {
+    world(on, { [`${DIR}/1-spec.md`]: SPEC_TEXT }, () => undefined, { stage: "build", runId: "login-fix" })
+    expect(await typed($, "land", "old-run")).toMatch(/^The user typed \/rein:land for old-run, but this session holds the run login-fix.*\(보류\) or drop it \(폐기\), call mcp__rein__park/)
+  })
+
+  test("no run open: the slug's run, the one that waits, a choice of several, or none", async ($, on) => {
+    const files: Record<string, string> = { [`${REIN}/defer/a/1-spec.md`]: "# A\n", [`${REIN}/defer/old-run/1-spec.md`]: "# Old\n" }
+    world(on, files, () => undefined, null, { store: { "runs:proj/a": waiting("a"), "runs:proj/old-run": { ...OLD, status: "defer" } } })
+    expect(await typed($, "land", "old-run")).toMatch(/^The user typed \/rein:land for old-run: call mcp__rein__resume with its runId, answer "이어서 진행"/)
+    expect(await typed($, "land")).toMatch(/^The user typed \/rein:land, and a is the one run that waits for it: call mcp__rein__resume/)
+    const none = await typed($, "build")
+    expect(none).toMatch(/^The user typed \/rein:build, but no run of this project waits for it\. Tell them, showing the resumable runs below, and stop\./)
+    expect(none).toContain("- old-run: Old (stage land, deferred)")
+    expect(await typed($, "followup")).toMatch(/^The user typed \/rein:followup without a slug\. Ask them with AskUserQuestion which run.*: (a, old-run|old-run, a)\./)
+  })
+
+  test("several runs wait: the user chooses; an unknown skill is refused", async ($, on) => {
+    const files: Record<string, string> = { [`${REIN}/defer/a/1-spec.md`]: "# A\n", [`${REIN}/defer/b/1-spec.md`]: "# B\n" }
+    world(on, files, () => undefined, null, { store: { "runs:proj/a": waiting("a"), "runs:proj/b": waiting("b") } })
+    expect(await typed($, "e2e")).toMatch(/^The user typed \/rein:e2e without a slug\. Ask them with AskUserQuestion which run/)
+    expect(await $.tool.call({ tool: "mcp__rein__status", typed: "qa" } as never)).toEqual(refused("typed takes one of"))
+  })
+})
+
 describe("open_run", () => {
   test("a slug taken in any state, by a v0.2.0 folder or by a record is refused; state names are refused", async ($, on) => {
     const files: Record<string, string> = {

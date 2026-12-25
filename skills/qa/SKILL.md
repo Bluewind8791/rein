@@ -202,13 +202,9 @@ Status shows `halt:` with the reason. Advance moves nothing while it stands, unt
 
 Every entry into integration qa starts `e2e.md` over: empty on the ego path until a check closes (from then on the hook rewrites `## e2e` with each check so far, open ones `결과: 진행 중`, the section `판정: 미정`, until every check has its verdict), only the hook's `## e2e` on the other paths. What the file held moves to `## 이전 진입` at its end, headings one level down; leave that section as it is. `goto qa-integration` is refused while a check is still open: wait for its agents. A rerun in the same visit (`다시 돌리기`, `실패 항목만 다시 돌리기`) keeps the checks that passed and runs only the others. After a move back to build or review, a check that passed keeps its pass while none of the files it rests on changed (those on its `- 파일:`, or every changed file when it names none), or when `rein:impact` found the change does not touch it: its box in `5-checklist.md` comes checked, and with every check's pass kept the run goes straight to the completion check. A box the user unchecks again has that check run at `/rein:e2e`.
 
-## Moving the run
+## Moving and stopping the run
 
-`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it. The commit in land still needs the user's approval.
-
-## Stopping the run
-
-If the user wants to stop, put aside or abandon the run, call `mcp__rein__park` with their reason. Call it first without `answer`: it changes nothing and says what it takes: `보류` (resume later), `폐기` (drop it), `완료 (Rein 밖에서 반영함)` (the change already went in outside Rein, by the user's own commits) or `계속 진행`. Decide with the user, then call `mcp__rein__park` again with the same reason, `answer` set to that label and the user's own words in `said`. Repository files and the staging stay as they are. `폐기` also removes the run's worktrees and their branch, and what was not committed in them; `보류` and `완료` keep them. Park is refused while the hook is running commands; call it again once that is done.
+To move the run to another stage, on your judgment or the user's, call `mcp__rein__goto`. When the user wants to stop, put aside or abandon it, call `mcp__rein__park`, and decide its answer with them. The tools' descriptions and answers say how.
 
 ## Do not
 

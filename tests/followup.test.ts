@@ -125,6 +125,7 @@ describe("status with 추가 기록", () => {
     world(on, files, () => undefined, undefined, host(files))
     const status = { tool: "mcp__rein__status" } as never
     expect(((await $.tool.call(status)) as { result: string }).result).toContain(`추가 기록 waiting to be applied: #3, #4 (${FILE}; the rein:followup skill applies them)`)
+    expect(((await $.tool.call({ tool: "mcp__rein__status", typed: "followup" } as never)) as { result: string }).result).toMatch(/^This is the run, and it has 추가 기록 to apply \(#3, #4\): go on with the rein:followup skill\./)
     files[FILE] = store(5, rec(1, "keep"))
     expect(((await $.tool.call(status)) as { result: string }).result).not.toContain("추가 기록")
   })

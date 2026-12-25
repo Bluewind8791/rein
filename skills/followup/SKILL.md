@@ -17,11 +17,9 @@ Typing `/rein:followup` hands you every record of the run that waits to be appli
 
 The user may type it in this session or in a new one, with the run's slug (its runId) as the argument or with none; the frame's 「Claude에게 전송」 button copies it with the slug. The argument: `$ARGUMENTS`.
 
-1. Call `mcp__rein__status`, and pick the run:
-   - This session has a run open. No slug, or its slug: that run. Another slug: this session holds one run, so ask the user with `AskUserQuestion` whether to put the open run aside (`보류`) or drop it (`폐기`), and call `mcp__rein__park` with the reason and their answer (it says what it takes); then the slug's run is the one. If they keep the open run, stop.
-   - No run open: a slug names the run. No slug: ask the user which run, showing the resumable runs status lists.
-2. When the run is not this session's, call `mcp__rein__resume` with its runId, `answer` set to `이어서 진행` and the user's command in `said`. If the result says another session held the run, tell the user. If resume refuses because the run is closed (complete or dropped), tell the user a closed run takes nothing more to apply: its records stay as they are, and a new run (`/rein:spec`) takes what they ask for. Otherwise, if it refuses, tell the user what it says and stop.
-3. Call `mcp__rein__status`. Its line `추가 기록 waiting to be applied:` names the records and the file. No such line: tell the user nothing waits, and carry on where the run stands.
+Call `mcp__rein__status` with `typed` set to `followup`, and `runId` set to the slug when there is one. The start of its answer says which run this is and what to do. Do it, and go on below only once it says to go on with this skill.
+
+When `mcp__rein__resume` refuses because the run is closed (complete or dropped), tell the user a closed run takes nothing more to apply: its records stay as they are, and a new run (`/rein:spec`) takes what they ask for.
 
 ## Reading the records
 

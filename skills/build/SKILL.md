@@ -16,12 +16,9 @@ Typing it approves the run's `1-spec.md`, which waits for it once spec is done. 
 
 The user may type it in this session or in a new one, with the run's slug (its runId) as the argument or with none. The argument: `$ARGUMENTS`.
 
-1. Call `mcp__rein__status`, and pick the run:
-   - This session has a run open. No slug, or its slug: that run. Another slug: this session holds one run, so ask the user with `AskUserQuestion` whether to put the open run aside (`보류`) or drop it (`폐기`), and call `mcp__rein__park` with the reason and their answer (it says what it takes); then the slug's run is the one. If they keep the open run, stop.
-   - No run open: status lists the resumable runs of this project, each with the skills it `waits for`. A slug: that run, whatever it waits for. No slug: the runs that wait for `/rein:build`. One: that run. Several: ask the user with `AskUserQuestion` which, one option per run (its runId and title). None: tell the user no run waits for `/rein:build`, show them the resumable runs, and stop.
-2. When the run is not this session's, call `mcp__rein__resume` with its runId, `answer` set to `이어서 진행` and the user's command in `said`. Typing the skill is their answer: do not ask them to confirm. If the result says another session held the run, tell the user. If resume refuses, tell the user what it says and stop.
-3. Call `mcp__rein__status`. When it does not show `waits for the user: they type` with `/rein:build`, approve nothing: tell the user where the run stands and carry on there with the skill of its stage (the one resume named, if it ran). When it does show it, go on below, whatever skill resume named.
-4. Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in `said`. The run is now in build: go on with the steps below. If it refuses, tell the user what it says and stop.
+Call `mcp__rein__status` with `typed` set to `build`, and `runId` set to the slug when there is one. The start of its answer says which run this is and what to do. Do it, and go on below only once it says to go on with this skill.
+
+Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in `said`. The run is now in build: go on with the steps below. If it refuses, tell the user what it says and stop.
 
 ## Your writes
 
@@ -78,13 +75,9 @@ From the fifth failure since the spec was approved or the run was last moved wit
 
 `1-spec.md` is frozen once approved, and `agent/plan.md` and the changed files once build passes. If one of them changes after that, the hook tells you once and the run stays where it is. To have the change judged, move the run with `mcp__rein__goto`: `spec` (approved again; a change the user asked for themselves goes as the `rein:land` skill's "When the user asks for a change" says, and one they left as a 추가 기록 through the `rein:followup` skill), `build` (built again), or `review` (the changed files reviewed again).
 
-## Moving the run
+## Moving and stopping the run
 
-`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `spec` when the requirement itself must change, `build` to fix the code or the design, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it. The commit in land still needs the user's approval.
-
-## Stopping the run
-
-If the user wants to stop, put aside or abandon the run, call `mcp__rein__park` with their reason. Call it first without `answer`: it changes nothing and says what it takes: `보류` (resume later), `폐기` (drop it), `완료 (Rein 밖에서 반영함)` (the change already went in outside Rein, by the user's own commits) or `계속 진행`. Decide with the user, then call `mcp__rein__park` again with the same reason, `answer` set to that label and the user's own words in `said`. Repository files and the staging stay as they are. `폐기` also removes the run's worktrees and their branch, and what was not committed in them; `보류` and `완료` keep them. Park is refused while the hook is running commands; call it again once that is done.
+To move the run to another stage, on your judgment or the user's, call `mcp__rein__goto`. When the user wants to stop, put aside or abandon it, call `mcp__rein__park`, and decide its answer with them. The tools' descriptions and answers say how.
 
 ## Do not
 

@@ -92,13 +92,9 @@ When the reviewer is done, call `mcp__rein__status` and act on the stage:
 - still `review`, `halt: failure-route`: the failures since the spec was approved or the run was last moved with `goto` (the reviewer's, or a failed precheck) reached the hook's limit, so the run stopped. Read the file the halt names (`review.md` or `precheck.md`) and decide with the user, when it is not plain, whether build tries again (`mcp__rein__advance` with `build로 보냄`), the spec itself must change (`mcp__rein__goto` with `spec`), or the run stops (`mcp__rein__park`). Then invoke the skill of the stage the run went to. Do not spawn the reviewer again during this halt.
 - still `review`: the reviewer wrote nothing that passed the hook. Spawn it again with the same task. In a split review, status names the groups still to review; spawn a reviewer for each of them.
 
-## Moving the run
+## Moving and stopping the run
 
-`mcp__rein__goto` moves the run to any stage, on your judgment or the user's: back to `build` to fix the code or the design, `spec` when the requirement itself must change, on to `land` to accept the evidence as it is, `qa-integration` to run the integration entry again. The hook sets the stage up as entering it would and says what to do next; pass the user's words in `said` when they asked for it. The commit in land still needs the user's approval.
-
-## Stopping the run
-
-If the user wants to stop, put aside or abandon the run, call `mcp__rein__park` with their reason. Call it first without `answer`: it changes nothing and says what it takes: `보류` (resume later), `폐기` (drop it), `완료 (Rein 밖에서 반영함)` (the change already went in outside Rein, by the user's own commits) or `계속 진행`. Decide with the user, then call `mcp__rein__park` again with the same reason, `answer` set to that label and the user's own words in `said`. Repository files and the staging stay as they are. `폐기` also removes the run's worktrees and their branch, and what was not committed in them; `보류` and `완료` keep them. Park is refused while the hook is running commands; call it again once that is done.
+To move the run to another stage, on your judgment or the user's, call `mcp__rein__goto`. When the user wants to stop, put aside or abandon it, call `mcp__rein__park`, and decide its answer with them. The tools' descriptions and answers say how.
 
 ## Do not
 

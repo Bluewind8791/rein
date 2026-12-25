@@ -2574,6 +2574,31 @@ async function routeGate($: EngineInterface, run: Run, answer: string | undefine
   return { result: `The run is now in the ${moved.stage} stage.`, context: [context] }
 }
 
+// the skills a user types to a run that is already open somewhere: each asks
+// status which run it is for (typed), in place of a procedure of its own.
+const TYPED = ["build", "land", "e2e", "followup"]
+
+// what to do next about the run the user typed /rein:<typed> for, with the
+// slug they gave or none: up to the line that says to go on with the skill.
+// waits and left are the open run's (waitsFor, its 추가 기록 to apply).
+function typedOpen(run: Run, typed: string, slug: string | undefined, waits: string[], left: string[]): string {
+  const command = `/rein:${typed}`
+  if (slug !== undefined && slug !== run.runId) return `The user typed ${command} for ${slug}, but this session holds the run ${run.runId}, and a session holds one run. Ask them with AskUserQuestion whether to put ${run.runId} aside (${DEFER}) or drop it (${DROP}), call mcp__rein__park with the reason and their answer, then call mcp__rein__status again with the same input. If they keep ${run.runId}, stop.`
+  if (typed === "followup") return left.length > 0 ? `This is the run, and it has 추가 기록 to apply (${left.join(", ")}): go on with the rein:followup skill.` : "This is the run, but no 추가 기록 waits to be applied. Tell the user, and carry on where the run stands."
+  if (waits.includes(command)) return `This is the run, and it waits for ${command}: go on with the rein:${typed} skill, whatever skill mcp__rein__resume named.`
+  return `This is the run, but it does not wait for ${command}: approve nothing. Tell the user where it stands, and carry on there with the ${SKILL[run.stage]} skill${run.stage === "spec" ? ", skipping its step 0 (the run is open)" : ""}.`
+}
+
+function typedNone(list: Resumable[], typed: string, slug: string | undefined): string {
+  const command = `/rein:${typed}`
+  const take = `call mcp__rein__resume with its runId, answer "${TAKE_UP}" and the user's command in said. Typing the skill is their answer: do not ask them to confirm. If the result says another session held the run, tell them. Then call mcp__rein__status again with the same input, before any skill the result names. If resume refuses, tell the user what it says and stop.`
+  if (slug !== undefined) return `The user typed ${command} for ${slug}: ${take}`
+  const found = typed === "followup" ? list : list.filter(r => r.waits.includes(command))
+  if (found.length === 0) return `The user typed ${command}, but no run of this project ${typed === "followup" ? "can be resumed" : "waits for it"}. Tell them${list.length > 0 ? ", showing the resumable runs below," : ""} and stop.`
+  if (found.length === 1 && typed !== "followup") return `The user typed ${command}, and ${found[0]!.runId} is the one run that waits for it: ${take}`
+  return `The user typed ${command} without a slug. Ask them with AskUserQuestion which run, one option per run (its runId and title): ${found.map(r => r.runId).join(", ")}. Then ${take}`
+}
+
 // G2: the run as it stands, for the agent, which cannot read $.store. It
 // never changes the run; no run is an answer, not a refusal.
 async function status($: EngineInterface, input: Record<string, unknown>): Promise<ToolCallResult> {
@@ -2584,6 +2609,9 @@ async function status($: EngineInterface, input: Record<string, unknown>): Promi
   const full = await storeWarning($)
   const after = `${hub}${full ? `\n${full}` : ""}`
   const run = await getRun($)
+  const typed = typeof input.typed === "string" ? input.typed.trim() : undefined
+  if (typed !== undefined && !TYPED.includes(typed)) return { deny: `typed takes one of ${labelList(TYPED)}: the Rein skill the user typed.` }
+  const slug = typeof input.runId === "string" && input.runId.trim() !== "" ? input.runId.trim() : undefined
   if (!run) {
     // with no run open, the runs this session could resume, and
     // the runs on the hub.
@@ -2604,8 +2632,9 @@ async function status($: EngineInterface, input: Record<string, unknown>): Promi
       if ("problem" in r) return { result: `${none} ${r.problem}` }
       return { result: `${none} The user's request ${input.request}, written in the frame: ${r.dir}/request.md. Read it as the user's request: 참조 in its front matter, then the body; read each image the body references (${r.dir}/brief/request-<n>.<ext>) where it stands. The files the user added are in ${r.dir}/brief/. Open the run with mcp__rein__open_run and request "${input.request}", which moves them into the run folder.` }
     }
-    const remote = await hubRunLines($, input.runId)
-    return { result: `${list.length === 0 ? none : `${none}\nResumable runs of this project (mcp__rein__resume with the runId; the user confirms):\n${resumableLines(list)}`}${remote}${after}` }
+    const remote = await hubRunLines($, typed === undefined ? input.runId : undefined)
+    const lead = typed === undefined ? "" : `${typedNone(list, typed, slug)}\n\n`
+    return { result: `${lead}${list.length === 0 ? none : `${none}\nResumable runs of this project (mcp__rein__resume with the runId; the user confirms):\n${resumableLines(list)}`}${remote}${after}` }
   }
   // a runner that ended without its result frees its check first.
   if (run.stage === "qa-integration") await reapRunners($)
@@ -2622,7 +2651,8 @@ async function status($: EngineInterface, input: Record<string, unknown>): Promi
   // the 추가 기록 to apply, never handed over on their own (the user types /rein:followup)
   const left = awaiting((await readFollowups($, c.dir).catch(() => undefined))?.records ?? []).map(r => `#${r.n}`)
   const fu = left.length > 0 ? `\n추가 기록 waiting to be applied: ${left.join(", ")} (${c.dir}/${FOLLOWUP_FILE}; the rein:followup skill applies them)` : ""
-  const text = `${renderRun(shown)}${waits.length > 0 ? `\nwaits for the user: they type ${waits.join(" or ")}` : ""}${fu}${extra}\nrun directory: ${c.dir}${index ? `\n${knowledgePointer(known, indexFile)}` : ""}${after}`
+  const lead = typed === undefined ? "" : `${typedOpen(shown, typed, slug, waits, left)}\n\n`
+  const text = `${lead}${renderRun(shown)}${waits.length > 0 ? `\nwaits for the user: they type ${waits.join(" or ")}` : ""}${fu}${extra}\nrun directory: ${c.dir}${index ? `\n${knowledgePointer(known, indexFile)}` : ""}${after}`
   await trace($, run, { ev: "tool", stage: run.stage, tool: STATUS, input, decision: "allow", textLength: text.length, text: clip(text) })
   return { result: text }
 }
@@ -5974,11 +6004,12 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "status",
       description:
-        "Shows the current Rein run: runId, stage, how many files the design has, frozen project rules and what later stages recorded. With no run open in this session, lists the runs of this project it can resume (deferred, or active in another session) and, when a hub server is set (~/.rein/sync.json), this project's runs on the hub with their links; with runId, it fetches that hub run's documents to a folder to read instead. It also shows whether the local frame server reaches the hub and what is not sent yet. Call it whenever you are unsure where the run stands.",
+        "Shows the current Rein run: runId, stage, how many files the design has, frozen project rules and what later stages recorded. With no run open in this session, lists the runs of this project it can resume (deferred, or active in another session) and, when a hub server is set (~/.rein/sync.json), this project's runs on the hub with their links; with runId, it fetches that hub run's documents to a folder to read instead. It also shows whether the local frame server reaches the hub and what is not sent yet. With typed, it says which run the skill the user typed is for and what to do next. Call it whenever you are unsure where the run stands.",
       inputSchema: {
         type: "object",
         properties: {
-          runId: { type: "string", description: "With no run open: the slug of a run on the hub, as status lists it, whose documents to fetch." },
+          typed: { type: "string", enum: TYPED, description: "The Rein skill the user typed (build for /rein:build). The answer then starts with which run it is for and what to do next." },
+          runId: { type: "string", description: "With typed: the slug the user gave with the skill, if any. Without it, with no run open: the slug of a run on the hub, as status lists it, whose documents to fetch." },
           request: { type: "string", description: "With no run open: a request the user wrote in the frame (req-3 when they typed /rein:spec req-3): where its request.md is, or why this project has none." },
         },
       },
