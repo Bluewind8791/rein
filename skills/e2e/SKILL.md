@@ -21,8 +21,10 @@ When a check's `참고` in `5-checklist.md` starts with `선행:`, first ask the
 
 The checks run in the ego browser, and the checks of an Android app on its emulator (the hook starts it with its window when it is not running, and builds and installs the app with the config's `build`; a `rein:adb-driver` drives them, one at a time): a `rein:ego-driver` drives each browser check and records evidence beyond screenshots (measurements, the app's state, server responses, network, console, downloads), and a `rein:ego-judge` decides each check from that evidence alone. Each check runs in the ego profile of its account (`e2e.apps.<app>.profile` and `profiles`, set by `/rein:setup`).
 
+First make sure the apps the checks open and their backends are up with the change in them, as the `rein:qa` skill's "Integration qa runs" says: the hook probes the apps as soon as you answer.
+
 Call `mcp__rein__advance` with `answer` set to `e2e 실행 (Ego)`, and the user's words in `said`. The hook runs the integration qa entry in ego.
 
-- The ego path: invoke the `rein:qa` skill and follow its layer 2. Before you spawn the first agent, make sure the change is in the app the checks open, as that skill says.
+- The ego path: invoke the `rein:qa` skill and follow its layer 2.
 - A halt (`halt:` in status), `ego-unavailable` and `ego-profile-missing` included: invoke the `rein:qa` skill; its "When the run is halted" says what to ask.
 - `D50` (a config missing or unusable): fix it with the user, then call advance again.

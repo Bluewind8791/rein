@@ -504,8 +504,18 @@ describe("the integration test waits for the user (5-checklist.md)", () => {
     const files = filesWith(E2E)
     world(on, files, undefined, { ...RUN, checks: CHECKS, autopilot: true }, host())
     const r = await relay($, ADVANCE)
-    expect(context(r)).toContain(`the hook wrote the integration test checklist ${LIST}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. Call mcp__rein__advance now with answer "e2e 실행 (Ego)" and said "autopilot", then go on as the rein:qa skill says for the ego path.`)
+    expect(context(r)).toContain(`the hook wrote the integration test checklist ${LIST}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. First make sure the apps the checks open and their backends are up with the run's code, as the rein:qa skill's "Integration qa runs" says, and start yourself what is not. Then call mcp__rein__advance with answer "e2e 실행 (Ego)" and said "autopilot", and go on as the rein:qa skill says for the ego path.`)
     expect(files[LIST]).toContain("# 통합 테스트 체크리스트")
+  })
+
+  test("in an autopilot run in worktrees the main session is told to start the apps from them, on the run's ports", async ($, on) => {
+    const TREE = "E:/proj/.claude/worktrees/login-fix"
+    const files = filesWith(E2E)
+    const tree = { repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main", ports: { admin: 8091, api: 8081 } }
+    world(on, files, undefined, { ...RUN, checks: CHECKS, autopilot: true, trees: [tree] }, host())
+    const r = await relay($, ADVANCE)
+    expect(context(r)).toContain(`and start yourself what is not. The run's code is in its worktrees (${TREE}): start the apps from there. In ${TREE}, start its servers on the run's own ports (admin 8091, api 8081). Then call mcp__rein__advance`)
+    expect(context(r)).not.toContain("Tell them too")
   })
 
   test("with checks, passing work qa stops in qa-integration: the hook writes the checklist by page and runs nothing", async ($, on) => {

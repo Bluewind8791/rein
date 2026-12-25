@@ -3459,6 +3459,9 @@ const treePortsLine = (run: Run, words: (path: string, ports: string) => string)
   openTrees(run).filter(t => t.ports).map(t => words(t.path, portsText(t.ports))).join("")
 const appsLine = (run: Run) =>
   openTrees(run).length === 0 ? "" : ` Tell them too that the run's code is in its worktrees (${openTrees(run).map(t => t.path).join(", ")}): an app started from the main working tree does not have it, so they start the apps the checks open from the worktree before testing.${treePortsLine(run, (path, ports) => ` In ${path} they start its servers on the run's own ports (${ports}): the checks open those.`)}`
+// the same for the main session, which starts them itself in an autopilot run.
+const ownAppsLine = (run: Run) =>
+  openTrees(run).length === 0 ? "" : ` The run's code is in its worktrees (${openTrees(run).map(t => t.path).join(", ")}): start the apps from there.${treePortsLine(run, (path, ports) => ` In ${path}, start its servers on the run's own ports (${ports}).`)}`
 const servedFrom = (run: Run, list: string) => {
   if (openTrees(run).length === 0) return list
   const note = `> 이 run의 코드는 워크트리에 있습니다: ${openTrees(run).map(t => t.path).join(", ")}. 메인 작업 트리에서 띄운 앱에는 이 변경이 없으니, 확인할 앱을 이 워크트리에서 띄운 뒤 테스트하세요.${treePortsLine(run, (path, ports) => ` ${path}의 서버는 이 run의 포트(${ports})로 띄웁니다.`)}`
@@ -3527,7 +3530,7 @@ async function integrationEntry($: EngineInterface, c: Ctx, run: Run, configs: R
     await $.fs.write(list, text)
     await writeE2e($, file, "", true)
     await trace($, run, { ev: "stage", from, to: "qa-integration", e2e: "wait" })
-    if (run.autopilot) return `${lead}. The run is now in the qa-integration stage; the hook wrote the integration test checklist ${list}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. Call mcp__rein__advance now with answer "${E2E_EGO}" and said "autopilot", then go on as the rein:qa skill says for the ego path.${appsLine(run)}`
+    if (run.autopilot) return `${lead}. The run is now in the qa-integration stage; the hook wrote the integration test checklist ${list}, and nothing ran. This is an autopilot run: the user does not test by hand or type /rein:e2e. First make sure the apps the checks open and their backends are up with the run's code, as the rein:qa skill's "Integration qa runs" says, and start yourself what is not.${ownAppsLine(run)} Then call mcp__rein__advance with answer "${E2E_EGO}" and said "autopilot", and go on as the rein:qa skill says for the ego path.`
     return `${lead}. The run is now in the qa-integration stage and stops there for the user: the hook wrote the integration test checklist ${list}, and nothing ran. Tell the user, then stop.${appsLine(run)} They test the screens by it and check every box, then run /rein:land; or they run /rein:e2e for the ego browser to check them; or they tell you a problem they found, and you send the run to build (the rein:qa skill says how).`
   }
   // the to-be screens of 1-mockup.html are compared by hand whatever runs
