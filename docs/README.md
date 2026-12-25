@@ -49,4 +49,4 @@ review, qa, retro 단계는 훅이 알아서 진행하므로 입력할 명령이
 
 run이 거치는 단계와, 단계마다 누가 무엇을 하고 내가 언제 무엇을 하는지는 **[워크플로우 안내](https://bluewind8791.github.io/rein/docs/workflow.html)** 에서 봅니다. 단계를 누르면 그 단계 안의 흐름이 열립니다. 같은 페이지가 프레임의 아이콘 막대 「워크플로우 안내」에도 있습니다.
 
-Rein을 고치거나 run이 왜 그렇게 움직였는지 찾을 때는 [overview.md](./overview.md)부터 읽습니다. 에이전트는 [agents.md](./agents.md), 설치·릴리스는 [distribution.md](./distribution.md), trace 확인은 [verification.md](./verification.md)에 있습니다.
+Rein을 고치거나 run이 왜 그렇게 움직였는지 찾을 때는 [overview.md](./overview.md)부터 읽습니다. 에이전트는 [agents.md](./agents.md), 설치·릴리스는 [distribution.md](./distribution.md), trace 확인은 [verification.md](./verification.md), 지침과 문서에 쓰는 이름은 [terms.md](./terms.md)에 있습니다.

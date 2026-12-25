@@ -129,7 +129,7 @@ type Dimension = { name: string; fact: boolean; asks: string; weight: Record<Spe
 const same3 = (a: Anchors): Record<SpecType, Anchors> => ({ feature: a, bugfix: a, improvement: a })
 
 // what the grader scores, the weights of each type summing to 1. A fact is
-// filled by reading the code, never by asking the user.
+// filled from the code, official documents or data, never decided by the user.
 export const DIMENSIONS: Dimension[] = [
   {
     name: "문제", fact: false, asks: "what is wrong, for whom, and why it matters, with one reading only",
@@ -180,7 +180,6 @@ export const SCOPE_ROWS = ["화면·UI", "API·엔드포인트", "데이터 스�
 export const THRESHOLD = 0.25 // the highest ambiguity that passes
 export const EVERY = 3 // lines of `## 결정 트리` the user closes between grades
 const CITED = 0.4 // the most a dimension scores without a quote found in 1-spec.md
-const STEADY = 0.05 // a grade that moved the ambiguity this much or less made no headway
 
 // the grader's whole task, built by the hook at agent.spawn in place of
 // whatever the main session wrote, so nothing of the conversation reaches it.
@@ -263,12 +262,6 @@ export function scoreGrade(dims: GradeDim[], specText: string, type: SpecType, h
 // under the threshold with no hard gate: `## 범위` decides every row.
 export const passes = (grade: Grade, specText: string) => grade.ambiguity <= THRESHOLD && scopeGaps(specText).length === 0
 
-// the last three grades each moved the ambiguity by STEADY or less.
-export function steady(grades: Grade[]): boolean {
-  const n = grades.length
-  return n >= 4 && [1, 2, 3].every(i => Math.abs(grades[n - i]!.ambiguity - grades[n - i - 1]!.ambiguity) <= STEADY + 1e-9)
-}
-
 const isFact = (name: string) => DIMENSIONS.some(d => d.name === name && d.fact)
 
 // the grade and what the main session does next.
@@ -280,15 +273,14 @@ export function gradeSummary(grades: Grade[], specText: string): string {
   if (passes(grade, specText)) {
     const open = undecided(specText)
     if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림. Ask them from the frontier, up to three lines in one call when none rests on another, before approval; advance refuses until each is decided or put off (미룸).`
-    return `${head} It passes. Tell the user, then call mcp__rein__advance.`
+    return `${head} It passes. Tell the user, then follow \`## 마무리\` of the rein:spec skill from its first step (the collator and the drawing again when 1-spec.md changed since) before you call mcp__rein__advance.`
   }
   const facts = grade.dims.filter(d => isFact(d.name) && d.gap)
   const weakest = grade.dims.filter(d => !isFact(d.name) && d.gap).sort((a, b) => a.score - b.score)[0]
   const steps = [
     ...(scope.length > 0 ? [`Hard gate: ${scope.join("; ")}. Give every row 대상 or 제외 (<why>): from the code where the work plainly does not reach that part, by asking the user where the request leaves it open.`] : []),
-    ...(facts.length > 0 ? [`Fill these facts by reading the code, never by asking: ${facts.map(d => `${d.name}: ${d.gap}`).join("; ")}.`] : []),
+    ...(facts.length > 0 ? [`Fill these facts from where they live (this system's code, an outside service's official documents, the data), never by asking the user to decide them: ${facts.map(d => `${d.name}: ${d.gap}`).join("; ")}.`] : []),
     ...(weakest ? [`Add the gap of the weakest dimension asked of them to \`## 결정 트리\` with the decisions it rests on, unless a line holds it already, then ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call when none rests on another, the weakest dimension first. The gap, ${weakest.name}: ${weakest.gap}`] : []),
-    ...(steady(grades) ? ["The last three grades moved the ambiguity by 0.05 or less: the questions are going in circles. Ask from another angle the skill has not used in this run: the opposite (would the answer change if the condition did not hold), the smallest version still worth having, or the core (which one screen, value or record the request is about)."] : []),
     `Grade again once the user closed ${EVERY} lines of \`## 결정 트리\` (결정 or 미룸); follow-ups on one line close nothing until it is settled. Write each answer into 1-spec.md before the next question.`,
   ]
   return `${head} ${steps.join(" ")}`

@@ -51,7 +51,7 @@ When the hook's note says `agent/plan.md` does not exist yet and `2-plan.md` doe
 
 ### 1. Read the spec
 
-Read `1-spec.md`: the problem, the current behaviour, the completion check (`## 완료 판정`) and the reference. Use the completion check as it is. The current behaviour may list edge cases and whether the code handles each one today. Keep the handled ones working. Every edge case the completion check names must be covered by the design and its tests. `## 영향 범위` lists what depends on the code to change; step 5 answers each of those paths. If `1-mockup.html` sits beside `1-spec.md`, look at it too: it pictures the target look or flow. Where the two differ, `1-spec.md` wins. Neither is a record of how a screen looks today: when you need that, read the code.
+Read `1-spec.md`: the problem, the current behaviour, the completion line (`## 완료 판정`) and the reference. Use the completion line as it is. The current behaviour may list edge cases and whether the code handles each one today. Keep the handled ones working. Every edge case the completion line names must be covered by the design and its tests. `## 영향 범위` lists what depends on the code to change; step 5 answers each of those paths. If `1-mockup.html` sits beside `1-spec.md`, look at it too: it pictures the target look or flow. Where the two differ, `1-spec.md` wins. Neither is a record of how a screen looks today: when you need that, read the code.
 
 Each line under `## 미해결 질문` is a question the user saw and chose to leave open when they approved the spec. Do not ask it again under `사람에게`, and do not settle it silently: give it a row of `## 결정 사항`, the question as 결정, what you assume as 채택, and `가정: <why this one>` as 근거.
 

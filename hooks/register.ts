@@ -1711,7 +1711,7 @@ async function advanceRun($: EngineInterface, run: Run, answer: string | undefin
   const asked = run.stage === "spec" ? undecided(shown) : []
   if (asked.length > 0) {
     await trace($, run, { ev: "tool", stage: run.stage, tool: ADVANCE, decision: "deny", reason: "decisions still open" })
-    return { deny: `These decisions in \`## 결정 트리\` are still 열림, so 1-spec.md is not asked for approval yet:\n${asked.join("\n")}\nAsk the user each from the frontier, one at a time, as the rein:spec skill says, then grade and call advance again. When the user puts one off, or says it is enough, mark it 미룸 and write it under \`## 미해결 질문\`.` }
+    return { deny: `These decisions in \`## 결정 트리\` are still 열림, so 1-spec.md is not asked for approval yet:\n${asked.join("\n")}\nAsk the user from the frontier, up to ${EVERY} lines in one call when none rests on another, as the rein:spec skill says, then grade and call advance again. When the user puts one off, or says it is enough, mark it 미룸 and write it under \`## 미해결 질문\`.` }
   }
   const more = graded !== undefined && !passes(graded, shown)
   // the spec's visuals, when the sketcher drew any, sit beside 1-spec.md;
@@ -6014,7 +6014,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: "comment",
       description:
-        "Marks one of the user's comments on 1-mockup.html in the spec stage of a Rein run, once you reflected it in 1-spec.md or decided not to: done with one line on what changed, or declined with one line on why not. The user sees the line on the comment's card in the frame. Only a comment the hook handed to you (with the user's message, or with advance's refusal in End) can be marked; advance refuses spec's End while one is unmarked.",
+        "Marks one of the user's comments on 1-mockup.html in the spec stage of a Rein run, once you reflected it in 1-spec.md or decided not to: done with one line on what changed, or declined with one line on why not. The user sees the line on the comment's card in the frame. Only a comment the hook handed to you (with the user's message, or with advance's refusal) can be marked; advance does not put 1-spec.md up for approval while one is unmarked.",
       inputSchema: {
         type: "object",
         properties: {

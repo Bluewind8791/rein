@@ -74,6 +74,7 @@ pins: ask <n>, open <n>, rule <n>
 spec에 없음:
 - #<id> <element> — <what 1-spec.md does not say>
 not drawn: <what you could not draw, and why; 없음 when nothing>
+검사: <what the hook's answer to your write says about checking the drawing, word for word; 없음 when it says nothing>
 ```
 
-`spec에 없음:` lists one line per gap; with none, write `spec에 없음: 없음` on one line. When `1-spec.md` names no screen and no flow worth a picture, write nothing and answer `not drawn: <why>`.
+`spec에 없음:` lists one line per gap; with none, write `spec에 없음: 없음` on one line. `검사:` is how the main session learns which checks to spawn: the hook tells only you. When `1-spec.md` names no screen and no flow worth a picture, write nothing and answer `not drawn: <why>`.

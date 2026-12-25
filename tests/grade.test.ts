@@ -1,6 +1,6 @@
 import { describe, expect } from "claude-code/testing"
 import { parseGrade } from "../hooks/lib/parse.ts"
-import { DIMENSIONS, frontValue, graderTask, openQuestions, passes, referenced, scopeGaps, scoreGrade, specType, steady } from "../hooks/stages/spec.ts"
+import { DIMENSIONS, frontValue, graderTask, openQuestions, passes, referenced, scopeGaps, scoreGrade, specType } from "../hooks/stages/spec.ts"
 import { relay, DIR, grade, gradeMd, SCOPE, SPEC_TEXT, spawned, store, world, test } from "./world.ts"
 
 // a grader that sees only 1-spec.md scores it; the hook works out the
@@ -77,18 +77,13 @@ describe("grade.md (D175)", () => {
     expect(scopeGaps(more.replace("| 메뉴 등록 | 미확정 |", "| 메뉴 등록 | 대상 |"))).toEqual([])
   })
 
-  test("lines under ## 미해결 질문 are the user's open questions and do not fail the grade; steady grades are seen", () => {
+  test("lines under ## 미해결 질문 are the user's open questions and do not fail the grade", () => {
     const text = `${SPEC_TEXT}\n## 미해결 질문\n\n- 관리자도 잠기는가\n- 문구는 나중에\n`
     expect(openQuestions(text)).toEqual(["- 관리자도 잠기는가", "- 문구는 나중에"])
     expect(openQuestions(SPEC_TEXT)).toEqual([])
     const g = { hash: "h", asked: 0, ambiguity: 0.1, dims: [] }
     expect(passes(g, SPEC_TEXT)).toBe(true)
     expect(passes(g, text)).toBe(true)
-    const at = (ambiguity: number) => ({ ...g, ambiguity })
-    expect(steady([0.5, 0.48, 0.45, 0.42].map(at))).toBe(true)
-    expect(steady([0.48, 0.45, 0.42].map(at))).toBe(false)
-    expect(steady([0.6, 0.5, 0.48, 0.46, 0.44].map(at))).toBe(true)
-    expect(steady([0.6, 0.5, 0.45, 0.4].map(at))).toBe(false)
   })
 
   test("경계 조건 asks what a new saving or linking action needs and does on an empty or 0 value", () => {
@@ -168,7 +163,7 @@ describe("the grader (D175)", () => {
     expect(await $.tool.call(as({ tool: "Write", file_path: GRADE, content: "## 문제\n" }))).toEqual(refused("D175: grade.md must have one `## <dimension>` section"))
     const r = await $.tool.call(as({ tool: "Write", file_path: GRADE, content: gradeMd() }))
     expect(context(r)).toContain("D175: 1-spec.md graded: ambiguity 0.1 (passes at 0.25 or less).")
-    expect(context(r)).toContain("It passes. Tell the user, then call mcp__rein__advance.")
+    expect(context(r)).toContain("It passes. Tell the user, then follow `## 마무리` of the rein:spec skill from its first step")
     // the hand-back carries the grader's answer to the session.
     expect(await $.tool.call(as({ tool: "SubagentHandback", report: "graded" }))).toEqual(expect.objectContaining({ result: "ok" }))
     // Spent: a second grade.md from the same grader is refused.
@@ -181,7 +176,7 @@ describe("the grader (D175)", () => {
     const r = await grade($, scored([0.8, 0.5, 0.3, 0.6, 0.9]))
     const said = context(r)
     expect(said).toContain("ambiguity 0.38")
-    expect(said).toContain("Fill these facts by reading the code, never by asking: 현행 동작: 현행 동작의 빈칸.")
+    expect(said).toContain("Fill these facts from where they live (this system's code, an outside service's official documents, the data), never by asking the user to decide them: 현행 동작: 현행 동작의 빈칸.")
     expect(said).toContain("ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call")
     expect(said).toContain("The gap, 경계 조건: 경계 조건의 빈칸")
     expect(said).toContain("Grade again once the user closed 3 lines of `## 결정 트리`")
