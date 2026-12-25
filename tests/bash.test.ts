@@ -159,6 +159,16 @@ describe("bash policy", () => {
     for (const cmd of ["git diff HEAD~1", "git diff -- '*.ts'", "git show 'HEAD:src/{a}.ts'"]) expect([cmd, policy(cmd)]).toEqual([cmd, undefined])
   })
 
+  test("a glob after --include= or --exclude= passes: whatever it expands to is still that option", () => {
+    for (const cmd of ["grep -rn foo E:/proj/src --include=*.java", "grep -rn foo E:/proj --exclude=*.min.js"]) expect([cmd, policy(cmd)]).toEqual([cmd, undefined])
+    for (const cmd of ["git diff --output=*", "cat *", "grep -rn foo E:/proj --include=*.{ts,js}"]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
+  })
+
+  test('inside double quotes \\" and \\\\ pass as the character they stand for; \\$ and what follows the quote are still refused', () => {
+    for (const cmd of [String.raw`grep -n "\"name\"" E:/proj/a.json`, String.raw`grep -n "a\"b|c" E:/proj/a.ts | head -5`, String.raw`grep -n "a\\" E:/proj/a.ts | head -5`]) expect([cmd, policy(cmd)]).toEqual([cmd, undefined])
+    for (const cmd of [String.raw`grep x "\$HOME"`, String.raw`grep x "\\$HOME"`, String.raw`grep -n "a\"" b; rm c`, String.raw`grep -n "a\\" b; rm c`]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
+  })
+
   test("abbreviated writing options are caught by D119 itself", () => {
     for (const cmd of ["git diff --outp=x", "git diff --ou x", "git diff --ext", "git show --textc HEAD", "git log -p -c"]) {
       expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D119")])
@@ -199,6 +209,7 @@ describe("bash policy", () => {
 
   test("the tokenizer drops quotes and keeps quoted spaces", () => {
     expect(checkChain(`git log --format="%H %s" 'a b'`)).toEqual({ words: ["git", "log", "--format=%H %s", "a b"] })
+    expect(checkChain(String.raw`grep "a\"b\\c"`)).toEqual({ words: ["grep", String.raw`a"b\c`] })
   })
 })
 

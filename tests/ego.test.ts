@@ -584,8 +584,9 @@ describe("running checks in ego", () => {
     // a read-only command's own reason leads the refusal, before the round's form
     expect((await bash(`head -c 100 ${folder}/a.json; head -c 100 ${folder}/b.json`)).deny).toMatch(/^D94: commands cannot be chained, redirected or substituted; ";" is not allowed\./)
     expect((await bash(`cat ${folder}/round-01.mjs | tr -d ' '`)).deny).toMatch(/^D117: only commands that read/)
-    const escaped = (await bash(`grep -o "\\"url\\"" ${folder}/a.json`)).deny
-    expect(escaped).toMatch(/^D94: a backslash escape inside double quotes is not allowed/)
+    expect((await bash(`grep -o "\\"url\\"" ${folder}/a.json`)).deny).toBeUndefined()
+    const escaped = (await bash(`grep -o "\\$x" ${folder}/a.json`)).deny
+    expect(escaped).toMatch(/^D94: a backslash before \$, a backtick or a line break inside double quotes is not allowed/)
     expect(escaped).toContain("single quotes")
     expect(escaped).toContain("Grep tool")
     expect(await bash(`cat ${folder}/round-01.mjs | tr -d ' '`)).toEqual(refused("tr is not one of them"))

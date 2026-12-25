@@ -5,9 +5,11 @@ import { resolve, same, under } from "./paths.ts"
 // is refused: ; & | > < ( ) ` $ and line breaks, a backslash outside quotes,
 // brace and glob characters { } * ? [ ] (they expand to words the check
 // never saw, a planted file named --output=x included), and ~ where bash
-// expands it (a word's start, after = or :). Inside double quotes `, $ and
-// an escaping backslash are refused. The answer is the words the shell would
-// pass, or the reason it was refused.
+// expands it (a word's start, after = or :). A * in a word that starts with
+// --include= or --exclude= passes: every word it expands to starts with that
+// option too. Inside double quotes ` and $ are refused, escaped or not; \" and
+// \\ pass as the character they stand for. The answer is the words the shell
+// would pass, or the reason it was refused.
 export function checkChain(command: string): { words: string[] } | { deny: string } {
   const words: string[] = []
   let word: string | undefined
@@ -22,7 +24,8 @@ export function checkChain(command: string): { words: string[] } | { deny: strin
     if (quote === '"') {
       if (ch === '"') quote = undefined
       else if (ch === "`" || ch === "$" || ch === "\n" || ch === "\r") return { deny: `D94: ${JSON.stringify(ch)} inside double quotes can run or expand something.` }
-      else if (ch === "\\" && /["\\$`\n]/.test(command[i + 1] ?? "")) return { deny: "D94: a backslash escape inside double quotes is not allowed; put the pattern in single quotes, or search with the Grep tool." }
+      else if (ch === "\\" && /[$`\n]/.test(command[i + 1] ?? "")) return { deny: "D94: a backslash before $, a backtick or a line break inside double quotes is not allowed; put the pattern in single quotes, or search with the Grep tool." }
+      else if (ch === "\\" && /["\\]/.test(command[i + 1] ?? "")) word += command[++i]!
       else word += ch
       continue
     }
@@ -34,6 +37,8 @@ export function checkChain(command: string): { words: string[] } | { deny: strin
       word = undefined
     } else if (/[;&|<>()`$\n\r\\]/.test(ch)) {
       return { deny: `D94: commands cannot be chained, redirected or substituted; ${JSON.stringify(ch)} is not allowed.` }
+    } else if (ch === "*" && /^--(?:include|exclude)=/.test(word ?? "")) {
+      word += ch
     } else if (/[{}*?[\]]/.test(ch) || (ch === "~" && (word === undefined || /[=:]$/.test(word)))) {
       return { deny: `D94: ${JSON.stringify(ch)} outside quotes expands into words the hook cannot check; quote it.` }
     } else word = (word ?? "") + ch
@@ -138,6 +143,7 @@ function pipeParts(command: string): string[] | { deny: string } {
     const ch = command[i]!
     if (quote !== undefined) {
       if (ch === quote) quote = undefined
+      else if (ch === "\\" && quote === '"') i++
     } else if (ch === "'" || ch === '"') quote = ch
     else if (ch === "|") {
       if (command[i + 1] === "|") return { deny: 'D94: commands cannot be chained, redirected or substituted; "||" is not allowed.' }
