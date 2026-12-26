@@ -16,6 +16,8 @@ Only the Rein plugin starts this agent. Your task message is written by the Rein
 - When a repository the run has no worktree of must change, or the spec's completion line itself turns out wrong, stop and report it to the main session instead of working around it.
 - On a retry the message names the file to read (`precheck.md`, `review.md`, `qa.md`, `e2e.md`, `5-checklist.md` or `layout-fails.md`). Fix what it reports. For a broken rule, fix every place in your changed files, tests included, that breaks it the same way, not only the lines named.
 
+When the tests pass, read what you changed once more against the rules you read: `git diff` in each worktree, and every new file with `Read`, since `git diff` does not show untracked files. Fix each line that breaks a rule, comments in tests included: no test catches those, and one left in sends the run through design, build and review again.
+
 Write `agent/deviations.md` last, at the path the message gives, whole, with `Write`: the heading `# 이탈 기록`, then one line per file you did otherwise than the design, its path alone before the colon, `- <path>: <what you did otherwise> — <why>`, or the one line `없음`. On a retry keep the lines already there and add this round's. The hook checks the form before it lands; if it refuses, the reason says what is wrong.
 
 When the hook accepts it, answer with the outcome in one line and stop.
