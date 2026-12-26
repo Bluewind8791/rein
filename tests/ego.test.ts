@@ -246,6 +246,18 @@ describe("the ego path's pieces", () => {
     expect(driverTask(e2e, CHECKS[0] as Check, k, "f", undefined, 1000)).not.toContain("Other checks of this app")
   })
 
+  test("a web driver reaches the page the way the check's steps say, by the menus only when they give no path; an app's driver by its menus", () => {
+    const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
+    const k: CheckRun = { name: "detail", minutes: 30, spent: 0 }
+    const withData = { ...CHECKS[0]!, data: "a row with no order" }
+    for (const check of [CHECKS[0]!, withData]) {
+      const drive = driverTask(e2e, check, k, "f", undefined, 1000)
+      expect(drive).toContain("reach the page the way the task's steps say, by its menus only when they give no path")
+      expect(drive).not.toContain("reach the page by its menus")
+    }
+    expect(adbDriverTask(e2e, withData, k, "f", 1000)).toContain("reach the page by its menus")
+  })
+
   test("a dialog is handled in the round that opens it", () => {
     const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
     const drive = driverTask(e2e, CHECKS[0] as Check, { name: "detail", minutes: 30, spent: 0 }, "f", undefined, 1000)
