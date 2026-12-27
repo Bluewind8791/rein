@@ -486,6 +486,7 @@ describe("integration qa's layout check", () => {
     expect(task).not.toContain("Judge the layout of the whole screen")
     expect(task).toContain("When no screenshot shows the changed parts:")
     expect(task).toContain("a difference in colors, borders, fonts or exact spacing is not one, unless `Where to look` names that look")
+    expect(task).toContain("An icon or image the to-be leaves out, and the room it takes, is not one either, unless `Where to look` names it.")
     expect(task).not.toContain("their look (colors, borders, font sizes, spacing)")
     expect(task).toContain("A region `Where to look` says is not compared is judged only for its place and size, not for its items, their number or their order.")
     expect(await $.tool.call({ tool: "Bash", command: "ls", agentId: v.agentId } as never)).toEqual(refused("Bash is refused"))

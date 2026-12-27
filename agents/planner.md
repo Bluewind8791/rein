@@ -161,7 +161,7 @@ A part that says what a screen shows is covered by checks. Cover it with a test 
 - `앱`: the app of config `e2e.apps` the screen is shown in, as the e2e checks name it: the app shell's, when the screen opens only inside it.
 - `페이지`: the name of the page, as the app shows it.
 - `경로`: how a person reaches it from the app's start, the menus in order: `주문 > 주문관리 > 주문상세`. When the screen opens from a record (a row of a list, a document), name one that exists in the test environment now, before any check runs: the one an e2e check opens on that screen only when that check finds it, not when it makes it (data only a save makes goes in this item's own steps, as `저장: 있음` below says).
-- `볼 곳`: what of the layout to compare, from the to-be's changed parts (`class="changed"`): the order of areas, columns and buttons, say. One line. When `1-spec.md` says a region's items come from data that differs by environment (rows, menu entries or cards the app reads from a DB or a setting), name that region in the same line as not compared, for example `왼쪽 메뉴 목록은 DB 값이라 항목·순서는 비교하지 않음`.
+- `볼 곳`: what of the layout to compare, only in the to-be's changed parts (`class="changed"`): the order of the areas, columns and buttons inside them and where each sits next to its neighbours, say, and a part the change takes away. One line. Never name a part that stays as it is, not even to say so (`나머지 버튼은 그대로`): the verifier compares whatever this line names, and the drawing of an unchanged part may differ from the real screen (buttons that come from a DB or a permission). What stays is kept by `## 영향 범위` and the reviewer. A color of text or of a thin line the change makes goes in the `기대` of an e2e check, read from the page: a screenshot does not show it reliably. When `1-spec.md` says a region's items come from data that differs by environment (rows, menu entries or cards the app reads from a DB or a setting), name that region in the same line as not compared, for example `왼쪽 메뉴 목록은 DB 값이라 항목·순서는 비교하지 않음`.
 - `저장: 있음`, only when a part of the to-be shows only once data is saved. Then `경로` holds the steps that save that data, from the app's start, and after them the steps that put it back as it was. When no screen can put it back, leave those steps out and end `경로` with `(되돌릴 화면 없음: <the data it leaves behind>)`.
 
 The hook writes each into `5-checklist.md` as a box; integration qa does not pass to land while one is empty. Without a to-be in `1-mockup.html`, leave the section out.
@@ -252,7 +252,7 @@ Write it in Korean, in this form. Keep the headings exactly as they are:
 - 앱: <e2e.apps 이름>
 - 페이지: <페이지 이름>
 - 경로: <메뉴 > 메뉴 > 페이지>
-- 볼 곳: <to-be와 비교할 배치>
+- 볼 곳: <to-be의 바뀐 곳에서 비교할 배치>
 - 저장: 있음 <저장된 데이터가 있어야 to-be가 보일 때만. 없으면 이 줄을 뺀다>
 
 ## 완료 판정 덮기
