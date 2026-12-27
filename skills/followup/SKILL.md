@@ -44,3 +44,5 @@ Mark each record you took with `mcp__rein__followup` (`op: mark`, its number as 
 ## Recording what the user says
 
 When the user asks you in the chat to record something for the run (「기록해 줘」, 「회의 내용 남겨 줘」), call `mcp__rein__followup` with `op: add`: a title, the body in their words where you have them, `kind` (`apply` when they want it in the spec, `keep` when it is for the record only; ask when they did not say), and the absolute paths of the files they give in `files` (copied into `followup/`). A record to apply waits for this skill: apply it now when they asked for that too. With no run open in this session the tool refuses: a closed or deferred run takes records in the frame, kept as history.
+
+Add several records oldest first, and put the date of the mail or the meeting at the start of each title. A record's number is the order it was added in, and `1-spec.md`, the file names and the trace refer to it: never renumber records or edit `records.json` by hand; when the user asks about the order, tell them so.
