@@ -5912,8 +5912,10 @@ async function spawnPlanner($: EngineInterface, run: Run, e: AgentSpawnInput, ne
 
 // the worker in build: the hook reads agent/plan.md first (refused while
 // it cannot), makes a worktree for a repository it names that has none, and
-// writes the worker's whole task from it. It runs in the foreground; its
-// writes are held to build's row while the run counts on it.
+// writes the worker's whole task from it. The main session's prompt is
+// dropped, except when a worker of this visit ended before it was done: then
+// it says where to go on from. It runs in the foreground; its writes are held
+// to build's row while the run counts on it.
 async function spawnWorker($: EngineInterface, run: Run, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>): Promise<AgentSpawnResult> {
   const c = await ctxOf($, run)
   const path = `${c.dir}/${PLAN_FILE}`
@@ -5936,7 +5938,8 @@ async function spawnWorker($: EngineInterface, run: Run, e: AgentSpawnInput, nex
     return { deny: "the run changed before the worker started; nothing was spawned. Call mcp__rein__status." }
   }
   const setup = `${madeLine(planted.made)}${setupLine(planted.setup)}`.trim()
-  const task = workerTask(moved, c.dir, c.root, j.plan, await toBeShots($, c.dir, moved.layouts ?? []))
+  const note = run.worker !== undefined ? e.prompt?.trim() : undefined
+  const task = workerTask(moved, c.dir, c.root, j.plan, await toBeShots($, c.dir, moved.layouts ?? []), note)
   const prompt = await withKnowledge($, setup ? `${task}\n\nTell the main session first: ${setup}` : task, WORKER_USE, moved)
   const result = await next({ ...e, prompt, background: false })
   if (result.deny !== undefined || result.agentId === undefined) return result

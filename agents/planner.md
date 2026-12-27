@@ -65,7 +65,7 @@ A line of `## 요구사항` marked `보류` or `제외` is a requirement the use
 
 ### 2. Approach and detailed design
 
-Investigate the code as far as you need, then decide:
+Investigate the code as far as you need, one repository at a time when there are several (step 10), then decide:
 
 1. **Approach**: how the problem is solved.
 2. **Detailed design**: every file to touch and, for each, what to do in it, in words. The worker may do otherwise where it must, and records why; still, list every file you know of.
@@ -168,7 +168,7 @@ The hook writes each into `5-checklist.md` as a box; integration qa does not pas
 
 ### 10. Write agent/plan.md
 
-Write `agent/plan.md` whole with `Write`; on a retry, change it with `Edit` (Retry). The worker and the reviewer read all of it; the person reads `## 변경 요약`, `## 결정 사항` and `## 접근 방법` beside the diff once build passes, so keep those short.
+Write `agent/plan.md` whole with `Write`; on a retry, change it with `Edit` (Retry). When the design spans several repositories, write each one's items into `agent/plan.md` before you read the next: what is only in your context is lost when it runs out. Start it with `Write` (the headings, `## 접근 방법` and the first repository's items), add each next repository's items with `Edit`, and fill in `## e2e 확인`, `## 완료 판정 덮기` and `## 변경 요약` last. The worker and the reviewer read all of it; the person reads `## 변경 요약`, `## 결정 사항` and `## 접근 방법` beside the diff once build passes, so keep those short.
 
 - `## 변경 요약`: one row per `###` item of `## 상세 설계`, in the same order, the path as the heading writes it. `종류` is `수정`, `새 파일` or `삭제`. `무엇이 어떻게` is one line: what the file does now and what it will do, not why.
 - `## 결정 사항`, optional: what you settled that the user may want to know, one row each. A choice the user made goes here too, with their words as the reason, and so does an assumption for each line of `1-spec.md`'s `## 미해결 질문` and each `[?]` left in it (step 1).

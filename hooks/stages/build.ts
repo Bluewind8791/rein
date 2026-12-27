@@ -1,8 +1,8 @@
-import { lineDiff } from "../lib/diff.ts"
-import { parseDeviations } from "../lib/parse.ts"
+import { eol, lineDiff } from "../lib/diff.ts"
+import { parseDeviations, parsePlan } from "../lib/parse.ts"
 import { same, under } from "../lib/paths.ts"
 import type { Run, StageSpec } from "../lib/state.ts"
-import { treeTable } from "../lib/trees.ts"
+import { inTree, treeTable } from "../lib/trees.ts"
 import { fenced } from "./land.ts"
 
 // build: rein:planner writes the design note, rein:worker writes the code
@@ -91,7 +91,7 @@ export function plannerNote(run: Run, dir: string, bases: PlanBase[], oldPlan?: 
   const lines = [
     "The hook:",
     `- Spec: ${dir}/1-spec.md. Read it whole; with what the prompt above adds, it is the whole requirement.`,
-    `- Write the design to ${dir}/${PLAN_FILE}, whole, with Write, in the sections your instructions give. Change no file of a repository.`,
+    `- Write the design to ${dir}/${PLAN_FILE}, with Write, in the sections your instructions give (repository by repository when it spans several). Change no file of a repository.`,
   ]
   const trees = treeTable(run.trees ?? [])
   if (trees) lines.push(`- The code:${trees}`)
@@ -115,24 +115,36 @@ export function plannerNote(run: Run, dir: string, bases: PlanBase[], oldPlan?: 
 
 // the worker's whole task, built by the hook at agent.spawn: the design and
 // its files, where the code is, the screens to build, on a retry the failure,
-// and agent/deviations.md last.
-export function workerTask(run: Run, dir: string, root: string, plan: string, shots: Record<string, string> = {}): string {
+// and agent/deviations.md last. note: the main session's word on what an
+// earlier worker of this visit left, for the one that goes on from it.
+export function workerTask(run: Run, dir: string, root: string, plan: string, shots: Record<string, string> = {}, note?: string): string {
   const items = (run.planFiles ?? []).map(f => `- ${f}`)
   // the to-be screens of 1-mockup.html (`## 배치 대조`): the target the
   // screen as built is compared with in integration qa.
   const screens = (run.layouts ?? []).map(l => `- #${l.anchor} (${l.page}): ${dir}/1-mockup.html#${l.anchor}${shots[l.anchor] ? `, rendered as ${dir}/${shots[l.anchor]}` : ""}; compare: ${l.look}`)
   // a design changed since build last passed on it: the files hold that
   // build, so the worker changes them for what changed.
-  const changed = run.frozen?.plan !== undefined ? lineDiff(run.frozen.plan, plan) : []
+  const before = run.frozen?.plan
+  const changed = before !== undefined ? lineDiff(before, plan) : []
+  // half of it or more is new: the changed lines would be the design over
+  // again, in a task every worker of the visit reads.
+  const rewritten = changed.filter(l => l.startsWith("+ ")).length * 2 >= eol(plan).split("\n").length
+  const designed = (text: string) => {
+    const parsed = parsePlan(text, root)
+    return parsed.ok ? parsed.files.map(f => inTree(run.trees ?? [], f)) : []
+  }
+  const dropped = rewritten && before !== undefined ? designed(before).filter(f => !designed(plan).some(x => same(x, f))) : []
   return [
     "Write the code of a Rein run (D176), as its design says.",
     "",
+    ...(note ? [`An earlier worker of this visit ended before the work was complete; the worktrees hold what it wrote. Go on from there: see \`git status\` in each worktree first, and do not write again what is done. The main session's note:\n${note}`, ""] : []),
     `Session root: ${root} (your working folder). Design: ${dir}/${PLAN_FILE}, every item of its \`## 상세 설계\`. Spec: ${dir}/1-spec.md.`,
     ...(items.length > 0 ? ["The design's files:", ...items] : ["The design names no file."]),
     ...(run.rules.length > 0 ? ["", "Project rules frozen for this run. Read each rule whose paths globs match a file you change, tests included, and write the code to it: the reviewer holds every changed line to them.", ...run.rules.map(r => `  - ${r.path} (${r.shared ? "shared, every repository of the run; " : ""}${r.paths === null ? "no paths: list, always applies" : `paths: ${r.paths.join(", ")}`})`)] : []),
     ...(treeTable(run.trees ?? []) ? ["", treeTable(run.trees ?? []).trim()] : []),
     ...(screens.length > 0 ? ["", "Screens to build as drawn. The to-be of each in 1-mockup.html is the target: build the screen so that it looks like it, region by region (their order, their sizes next to each other, the columns of each table, where each chart, tab and button sits). Open the rendered picture with Read; the notes in 1-mockup.html are rules of 1-spec.md. Integration qa compares the screen as built with this to-be.", ...screens] : []),
-    ...(changed.length > 0 ? ["", `This design was built before in this run and the files hold that build. These lines of agent/plan.md changed since; change your files for each of them:\n\`\`\`diff\n${changed.join("\n")}\n\`\`\``] : []),
+    ...(rewritten ? ["", "Most of agent/plan.md was rewritten since this run was last built, and the files may hold that earlier build. Compare the files of each item with the design as it is now, and take out what only the earlier design asked for.", ...(dropped.length > 0 ? ["Files only the earlier design named:", ...dropped.map(f => `- ${f}`)] : [])] : []),
+    ...(!rewritten && changed.length > 0 ? ["", `This design was built before in this run and the files hold that build. These lines of agent/plan.md changed since; change your files for each of them:\n\`\`\`diff\n${changed.join("\n")}\n\`\`\``] : []),
     ...(run.failFile ? ["", `The run came back from a failure (D61): read ${run.failFile} and fix what it reports. When it names places that break a rule, they may not be all: fix every place in the files you changed (tests included) that breaks the same rule in the same way, not only the lines named.`] : []),
     ...(run.handoff?.length ? ["", `Also write these handoff files, each whole, in ${dir}/handoff/, as agent/plan.md's \`## 넘길 것\` item for it says (D163): ${run.handoff.join(", ")}. Leave a file whose item says \`worker 전에 적용\` as it is: the person has applied it. If it must change, stop and report it to the main session.`] : []),
     "",

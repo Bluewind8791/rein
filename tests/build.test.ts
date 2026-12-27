@@ -149,7 +149,7 @@ describe("the planner", () => {
     const task = spawned[0]!.prompt!
     expect(task).toMatch(/^사용자가 spec 뒤에 덧붙인 말: 버튼은 오른쪽에\n\nThe hook:\n/)
     expect(task).toContain(`- Spec: ${DIR}/1-spec.md. Read it whole`)
-    expect(task).toContain(`- Write the design to ${PLAN_FILE}, whole, with Write`)
+    expect(task).toContain(`- Write the design to ${PLAN_FILE}, with Write, in the sections your instructions give (repository by repository when it spans several)`)
     expect(task).toContain("(원래 경로 → 워크트리 경로): E:/proj → E:/proj/.claude/worktrees/login-fix")
     expect(task).toContain(`  - ${REIN}/rules/api.md (paths: src/**)`)
     expect(task).toContain(`  - ${REIN}/rules/all.md (no paths: list, always applies)`)
@@ -418,6 +418,18 @@ describe("build's pass", () => {
   })
 })
 
+describe("a worker spawned again in the same visit", () => {
+  test("gets the main session's note; the first of a visit does not", async ($, on) => {
+    world(on, { ...REPO, [PLAN_FILE]: PLAN }, undefined, { ...BUILD_RUN, worker: undefined })
+    await $.agent.spawn(SPAWN_WORKER)
+    expect(spawned.at(-1)!.prompt).not.toContain("just make it pass")
+    expect(spawned.at(-1)!.prompt).not.toContain("An earlier worker of this visit")
+    await $.agent.spawn({ ...(SPAWN_WORKER as object), prompt: "src/login.ts는 됨. 테스트가 남음" } as never)
+    expect(spawned.at(-1)!.prompt).toContain("An earlier worker of this visit ended before the work was complete; the worktrees hold what it wrote. Go on from there: see `git status` in each worktree first, and do not write again what is done. The main session's note:\nsrc/login.ts는 됨. 테스트가 남음")
+    expect(spawned.at(-1)!.prompt).toContain("Write the code of a Rein run (D176), as its design says.")
+  })
+})
+
 describe("failures go back to build", () => {
   const FAILED = `${DIR}/agent/review.md`
   const inReview = (retries: number) => ({ ...BUILD_RUN, stage: "review", worker: undefined, writes: FILES, retries }) as never
@@ -541,6 +553,21 @@ describe("the worker's task", () => {
     expect(task).toContain(`  - ${REIN}/rules/all.md (no paths: list, always applies)`)
     expect(task).toContain(`  - ${REIN}/rules/s.md (shared, every repository of the run; paths: **/*.sql)`)
     expect(workerTask(run({}), DIR, "E:/proj", "")).not.toContain("Project rules")
+  })
+
+  test("a design mostly rewritten since build passed is named so, with the files only the old one had, not as a diff", () => {
+    const TREE = "E:/proj/.claude/worktrees/login-fix"
+    const old = "## 상세 설계\n\n### src/login.ts\n- 센다\n\n### src/old.ts\n- 옛 방법\n"
+    const now = "## 상세 설계\n\n### src/login.ts\n- 새로 센다\n- 잠근다\n- 푼다\n- 알린다\n- 적는다\n"
+    const trees = [{ repo: "E:/proj", path: TREE, branch: "rein/login-fix", start: "main" }]
+    const task = workerTask(run({ frozen: { plan: old }, trees, planFiles: [`${TREE}/src/login.ts`] }), DIR, "E:/proj", now)
+    expect(task).toContain("Most of agent/plan.md was rewritten since this run was last built, and the files may hold that earlier build. Compare the files of each item with the design as it is now, and take out what only the earlier design asked for.")
+    expect(task).toContain(`Files only the earlier design named:\n- ${TREE}/src/old.ts`)
+    expect(task).not.toContain("```diff")
+    // a few lines changed: the lines themselves, as before.
+    const few = workerTask(run({ frozen: { plan: now }, trees }), DIR, "E:/proj", now.replace("- 푼다", "- 천천히 푼다"))
+    expect(few).toContain("```diff\n- - 푼다\n+ - 천천히 푼다\n```")
+    expect(few).not.toContain("Most of agent/plan.md was rewritten")
   })
 
   test("on a retry, the same broken rule is fixed in the tests too", () => {
