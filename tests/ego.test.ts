@@ -261,6 +261,20 @@ describe("the ego path's pieces", () => {
     expect(adbDriverTask(e2e, withData, k, "f", 1000)).toContain("reach the page by its menus")
   })
 
+  test("a web driver works the screen's own controls and says which step was blocked; its judge counts no screen opened past them", () => {
+    const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
+    const k: CheckRun = { name: "detail", minutes: 30, spent: 0 }
+    const withData = { ...CHECKS[0]!, data: "a row with no order" }
+    const step = "Do each step the way a person does, on the control the screen shows. Code in the page may find a control, scroll to it or read a value, but never calls the page's own function or window.open to do a step."
+    const bypassed = "A part seen on a screen the driver opened by calling the page's function or window.open (an evaluate in round-NN.mjs) instead of the control does not count"
+    for (const check of [CHECKS[0]!, withData]) {
+      expect(driverTask(e2e, check, k, "f", undefined, 1000)).toContain(step)
+      expect(adbDriverTask(e2e, check, k, "f", 1000)).not.toContain(step)
+      expect(judgeTask(check, k, "f", "f/judge.md", undefined)).toContain(bypassed)
+      expect(judgeTask(check, { ...k, ego: { profile: "", space: "s", spentMs: 0, android: true } }, "f", "f/judge.md", undefined)).not.toContain(bypassed)
+    }
+  })
+
   test("a dialog is handled in the round that opens it", () => {
     const e2e = readConfig(JSON.stringify({ qa: ["t"], e2e: E2E })).e2e!
     const drive = driverTask(e2e, CHECKS[0] as Check, { name: "detail", minutes: 30, spent: 0 }, "f", undefined, 1000)
