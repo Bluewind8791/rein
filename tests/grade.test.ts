@@ -170,7 +170,7 @@ describe("the grader (D175)", () => {
     expect(await $.tool.call(as({ tool: "Write", file_path: GRADE, content: gradeMd() }))).toEqual(refused("D175: only the rein:grader"))
   })
 
-  test("a failing grade says what to do next: facts by reading, questions from the frontier on the weakest asked dimension", async ($, on) => {
+  test("a failing grade says what to do next: facts by reading, every gap the user decides, weakest first, asked from the frontier", async ($, on) => {
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
     world(on, files)
     const r = await grade($, scored([0.8, 0.5, 0.3, 0.6, 0.9]))
@@ -178,13 +178,33 @@ describe("the grader (D175)", () => {
     expect(said).toContain("ambiguity 0.38")
     expect(said).toContain("Fill these facts from where they live (this system's code, an outside service's official documents, the data), never by asking the user to decide them: 현행 동작: 현행 동작의 빈칸.")
     expect(said).toContain("ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call")
-    expect(said).toContain("The gap, 경계 조건: 경계 조건의 빈칸")
+    expect(said).toContain("The gaps: 경계 조건: 경계 조건의 빈칸; 완료 판정: 완료 판정의 빈칸; 문제: 문제의 빈칸.")
     expect(said).toContain("Grade again once the user closed 3 lines of `## 결정 트리`")
     expect(said).not.toContain("of 12")
     const status = ((await $.tool.call(STATUS)) as { result: string }).result
     expect(status).toContain("grade after 0 questions: ambiguity 0.38")
     expect(status).toContain("- 경계 조건: 0.3 — 빈칸: 경계 조건의 빈칸")
     expect(files[`${DIR}/agent/trace.jsonl`]).toContain(`"ev":"grade"`)
+  })
+
+  test("the first grade that passes hands over the gaps left, once; so does one with 열림 lines left", async ($, on) => {
+    const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
+    world(on, files)
+    const gaps = "The grader still left these gaps: 문제: 문제의 빈칸; 완료 판정: 완료 판정의 빈칸; 경계 조건: 경계 조건의 빈칸; 현행 동작: 현행 동작의 빈칸; 영향 범위: 영향 범위의 빈칸."
+    const near = scored([0.8, 0.8, 0.8, 0.8, 0.8])
+    const first = context(await grade($, near))
+    expect(first).toContain("It passes.")
+    expect(first).toContain(gaps)
+    // the grade before passed too: the gaps were handed over then.
+    files[SPEC] = `${SPEC_TEXT}\n더 적음\n`
+    expect(context(await grade($, near))).not.toContain("still left these gaps")
+    // it failed before: they are handed over again, with lines still open.
+    files[SPEC] = `${SPEC_TEXT}\n또 적음\n`
+    await grade($, scored([0.3, 0.3, 0.3, 0.3, 0.3]))
+    files[SPEC] = `${SPEC_TEXT}\n## 결정 트리\n\n- Q1 결정 — 선행: 없음 — 위치: 요구사항 — 열림\n`
+    const open = context(await grade($, near))
+    expect(open).toContain("It passes, but 1 line(s)")
+    expect(open).toContain(gaps)
   })
 })
 

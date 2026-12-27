@@ -264,23 +264,29 @@ export const passes = (grade: Grade, specText: string) => grade.ambiguity <= THR
 
 const isFact = (name: string) => DIMENSIONS.some(d => d.name === name && d.fact)
 
-// the grade and what the main session does next.
+// the grade and what the main session does next. Each grader starts afresh and
+// finds the same gaps again, so a failing grade hands over every one, and the
+// first that passes after one that did not hands over what is left, once.
 export function gradeSummary(grades: Grade[], specText: string): string {
   const grade = grades.at(-1)!
   const scope = scopeGaps(specText)
   const scores = grade.dims.map(d => `${d.name} ${d.score}${d.capped ? " (capped: no quote found)" : ""}`).join(", ")
   const head = `D175: 1-spec.md graded: ambiguity ${grade.ambiguity} (passes at ${THRESHOLD} or less). Scores: ${scores}.`
+  const listed = (dims: typeof grade.dims) => [...dims].sort((a, b) => a.score - b.score).map(d => `${d.name}: ${d.gap}`).join("; ")
   if (passes(grade, specText)) {
+    const before = grades.at(-2)
+    const left = before === undefined || before.ambiguity > THRESHOLD ? grade.dims.filter(d => d.gap) : []
+    const gaps = left.length > 0 ? ` The grader still left these gaps: ${listed(left)}. Settle each first; they are handed over only this once. A fact: fill it from where it lives. What another section of 1-spec.md already decides: carry it into the \`## 완료 판정\` line. Only what no one decided: add it to \`## 결정 트리\` and ask the user.` : ""
     const open = undecided(specText)
-    if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림. Ask them from the frontier, up to three lines in one call when none rests on another, before approval; advance refuses until each is decided or put off (미룸).`
-    return `${head} It passes. Tell the user, then follow \`## 마무리\` of the rein:spec skill from its first step (the collator and the drawing again when 1-spec.md changed since) before you call mcp__rein__advance.`
+    if (open.length > 0) return `${head} It passes, but ${open.length} line(s) of \`## 결정 트리\` are still 열림. Ask them from the frontier, up to three lines in one call when none rests on another, before approval; advance refuses until each is decided or put off (미룸).${gaps}`
+    return `${head} It passes.${gaps} Tell the user, then follow \`## 마무리\` of the rein:spec skill from its first step (the collator and the drawing again when 1-spec.md changed since) before you call mcp__rein__advance.`
   }
   const facts = grade.dims.filter(d => isFact(d.name) && d.gap)
-  const weakest = grade.dims.filter(d => !isFact(d.name) && d.gap).sort((a, b) => a.score - b.score)[0]
+  const asked = grade.dims.filter(d => !isFact(d.name) && d.gap)
   const steps = [
     ...(scope.length > 0 ? [`Hard gate: ${scope.join("; ")}. Give every row 대상 or 제외 (<why>): from the code where the work plainly does not reach that part, by asking the user where the request leaves it open.`] : []),
     ...(facts.length > 0 ? [`Fill these facts from where they live (this system's code, an outside service's official documents, the data), never by asking the user to decide them: ${facts.map(d => `${d.name}: ${d.gap}`).join("; ")}.`] : []),
-    ...(weakest ? [`Add the gap of the weakest dimension asked of them to \`## 결정 트리\` with the decisions it rests on, unless a line holds it already, then ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call when none rests on another, the weakest dimension first. The gap, ${weakest.name}: ${weakest.gap}`] : []),
+    ...(asked.length > 0 ? [`Add each gap below that no line of \`## 결정 트리\` holds yet to it, with the decisions it rests on, then ask the user from the tree's frontier (an 열림 line whose every 선행 is 결정), up to three lines in one call when none rests on another, the weakest dimension first. The gaps: ${listed(asked)}.`] : []),
     `Grade again once the user closed ${EVERY} lines of \`## 결정 트리\` (결정 or 미룸); follow-ups on one line close nothing until it is settled. Write each answer into 1-spec.md before the next question.`,
   ]
   return `${head} ${steps.join(" ")}`
