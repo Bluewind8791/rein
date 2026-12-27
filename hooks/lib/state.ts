@@ -78,8 +78,9 @@ export type Run = {
   deviated?: true // agent/deviations.md was written, in its form, in this visit to build; only then does advance take build to review
   grader?: string // agentId of the rein:grader spawned in spec
   sketcher?: string // agentId of the rein:sketcher spawned last in spec
+  sketcherSpec?: string // sha256 of 1-spec.md as that sketcher was spawned; absent in a run whose sketcher an earlier version spawned
   asIs?: string // agentId of the rein:as-is spawned last in spec
-  sketched?: { spec: string; html: string } // sha256 of 1-spec.md and of 1-mockup.html when the hook last made it from the sketcher's agent/tobe.html; either one changed since means the picture is not of 1-spec.md as it is
+  sketched?: { spec: string; html: string } // sha256 of 1-spec.md as the sketcher that drew it was spawned, and of 1-mockup.html when the hook last made it from its agent/tobe.html; either one changed since means the picture is not of 1-spec.md as it is
   layoutChecks?: Check[] // the ego checks of integration qa made from `## 배치 대조`, one per to-be screen whose box was empty at the entry
   layoutFails?: Record<string, number> // per to-be screen, the layout checks in a row that found the screen as built different from the to-be
   sketchCheck?: SketchCheck // the to-be screens drawn from a planning-document picture, and rein:layout-verifier's comparison of the last drawing with it

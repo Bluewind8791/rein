@@ -285,6 +285,18 @@ describe("1-mockup.html in the approval question", () => {
     expect(questions[0]).not.toContain("오래됐습니다")
   })
 
+  test("is named as older when 1-spec.md changed while the sketcher drew", async ($, on) => {
+    const questions: string[] = []
+    const files: Record<string, string> = { [SPEC]: SPEC_TEXT }
+    world(on, files, q => (questions.push(q), undefined))
+    await $.agent.spawn(spawn("to-be"))
+    files[SPEC] = `${SPEC_TEXT}그리는 동안 온 답\n`
+    await $.tool.call(as({ tool: "Write", file_path: TOBE, content: "<html>to-be</html>" }))
+    await grade($)
+    await relay($, ADVANCE)
+    expect(questions[0]).toContain("1-mockup.html이 1-spec.md보다 오래됐습니다")
+  })
+
   test("is named as older once 1-spec.md or 1-mockup.html changed since the sketcher drew it", async ($, on) => {
     const questions: string[] = []
     const files: Record<string, string> = { [SPEC]: SPEC_TEXT }

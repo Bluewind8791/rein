@@ -5252,14 +5252,15 @@ async function asIsExit($: EngineInterface, c: Ctx, result: ToolCallResult): Pro
 }
 
 // once the to-be is joined into 1-mockup.html, the hook records which
-// 1-spec.md the sketcher drew and what 1-mockup.html became, so advance can
-// tell when the picture is older than the spec. The first drawing of the run,
+// 1-spec.md the sketcher drew (as it was spawned: an answer written while it
+// draws may not be in the picture) and what 1-mockup.html became, so advance
+// can tell when the picture is older than the spec. The first drawing of the run,
 // and each drawing of a check that sent the last one back, is checked: compared
 // with its planning-document picture, and looked at for breakage; a drawing
 // redone for an answer is not, until advance.
 async function sketchExit($: EngineInterface, c: Ctx, result: ToolCallResult): Promise<ToolCallResult> {
   const html = await $.fs.read(`${c.dir}/1-mockup.html`)
-  const sketched = { spec: await sha256Text(await $.fs.read(`${c.dir}/1-spec.md`)), html: await sha256Text(html) }
+  const sketched = { spec: c.run.sketcherSpec ?? (await sha256Text(await $.fs.read(`${c.dir}/1-spec.md`))), html: await sha256Text(html) }
   const moved = await mutate($, r => (r?.stage === "spec" && r.sketcher === c.agentId ? { ...r, sketched } : undefined))
   if (!moved) return result
   await trace($, moved, { ev: "sketch", stage: "spec", agentId: c.agentId })
@@ -5534,13 +5535,14 @@ async function spawnSketcher($: EngineInterface, run: Run, e: AgentSpawnInput, n
   ]
   const prompt = sketcherTask(dir, redraw, await $.fs.exists(`${dir}/${TOBE_FILE}`))
   const background = run.sketched !== undefined && !looping && e.background
+  const sketcherSpec = await sha256Text(await $.fs.read(`${dir}/1-spec.md`))
   const result = await next({ ...e, prompt, background })
   if (result.deny !== undefined || result.agentId === undefined) return result
   const agentId = result.agentId
   reinAgents.add(agentId)
   sketchers.add(agentId)
   try {
-    const moved = await mutate($, r => (r?.stage === "spec" ? { ...r, sketcher: agentId } : undefined))
+    const moved = await mutate($, r => (r?.stage === "spec" ? { ...r, sketcher: agentId, sketcherSpec } : undefined))
     if (moved) await trace($, moved, { ev: "spawn", stage: "spec", agent: SKETCHER, agentId, background })
   } catch (err) {
     // The agent started; without its id recorded its 1-mockup.html is refused.
