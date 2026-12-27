@@ -91,7 +91,7 @@ export function plannerNote(run: Run, dir: string, bases: PlanBase[], oldPlan?: 
   const lines = [
     "The hook:",
     `- Spec: ${dir}/1-spec.md. Read it whole; with what the prompt above adds, it is the whole requirement.`,
-    `- Write the design to ${dir}/${PLAN_FILE}, whole, with Write, in the sections your instructions give. Write no code file.`,
+    `- Write the design to ${dir}/${PLAN_FILE}, whole, with Write, in the sections your instructions give. Change no file of a repository.`,
   ]
   const trees = treeTable(run.trees ?? [])
   if (trees) lines.push(`- The code:${trees}`)
@@ -134,7 +134,7 @@ export function workerTask(run: Run, dir: string, root: string, plan: string, sh
     ...(screens.length > 0 ? ["", "Screens to build as drawn. The to-be of each in 1-mockup.html is the target: build the screen so that it looks like it, region by region (their order, their sizes next to each other, the columns of each table, where each chart, tab and button sits). Open the rendered picture with Read; the notes in 1-mockup.html are rules of 1-spec.md. Integration qa compares the screen as built with this to-be.", ...screens] : []),
     ...(changed.length > 0 ? ["", `This design was built before in this run and the files hold that build. These lines of agent/plan.md changed since; change your files for each of them:\n\`\`\`diff\n${changed.join("\n")}\n\`\`\``] : []),
     ...(run.failFile ? ["", `The run came back from a failure (D61): read ${run.failFile} and fix what it reports. When it names places that break a rule, they may not be all: fix every place in the files you changed (tests included) that breaks the same rule in the same way, not only the lines named.`] : []),
-    ...(run.handoff?.length ? ["", `Also write these handoff files, each whole, in ${dir}/handoff/, as agent/plan.md's \`## 넘길 것\` item for it says (D163): ${run.handoff.join(", ")}.`] : []),
+    ...(run.handoff?.length ? ["", `Also write these handoff files, each whole, in ${dir}/handoff/, as agent/plan.md's \`## 넘길 것\` item for it says (D163): ${run.handoff.join(", ")}. Leave a file whose item says \`worker 전에 적용\` as it is: the person has applied it. If it must change, stop and report it to the main session.`] : []),
     "",
     "Change the files as the design says, and their tests (D67). A file the design deletes, delete with `rm` in Bash: that is the design, not a deviation, and land commits the deletion. Before you change the code a test is for, run that test and see it fail for the reason the design gives; then make it pass. Run the tests and the compile the repository uses. Bash runs any command but git's that write history or branches (commit, push, reset, checkout, …): land commits once the user approves.",
     "Where you must do otherwise than the design (another file, another approach, a step that does not work as written), do it, and record it below. When a repository the run has no worktree of must change, or the spec's completion line itself turns out wrong, stop and report it to the main session instead.",

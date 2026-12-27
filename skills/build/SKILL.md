@@ -22,7 +22,7 @@ Call `mcp__rein__advance` with `answer` set to `승인` and the user's words in 
 
 ## Your writes
 
-The planner writes `agent/plan.md`, and the worker the code, its tests, the handoff files and `agent/deviations.md`. `<repository root>/.rein/config.json` is written only through the `rein:setup` skill, after the user confirms it. The hook does not refuse your writes or commands. A file outside the design (a local setting, a helper script, a fixture outside the change) is not reviewed and not committed. A file of the design you change yourself is recorded as a change of the run, and the reviewer sees it. `1-spec.md` is approved and frozen: if it changes, the run goes back to spec and the user approves it again.
+The planner writes `agent/plan.md` and any handoff file the user must apply before the worker, and the worker the code, its tests, the other handoff files and `agent/deviations.md`. `<repository root>/.rein/config.json` is written only through the `rein:setup` skill, after the user confirms it. The hook does not refuse your writes or commands. A file outside the design (a local setting, a helper script, a fixture outside the change) is not reviewed and not committed. A file of the design you change yourself is recorded as a change of the run, and the reviewer sees it. `1-spec.md` is approved and frozen: if it changes, the run goes back to spec and the user approves it again.
 
 When you are unsure where the run stands (its stage, the frozen rules, the worktrees, a failure to fix), call `mcp__rein__status`. It only reads.
 
@@ -44,6 +44,7 @@ config 없음: <repository roots> | 없음
 
 - For each repository under `config 없음`, invoke the `rein:setup` skill for that repository root. It asks the user to confirm the commands before it writes anything.
 - For each `사람에게` line, ask the user with `AskUserQuestion`. A question that starts with `spec 빈칸:` is one the spec should have settled: ask it all the same.
+- When it asks the user to apply a handoff file before the worker, give them the file's absolute path under `<run dir>/handoff/`, and spawn the worker only once they say it is applied. A change they ask for in that file you make there; continue the planner only when the design changes with it.
 - A `완료 판정 문제:` line: the completion line itself cannot hold. Tell the user why, and call `mcp__rein__goto` with stage `spec`: the spec is fixed with them and approved again. Build goes no further.
 
 Then continue the same planner with `SendMessage`: the user's answers, or that the configs are written. It fixes `agent/plan.md` and answers as before. Handle its answer the same way until it has nothing for you. If it can no longer be continued (the session was resumed, say), spawn `rein:planner` anew with the same message; it reads `agent/plan.md` as it stands.
@@ -53,7 +54,7 @@ Then continue the same planner with `SendMessage`: the user's answers, or that t
 Spawn `rein:worker` in the foreground. Its prompt does not matter: the hook reads `agent/plan.md`, makes the run's worktree of each repository the design changes, and writes the worker's whole task (the design's files, the worktrees, the screens to build, the handoff files, the failure to fix on a retry) and records it.
 
 - When the hook refuses the spawn, it says what it cannot read in `agent/plan.md`. A missing or unusable `.rein/config.json` is yours: invoke `rein:setup` for it. A worktree git could not make is the user's: tell them what it says, and spawn the worker again once they fixed it. Anything else: continue the planner with the refusal (step 2), then spawn the worker again.
-- When the worker returns, call `mcp__rein__status`. `agent/deviations.md: written` means it finished: go on to step 4. When it stopped instead and reported that a repository the run has no worktree of must change, continue the planner with that, so the design names its files (the hook makes the worktree when you spawn the worker again). When it reported that the spec's completion line itself is wrong, tell the user and call `mcp__rein__goto` with stage `spec`. When it simply stopped early, spawn `rein:worker` again; the new one replaces it.
+- When the worker returns, call `mcp__rein__status`. `agent/deviations.md: written` means it finished: go on to step 4. When it stopped instead and reported that a repository the run has no worktree of must change, continue the planner with that, so the design names its files (the hook makes the worktree when you spawn the worker again). When it reported that a handoff file the user already applied must change, continue the planner with that. When it reported that the spec's completion line itself is wrong, tell the user and call `mcp__rein__goto` with stage `spec`. When it simply stopped early, spawn `rein:worker` again; the new one replaces it.
 
 ### 4. Build passes
 

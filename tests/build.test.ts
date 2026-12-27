@@ -250,6 +250,7 @@ describe("the worker", () => {
     expect(task).toContain("run that test and see it fail for the reason the design gives")
     expect(task).toContain(`write ${DEVIATIONS} last, whole, with Write`)
     expect(task).toContain(`in ${DIR}/handoff/, as agent/plan.md's \`## 넘길 것\` item for it says (D163): 01.sql.`)
+    expect(task).toContain("Leave a file whose item says `worker 전에 적용` as it is: the person has applied it. If it must change, stop and report it to the main session.")
     expect(task).not.toContain("just make it pass")
     expect(task).not.toContain("came back from a failure")
     expect(await status($)).toContain(`worker: ${WORKER} (writes the code, then agent/deviations.md)`)

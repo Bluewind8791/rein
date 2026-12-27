@@ -23,7 +23,7 @@
 | `rein:layout-verifier` | spec, qa-integration | 화면 그림끼리 배치를 비교 |
 | `rein:mockup-checker` | spec | 렌더링한 to-be 화면이 깨졌는지(겹침, 넘친 글자, 비치는 바탕) 판정 |
 | `rein:collator` | spec | 기획서 원본과 spec 요구사항을 대조 |
-| `rein:planner` | build | 설계 노트(`agent/plan.md`). 코드는 쓰지 않음 |
+| `rein:planner` | build | 설계 노트(`agent/plan.md`)와 worker 전에 적용할 넘길 파일. 코드는 쓰지 않음 |
 | `rein:worker` | build | 설계 노트대로 코드·테스트 작성, 설계와 다르게 한 것을 기록 |
 | `rein:review-splitter` | review | 바뀐 파일이 많을 때 함께 볼 파일끼리 묶음 |
 | `rein:reviewer` | review, qa-integration | 변경 판정, 완료 판정 대조 |

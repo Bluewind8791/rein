@@ -63,7 +63,7 @@ const Guide = (() => {
       steps: [
         { who: "agent", title: "rein:planner 설계", sub: "변경 요약 · 결정 사항 · 상세 설계 · 영향 범위 · e2e 확인 · 완료 판정 덮기", side: [br("config 없는 저장소는 rein:setup이 확인받고 만듦"), br("spec이 정했어야 할 것은 사용자에게 물음"), br("완료 판정 줄이 틀렸으면 spec으로 돌아가 다시 승인")],
           what: "planner는 대화를 보지 않고 spec, 고정된 룰, 도메인 지식, 코드만 읽습니다. 파일마다 할 일과 테스트, 통합 확인에서 볼 e2e 항목, 완료 판정을 무엇으로 보일지도 여기서 정합니다.",
-          todo: "질문이 오면 답합니다. 그 밖에는 없습니다.", see: "—", files: "agent/plan.md", note: "설계는 사람이 승인하지 않습니다." },
+          todo: "질문이 오면 답합니다. 먼저 적용할 파일을 알려 주면 실행하고 답합니다. 그 밖에는 없습니다.", see: "—", files: "agent/plan.md, 먼저 적용할 파일은 handoff/", note: "설계는 사람이 승인하지 않습니다." },
         { who: "hook", title: "worker를 띄우기 전 설계 읽기", sub: "파일이 저장소 안인지, config, e2e 앱, 배치 대조", side: [br("설계가 고치는 저장소마다 쓸 수 있는 .rein/config.json이 있어야 함")],
           what: "훅이 `agent/plan.md`를 읽고, 읽을 수 없으면 worker를 띄우지 않습니다. 읽으면 worker의 지시를 통째로 씁니다.",
           todo: "없음", see: "—", files: "—" },
