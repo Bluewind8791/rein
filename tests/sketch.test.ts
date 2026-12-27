@@ -221,6 +221,7 @@ describe("the sketcher", () => {
     await $.agent.spawn(spawn("draw again"))
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:sketcher", background: true }))
     expect(spawned.at(-1)!.prompt).toContain(`Your last drawing is ${TOBE}, already checked.`)
+    expect(spawned.at(-1)!.prompt).toContain("change what 1-spec.md or the as-is now says differently (a screen whose as-is it does not place yet is drawn again on that as-is), and keep the rest as it is")
     await $.agent.spawn({ ...(spawn("draw in End") as object), background: false } as never)
     expect(spawned.at(-1)).toEqual(expect.objectContaining({ type: "rein:sketcher", background: false }))
   })
