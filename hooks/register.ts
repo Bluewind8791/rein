@@ -4818,7 +4818,10 @@ async function egoRoundStart($: EngineInterface, run: Run, c: Ctx, agentId: stri
 // for its round, the output), the check's clock, and what the driver does
 // next. A round past its Bash timeout leaves its script running inside ego
 // (measured), so the hook closes the space and the next round opens it
-// afresh. A lost space gets a new attempt once; a second loss closes the
+// afresh. A lost space gets a new attempt once, in a new folder; one lost
+// while the driver collects what the judge found missing is opened afresh in
+// the same folder, whose evidence that judge already used (not on Android,
+// where only a folder's first round starts the app). A second loss closes the
 // check with no verdict, as a run past its time does. ego not answering the
 // same round twice in a row (CDP timeout) is a lost space too, and so is the
 // first time in a check that saves: a save may already be done.
@@ -4846,10 +4849,11 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
   const gone = lost || again
   const android = k.ego.android === true
   if (!android && (timedOut || again)) await egoRun($, closeScript(oneSpace(k.ego.space)))
-  if (!android && timedOut) await $.fs.write(`${folder}/${REOPEN_MARK}`, "")
+  const reopened = gone && !android && k.ego.returns === 1 && (k.ego.lost ?? 0) === 0
+  if (!android && (timedOut || reopened)) await $.fs.write(`${folder}/${REOPEN_MARK}`, "")
   const now = await $.clock.now()
   const stop = (ego: EgoCheck) => ({ ...ego, spentMs: usedMs({ ...k, ego }, now), since: undefined })
-  const next = gone && (k.ego.lost ?? 0) === 0 ? await shotFolder($, c.dir, name) : undefined
+  const next = gone && !reopened && (k.ego.lost ?? 0) === 0 ? await shotFolder($, c.dir, name) : undefined
   let outcome = ""
   const moved = await mutate($, r => {
     const at = r?.stage === "qa-integration" ? r.e2e?.checks?.find(x => x.name === name && x.runner === agentId && isOpen(x)) : undefined
@@ -4866,6 +4870,9 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
       ego = { ...ego, lost: (ego.lost ?? 0) + 1, space: spaceName(r.runId, name, next), round: undefined }
       patch = { evidence: next }
       outcome = "attempt"
+    } else if (reopened) {
+      ego = { ...ego, lost: (ego.lost ?? 0) + 1 }
+      outcome = "reopened"
     } else if (gone) {
       ego = { ...stop(ego), lost: (ego.lost ?? 0) + 1 }
       patch = { over: true }
@@ -4896,6 +4903,7 @@ async function egoCaptured($: EngineInterface, run: Run, name: string, round: st
         : `ego did not answer check ${name}'s space twice in a row (CDP timeout), so the hook closed it.`
     return withContext(result, `${why} The hook started attempt ${attemptOf(fresh)} in a new space: write round-01.mjs in ${fresh}, its first line now exactly:\n${importLine(fresh)}\nStart over from opening the app; the earlier folder's evidence does not count.`)
   }
+  if (outcome === "reopened") return withContext(result, `check ${name}'s ego space is gone${again ? " (ego did not answer: CDP timeout)" : " (the ego browser was closed?)"}. The evidence in this folder still counts. Write round-${String(Number(round) + 1).padStart(2, "0")}.mjs here; it opens the space afresh, so log in again if needed. Collect only what the judge found missing.${k.saves ? " Look first whether your last save went through, and do not repeat it if it did." : ""}`)
   const limit = roundLimitMs(after, now)
   if (usedMs(after, now) >= after.minutes * 60_000) return withContext(result, await egoOver($, moved, name, agentId, `ran past its ${after.minutes} minutes`))
   const failed = /^Exit code (\d+)/m.exec(result.text ?? output)?.[1]

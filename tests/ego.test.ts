@@ -39,6 +39,7 @@ const JUDGE = "rein:ego-judge"
 const round = (agentId: string, folder: string, nn: string, body = "await page.goto(\"/\")") => ({ tool: "Write", file_path: `${folder}/round-${nn}.mjs`, content: `${importLine(folder)}\n${body}\n`, agentId }) as never
 const runRound = (agentId: string, folder: string, nn: string, more: object = {}) => ({ tool: "Bash", command: `ego-browser nodejs < ${folder}/round-${nn}.mjs`, timeout: 600_000, agentId, ...more }) as never
 const judgeMd = (lines: string[], verdict: string) => `## 기대 대조\n\n${lines.join("\n")}\n\n판정: ${verdict}\n`
+const SHORT = judgeMd(["- 우수회원만 체크: 통과 — round-01-shot-1.png", "- 비활성: 증거 부족 — disabled를 재지 않음"], "증거 부족")
 
 // what the round does inside ego, by the files it leaves: the hook reads them.
 type Effect = (folder: string, nn: string) => void
@@ -193,6 +194,7 @@ describe("the ego path's pieces", () => {
     expect(drive).toContain("the sum of its columns' widths (from the grid's API, or else from the widths of its header cells in the DOM)")
     // values read after a load step come from its answer, not the screen before it.
     expect(drive).toContain("After a step that loads data (a search, a tab), wait in the same round until its request has answered")
+    expect(drive).toContain("Before a shot that must show a value, wait until its text is on the screen, not only in the app's data; scroll a grid with its own API or the mouse wheel, not scrollIntoView, since a grid that draws only its visible cells leaves the others blank. If the text still does not show, record both the shot and the data.")
     expect(judge).toContain("Add one more part, `레이아웃`")
     expect(judge).toContain("wider than its widest content plus 60px")
     expect(judge).toContain("one that fills its row or its form cell, alone or together with the elements beside it, is not a defect")
@@ -582,6 +584,60 @@ describe("running checks in ego", () => {
     expect(files[`${folderOf("detail", 2)}/${REOPEN_MARK}`]).toBe("")
   })
 
+  test("a space lost while the driver collects what the judge found missing is opened afresh in the same folder", async ($, on) => {
+    const files = filesWith()
+    const lost: Effect = (folder, nn) => { files[`${folder}/round-${nn}-lost.json`] = "{}" }
+    world(on, files, () => undefined, RUN, host(files, [doneRound(files), lost, doneRound(files)]))
+    await toEgo($)
+    const { agentId } = await spawn($, DRIVER)
+    const folder = folderOf("detail")
+    await $.tool.call(round(agentId!, folder, "01"))
+    await $.tool.call(runRound(agentId!, folder, "01"))
+    const j1 = await spawn($, JUDGE)
+    await $.tool.call({ tool: "Write", file_path: `${folder}/judge.md`, content: SHORT, agentId: j1.agentId } as never)
+    await $.tool.call(round(agentId!, folder, "02"))
+    const said = context(await $.tool.call(runRound(agentId!, folder, "02")))
+    expect(said).toContain("The evidence in this folder still counts. Write round-03.mjs here; it opens the space afresh, so log in again if needed. Collect only what the judge found missing.")
+    expect(said).not.toContain("attempt 2")
+    expect(said).not.toContain("your last save")
+    expect(files[`${folder}/${REOPEN_MARK}`]).toBe("")
+    expect(Object.keys(files).some(f => f.startsWith(folderOf("detail", 2)))).toBe(false)
+    await $.tool.call(round(agentId!, folder, "03"))
+    expect(context(await $.tool.call(runRound(agentId!, folder, "03")))).toContain("recorded done()")
+    await spawn($, JUDGE)
+    const second = spawned.filter(s => s.type === JUDGE)[1]!.prompt!
+    expect(second).toContain(`The evidence is in ${folder}.`)
+    expect(second).toContain("\n- 우수회원만 체크: 통과 — round-01-shot-1.png\n")
+  })
+
+  test("in a check that saves, a CDP timeout after the judge keeps the folder too, and says to look for the save first; a second loss closes the check", async ($, on) => {
+    const files = filesWith()
+    const said = "CdpRequestTimeoutError: CDP request timed out: Network.enable\n\nego's nodejs process exited with code 1."
+    const saving = { ...RUN, checks: [{ ...CHECKS[0]!, saves: true }, CHECKS[1]!] }
+    world(on, files, () => undefined, saving, host(files, [], { up: true }, {
+      bash: c => {
+        if (!c.startsWith("ego-browser")) return undefined
+        if (!c.endsWith("/round-01.mjs")) return { result: { stdout: said, stderr: "" }, text: said, isError: true }
+        doneRound(files)(folderOf("detail"), "01")
+        return { result: "ok", text: "ok" }
+      },
+    }))
+    await toEgo($)
+    const { agentId } = await spawn($, DRIVER)
+    const folder = folderOf("detail")
+    await $.tool.call(round(agentId!, folder, "01"))
+    await $.tool.call(runRound(agentId!, folder, "01"))
+    const j1 = await spawn($, JUDGE)
+    await $.tool.call({ tool: "Write", file_path: `${folder}/judge.md`, content: SHORT, agentId: j1.agentId } as never)
+    await $.tool.call(round(agentId!, folder, "02"))
+    const first = context(await $.tool.call(runRound(agentId!, folder, "02")))
+    expect(first).toContain("Write round-03.mjs here")
+    expect(first).toContain("Look first whether your last save went through, and do not repeat it if it did.")
+    expect(files[`${folder}/${REOPEN_MARK}`]).toBe("")
+    await $.tool.call(round(agentId!, folder, "03"))
+    expect(context(await $.tool.call(runRound(agentId!, folder, "03")))).toContain("so the check is closed with no verdict")
+  })
+
   test("a driver reads with read-only commands, nothing else; ego not answering (CDP timeout) reruns the same round once, then the space is lost", async ($, on) => {
     const files = filesWith()
     const said = "CdpRequestTimeoutError: CDP request timed out: Network.enable\n\nego's nodejs process exited with code 1."
@@ -765,6 +821,23 @@ describe("Android apps", () => {
     const fresh = folderOf("deep-link", 2)
     expect(context(await run(folder, "02"))).toContain(`check deep-link's emulator did not answer (closed?). The hook started attempt 2: write round-01.mjs in ${fresh}, its first line now exactly:\n${adbImportLine(fresh)}`)
     expect(files[`${fresh}/harness.mjs`]).toContain('"serial":"emulator-5554"')
+  })
+
+  test("an Android check starts a new attempt after its judge too: only a folder's first round starts the app", async ($, on) => {
+    const files = filesWith(ANDROID_E2E)
+    const lost: Effect = (folder, nn) => { files[`${folder}/round-${nn}-lost.json`] = "{}" }
+    world(on, files, () => undefined, { ...RUN, checks: [SHELL] }, droid(files, [doneRound(files), lost]))
+    await toEgo($)
+    const { agentId } = await spawn($, ADB)
+    const folder = folderOf("deep-link")
+    const drive = async (nn: string) => {
+      await $.tool.call({ tool: "Write", file_path: `${folder}/round-${nn}.mjs`, content: `${adbImportLine(folder)}\n`, agentId } as never)
+      return context(await $.tool.call({ tool: "Bash", command: `node ${folder}/round-${nn}.mjs`, timeout: 600_000, agentId } as never))
+    }
+    await drive("01")
+    const judge = await spawn($, JUDGE)
+    await $.tool.call({ tool: "Write", file_path: `${folder}/judge.md`, content: SHORT, agentId: judge.agentId } as never)
+    expect(await drive("02")).toContain(`The hook started attempt 2: write round-01.mjs in ${folderOf("deep-link", 2)}`)
   })
 
   test("an emulator that cannot be readied, or a build that fails, halts the entry with nothing run", async ($, on) => {
