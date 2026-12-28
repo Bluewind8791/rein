@@ -7,9 +7,11 @@ import { resolve, same, under } from "./paths.ts"
 // never saw, a planted file named --output=x included), and ~ where bash
 // expands it (a word's start, after = or :). A * in a word that starts with
 // --include= or --exclude= passes: every word it expands to starts with that
-// option too. Inside double quotes ` and $ are refused, escaped or not; \" and
-// \\ pass as the character they stand for. The answer is the words the shell
-// would pass, or the reason it was refused.
+// option too. So does a * in an argument of a command that reads (READERS)
+// when the word starts with anything but - or the * itself: what it expands
+// to starts the same and is no option. Inside double quotes ` and $ are
+// refused, escaped or not; \" and \\ pass as the character they stand for.
+// The answer is the words the shell would pass, or the reason it was refused.
 export function checkChain(command: string): { words: string[] } | { deny: string } {
   const words: string[] = []
   let word: string | undefined
@@ -37,7 +39,7 @@ export function checkChain(command: string): { words: string[] } | { deny: strin
       word = undefined
     } else if (/[;&|<>()`$\n\r\\]/.test(ch)) {
       return { deny: `D94: commands cannot be chained, redirected or substituted; ${JSON.stringify(ch)} is not allowed.` }
-    } else if (ch === "*" && /^--(?:include|exclude)=/.test(word ?? "")) {
+    } else if (ch === "*" && (/^--(?:include|exclude)=/.test(word ?? "") || (READERS.has(words[0] ?? "") && /^[^-]/.test(word ?? "")))) {
       word += ch
     } else if (/[{}*?[\]]/.test(ch) || (ch === "~" && (word === undefined || /[=:]$/.test(word)))) {
       return { deny: `D94: ${JSON.stringify(ch)} outside quotes expands into words the hook cannot check; quote it.` }

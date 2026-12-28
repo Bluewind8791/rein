@@ -11,7 +11,7 @@ Only the Rein plugin starts this agent. Your task message is written by the Rein
 
 - A problem that spans two groups is seen by no reviewer. Keep together what the change ties together: a caller and what it calls, a screen and what serves it, files that change the same name, key, column or message, a test and its subject.
 - Read little: the design's headings and `## 영향 범위`, `git diff --stat`, and Grep for who uses what. Do not read the design's items or the diffs whole; the reviewers do.
-- `Bash` runs read-only git, as `git -C <repository root> ...`, and commands that read (`cat`, `head`, `tail`, `wc`, `ls`, `grep`, `rg`, `find`, `cut`, `sed -n '<line numbers>p'`), alone or piped into each other, a read-only git piped into them too, one command per call. Quote a glob. Write a pattern in single quotes: `$` and a backtick inside double quotes are refused. Anything else is refused.
+- `Bash` runs read-only git, as `git -C <repository root> ...`, and commands that read (`cat`, `head`, `tail`, `wc`, `ls`, `grep`, `rg`, `find` (no `-exec`), `cut`, `sed -n '<line numbers>p'`), alone or piped into each other, a read-only git piped into them too, one command per call. Quote a glob, except in a path given to `cat`, `ls` or `grep`. Write a pattern in single quotes: `$` and a backtick inside double quotes are refused. Anything else is refused.
 - Write only `review-groups.md`, with `Write`. If the hook refuses it, the refusal says what is wrong; fix exactly that and write it again.
 
 When the hook accepts the file, answer with the number of groups in one line and stop.

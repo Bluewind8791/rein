@@ -164,6 +164,11 @@ describe("bash policy", () => {
     for (const cmd of ["git diff --output=*", "cat *", "grep -rn foo E:/proj --include=*.{ts,js}"]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
   })
 
+  test("a glob in an argument of a command that reads passes unless the word starts with - or the glob: what it expands to is no option", () => {
+    for (const cmd of ["find E:/proj -name Order*.java", "ls -d E:/proj/*/", "grep -n foo E:/proj/a.ts*"]) expect([cmd, policy(cmd)]).toEqual([cmd, undefined])
+    for (const cmd of ["cat *", "find E:/proj -name *.java", "grep foo -*", "git diff src/*", "ca* x", "cat E:/proj/{a,b}.ts"]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
+  })
+
   test('inside double quotes \\" and \\\\ pass as the character they stand for; \\$ and what follows the quote are still refused', () => {
     for (const cmd of [String.raw`grep -n "\"name\"" E:/proj/a.json`, String.raw`grep -n "a\"b|c" E:/proj/a.ts | head -5`, String.raw`grep -n "a\\" E:/proj/a.ts | head -5`]) expect([cmd, policy(cmd)]).toEqual([cmd, undefined])
     for (const cmd of [String.raw`grep x "\$HOME"`, String.raw`grep x "\\$HOME"`, String.raw`grep -n "a\"" b; rm c`, String.raw`grep -n "a\\" b; rm c`]) expect([cmd, policy(cmd)]).toEqual([cmd, expect.stringContaining("D94")])
